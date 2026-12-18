@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { officeDateTime } from "../jobnimbus/office-time.js";
 import { PodiumApiError, safePodiumErrorMessage } from "./errors.js";
+import { requireListData } from "./sanitize.js";
 
 /**
  * Podium conversations waiting on a reply from the team: open conversations with
@@ -137,7 +138,7 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
 
   // Failure here is the whole answer failing: never an empty list.
   const page = await get("/conversations", query);
-  const rows = arr(page.data).map(obj).slice(0, limit);
+  const rows = requireListData(page.data).map(obj).slice(0, limit);
   const podiumNext = typeof page.metadata.nextCursor === "string" && page.metadata.nextCursor ? page.metadata.nextCursor : null;
 
   let closedSkipped = 0;
@@ -207,20 +208,23 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
   }
 
   const outcomes = await mapLimited(toRead, async (conversation): Promise<Outcome> => {
-    let envelope: Envelope;
+    let messages: Json[];
+    let morePages: boolean;
     try {
-      envelope = await get(`/conversations/${encodeURIComponent(String(conversation.uid))}/messages`, { order: "desc" });
+      const envelope = await get(`/conversations/${encodeURIComponent(String(conversation.uid))}/messages`, { order: "desc" });
+      messages = requireListData(envelope.data).map(obj);
+      morePages = Boolean(envelope.metadata.nextCursor);
     } catch (error) {
       return { kind: "could_not_check", row: uncheckedRow(conversation, "read_failed", safePodiumErrorMessage(error)), incomplete: true, readFailed: true };
     }
     // Newest first by date, whatever order the provider used.
-    const messages = arr(envelope.data).map(obj).sort((a, b) => (time(b.createdAt) ?? -Infinity) - (time(a.createdAt) ?? -Infinity));
+    messages.sort((a, b) => (time(b.createdAt) ?? -Infinity) - (time(a.createdAt) ?? -Infinity));
     const newest = messages[0];
     if (!newest) return { kind: "could_not_check", row: uncheckedRow(conversation, "no_messages"), incomplete: false, readFailed: false };
     const newestAt = time(newest.createdAt);
     const dir = direction(newest);
     if (dir === "inbound") {
-      return { kind: "waiting", row: waitingRow(conversation, messages, newestAt, newest, Boolean(envelope.metadata.nextCursor)) };
+      return { kind: "waiting", row: waitingRow(conversation, messages, newestAt, newest, morePages) };
     }
     if (dir === "outbound") {
       if (arr(newest.items).some((item) => obj(item).deliveryStatus === "failed")) return { kind: "delivery_failed", row: failedRow(conversation, newestAt, newest) };

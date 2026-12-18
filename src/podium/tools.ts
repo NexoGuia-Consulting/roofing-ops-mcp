@@ -186,7 +186,7 @@ export function registerPodiumTools(tools: ToolRegistrar, podium: PodiumClient, 
     (input) => podium.getConversation(input, { leadSignals: { jobnimbus } }));
 
   tool("podium_unanswered_conversations", "Podium conversations waiting on a reply",
-    `Lists open Podium conversations whose newest message is the customer's (nobody on the team has answered), longest waiting first, with waiting_hours and an excerpt; also team messages whose delivery failed, and conversations that could not be checked. Use it instead of reading conversations one by one. days 1-30 (default 7); optional location_uid and assigned_user_uid. Checks the 35 most recently active per call: if complete is false, call again with cursor=next_cursor before saying nobody else is waiting. ${GUARD}`,
+    `Lists open Podium conversations whose newest message is the customer's (nobody on the team has answered), longest waiting first, with waiting_hours and an excerpt; also team messages whose delivery failed, and conversations that could not be checked. Use it instead of reading conversations one by one. days 1-30 (default 7); optional location_uid and assigned_user_uid. Checks up to 35 in each call. Follow next_cursor when present. If complete is false, do not declare the queue clear even without a cursor. ${GUARD}`,
     unansweredSchema, READ,
     (input) => podium.unansweredConversations(input));
 

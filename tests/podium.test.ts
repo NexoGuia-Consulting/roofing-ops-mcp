@@ -520,6 +520,38 @@ describe("Podium writes are never retried", () => {
 });
 
 describe("Podium reads", () => {
+  it.each(["", "{}", '{"data":null}', '{"data":{}}'])("rejects a malformed HTTP 200 contact list %j", async (body) => {
+    const { store } = await connected();
+    const podium = podiumWith(vi.fn<typeof fetch>().mockResolvedValue(new Response(body)), store);
+    await expect(podium.listContacts({})).rejects.toThrow(PodiumApiError);
+  });
+
+  it("keeps empty pages and their cursors distinct from a malformed continuation", async () => {
+    const { store } = await connected();
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ data: [], metadata: { nextCursor: "more" } }))
+      .mockResolvedValueOnce(json({ data: { message: "private provider text" } }))
+      .mockResolvedValueOnce(json([]));
+    const podium = podiumWith(fetchMock, store);
+    const first = await podium.listContacts({});
+    expect(first).toEqual({ count: 0, results: [], next_cursor: "more", incomplete: true });
+    const failure = await podium.listContacts({ cursor: first.next_cursor! }).catch(safePodiumErrorMessage);
+    expect(failure).toBe("Podium returned an invalid list response.");
+    expect(call(fetchMock, 1).url.searchParams.get("cursor")).toBe("more");
+    await expect(podium.listContacts({})).resolves.toEqual({ count: 0, results: [], next_cursor: null, incomplete: false });
+  });
+
+  it("keeps the conversation and reports a malformed older messages page as an error", async () => {
+    const { store } = await connected();
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ data: { uid: CONVERSATION } }))
+      .mockResolvedValueOnce(json({ data: null }));
+    const result = await podiumWith(fetchMock, store).getConversation({ uid: CONVERSATION, messages_cursor: "older" });
+    expect(call(fetchMock, 1).url.searchParams.get("cursor")).toBe("older");
+    expect(result.conversation.uid).toBe(CONVERSATION);
+    expect(result.messages).toEqual({ status: "error", error: "Podium returned an invalid list response." });
+  });
+
   it("sends the version header, a bounded page and returns the cursor", async () => {
     const { store } = await connected();
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(json({
@@ -1394,6 +1426,14 @@ describe("Podium writes", () => {
     expect(safePodiumErrorMessage(result)).toBe("No message was sent: this stored draft has no checked recipient and cannot be sent. A new draft is needed.");
     expect(fetchMock).not.toHaveBeenCalled();
     expect(calls).toHaveLength(0);
+  });
+
+  it("accepts an empty HTTP 202 body on contact creation", async () => {
+    const { store } = await connected();
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 202 }));
+    const result = await podiumWith(fetchMock, store).createContact({ name: "Ana", location_uids: [LOCATION], phone: "5555550100" });
+    expect(result.status).toBe("accepted");
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it("creates notes, contacts and appointments with Podium's field names", async () => {

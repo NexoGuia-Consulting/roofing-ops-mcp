@@ -4,7 +4,15 @@
  * Message and voicemail text is customer-written: untrusted data.
  */
 
+import { PodiumApiError } from "./errors.js";
+
 type Json = Record<string, unknown>;
+
+/** List reads require an array even when the page is empty. */
+export function requireListData(data: unknown): unknown[] {
+  if (!Array.isArray(data)) throw new PodiumApiError("Podium returned an invalid list response.");
+  return data;
+}
 
 const obj = (value: unknown): Json => (value && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {});
 const arr = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);

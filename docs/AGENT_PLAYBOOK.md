@@ -53,8 +53,9 @@ A contact by the number shown in JobNimbus is `jobnimbus_find_contacts` with
 
 ## Customers waiting on a reply
 
-1. Call `podium_unanswered_conversations`. While `complete` is `false`, follow
-   `next_cursor`. Conversations in `could_not_check` are unknown, not answered.
+1. Call `podium_unanswered_conversations`. Follow `next_cursor` when present.
+   Keep track of `could_not_check` across pages. If `complete` is `false`
+   with no cursor, report the uncertainty even when nobody is listed as waiting.
 2. Read the one that matters with `podium_get_conversation`. If
    `messages.hidden_in_page` is above zero, follow `next_step` to read the rest.
 3. Use `lead_signals` to find the JobNimbus contact, then look at the job if

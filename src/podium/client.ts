@@ -8,7 +8,7 @@ import { GET_BUDGET_TIMEOUTS, GET_RETRY_MIN_WINDOW_MS, GET_RETRY_PAUSE_MS, type 
 import { officeDateTime } from "../jobnimbus/office-time.js";
 import { countUpstreamRequest } from "../request-count.js";
 import {
-  sanitizeCall, sanitizeContact, sanitizeConversation, sanitizeLocation, sanitizeMessage,
+  requireListData, sanitizeCall, sanitizeContact, sanitizeConversation, sanitizeLocation, sanitizeMessage,
   sanitizeUser, sanitizeVoicemail,
 } from "./sanitize.js";
 import type { StoredConnection } from "./tokens.js";
@@ -171,7 +171,7 @@ interface Envelope {
 }
 
 function listResult<T>(envelope: Envelope, map: (item: unknown) => T) {
-  const data = Array.isArray(envelope.data) ? envelope.data : [];
+  const data = requireListData(envelope.data);
   const next = typeof envelope.metadata.nextCursor === "string" && envelope.metadata.nextCursor ? envelope.metadata.nextCursor : null;
   return {
     count: data.length,
