@@ -1143,7 +1143,7 @@
               },
               "draft_id": {
                 "description": "Required with confirm=true: the draft_id of the draft the user approved",
-                "pattern": "^d[0-9a-f]{8}$",
+                "pattern": "^d[0-9a-f]{8}(?:_[0-9a-f]{32})?$",
                 "type": "string"
               },
               "name": {
@@ -1317,7 +1317,7 @@
               },
               "draft_id": {
                 "description": "Required with confirm=true: the draft_id of the draft the user approved",
-                "pattern": "^d[0-9a-f]{8}$",
+                "pattern": "^d[0-9a-f]{8}(?:_[0-9a-f]{32})?$",
                 "type": "string"
               },
               "first_name": {
@@ -1387,7 +1387,7 @@
               },
               "draft_id": {
                 "description": "Required with confirm=true: the draft_id of the draft the user approved",
-                "pattern": "^d[0-9a-f]{8}$",
+                "pattern": "^d[0-9a-f]{8}(?:_[0-9a-f]{32})?$",
                 "type": "string"
               },
               "items": {
@@ -1510,7 +1510,7 @@
               },
               "draft_id": {
                 "description": "Required with confirm=true: the draft_id of the draft the user approved",
-                "pattern": "^d[0-9a-f]{8}$",
+                "pattern": "^d[0-9a-f]{8}(?:_[0-9a-f]{32})?$",
                 "type": "string"
               },
               "email": {
@@ -4156,7 +4156,7 @@
               },
               "draft_id": {
                 "description": "Required with confirm=true: the draft_id of the draft the user approved",
-                "pattern": "^d[0-9a-f]{8}$",
+                "pattern": "^d[0-9a-f]{8}(?:_[0-9a-f]{32})?$",
                 "type": "string"
               },
               "name": {
@@ -4330,7 +4330,7 @@
               },
               "draft_id": {
                 "description": "Required with confirm=true: the draft_id of the draft the user approved",
-                "pattern": "^d[0-9a-f]{8}$",
+                "pattern": "^d[0-9a-f]{8}(?:_[0-9a-f]{32})?$",
                 "type": "string"
               },
               "first_name": {
@@ -4400,7 +4400,7 @@
               },
               "draft_id": {
                 "description": "Required with confirm=true: the draft_id of the draft the user approved",
-                "pattern": "^d[0-9a-f]{8}$",
+                "pattern": "^d[0-9a-f]{8}(?:_[0-9a-f]{32})?$",
                 "type": "string"
               },
               "items": {
@@ -4523,7 +4523,7 @@
               },
               "draft_id": {
                 "description": "Required with confirm=true: the draft_id of the draft the user approved",
-                "pattern": "^d[0-9a-f]{8}$",
+                "pattern": "^d[0-9a-f]{8}(?:_[0-9a-f]{32})?$",
                 "type": "string"
               },
               "email": {

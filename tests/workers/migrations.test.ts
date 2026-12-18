@@ -7,15 +7,16 @@ import { currentTraceId, withTraceId } from "../../src/trace-id.js";
 /**
  * The D1 migrations on a database of their own (MIGRATION_TEST_DB), in the
  * Workers runtime: on an empty database, and migration 0004 (trace_id) on a
- * database that already holds rows written before it.
+ * database that already holds rows written before it, then 0005 on an existing installation.
  * Invented data only.
  */
 
 const db = () => env.MIGRATION_TEST_DB;
+const CONFIRMATIONS = "0005_jobnimbus_confirmations.sql";
 const TRACE_MIGRATION = "0004_trace_id.sql";
 
 async function emptyDatabase() {
-  for (const table of ["audit_log", "tool_usage", "pending_drafts", "d1_migrations"]) {
+  for (const table of ["audit_log", "tool_usage", "pending_drafts", "jobnimbus_confirmations", "d1_migrations"]) {
     await db().prepare(`DROP TABLE IF EXISTS ${table}`).run();
   }
 }
@@ -33,8 +34,8 @@ async function indexes(table: string): Promise<string[]> {
 describe("D1 migrations", () => {
   beforeEach(emptyDatabase);
 
-  it("lists the trace id migration last", () => {
-    expect(env.TEST_MIGRATIONS.map((migration) => migration.name).at(-1)).toBe(TRACE_MIGRATION);
+  it("adds JobNimbus confirmations after trace ids", () => {
+    expect(env.TEST_MIGRATIONS.map((migration) => migration.name).slice(-2)).toEqual([TRACE_MIGRATION, CONFIRMATIONS]);
   });
 
   it("apply on an empty database: both logs have a nullable trace_id column and an index on it", async () => {
@@ -48,9 +49,20 @@ describe("D1 migrations", () => {
     expect(await columns("audit_log")).toContain("trace_id");
   });
 
+  it("0005 preserves existing logs and Podium drafts on upgrade from 0004", async () => {
+    await applyD1Migrations(db(), env.TEST_MIGRATIONS.slice(0, -1));
+    await db().prepare("INSERT INTO pending_drafts (id, email, tool, payload, created_at, expires_at) VALUES ('old', 'ops@summit-roofing.example', 'podium_send_message', 'sealed', '2026-12-01T12:00:00Z', '2026-12-01T12:15:00Z')").run();
+    await recordEvent(db(), "ops@summit-roofing.example", "podium_connect");
+    await applyD1Migrations(db(), env.TEST_MIGRATIONS);
+    expect(await columns("jobnimbus_confirmations")).toEqual(["draft_key", "email", "expires_at"]);
+    expect(await indexes("jobnimbus_confirmations")).toEqual(["jobnimbus_confirmations_expiry"]);
+    expect(await db().prepare("SELECT payload FROM pending_drafts WHERE id = 'old'").first()).toEqual({ payload: "sealed" });
+    expect(await db().prepare("SELECT action, outcome FROM audit_log").first()).toEqual({ action: "podium_connect", outcome: "ok" });
+  });
+
   it("0004 applies on a database with old rows: they keep their values and a null trace_id, and new rows of one call share one", async () => {
-    const before = env.TEST_MIGRATIONS.filter((migration) => migration.name !== TRACE_MIGRATION);
-    expect(before).toHaveLength(env.TEST_MIGRATIONS.length - 1);
+    const before = env.TEST_MIGRATIONS.filter((migration) => migration.name < TRACE_MIGRATION);
+    expect(before).toHaveLength(env.TEST_MIGRATIONS.length - 2);
     await applyD1Migrations(db(), before);
     expect(await columns("audit_log")).not.toContain("trace_id");
     await db().prepare("INSERT INTO audit_log (id, started_at, finished_at, email, action, target_id, outcome) VALUES ('old-audit', '2026-12-01T12:00:00.000Z', '2026-12-01T12:00:01.000Z', 'ops@summit-roofing.example', 'create_note', 'job-invented-1', 'ok')").run();

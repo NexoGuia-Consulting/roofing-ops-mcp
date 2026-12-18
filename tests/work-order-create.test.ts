@@ -1,3 +1,4 @@
+import { MemoryConfirmations } from "./support/memory-confirmations.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
@@ -119,15 +120,17 @@ const fastRetry = { sleep: async () => {}, pauseMs: 0 };
 const clientFor = (p: ReturnType<typeof provider>) => new JobNimbusClient(config, p.fetchMock, fastRetry);
 
 class MemoryAudit implements AuditStore {
+  private confirmations = new MemoryConfirmations();
   rows: Record<string, unknown>[] = [];
   prepare(query: string) {
     return {
       bind: (...values: unknown[]) => ({
         first: async () => null,
         run: async () => {
+          if (query.includes("jobnimbus_confirmations")) return this.confirmations.run(query, values);
           if (query.startsWith("INSERT")) this.rows.push({ id: values[0], action: values[3], target_id: values[4], outcome: "pending" });
           else Object.assign(this.rows.find((row) => row.id === values[3]) ?? {}, { outcome: values[1], detail: values[2] });
-          return {};
+          return { success: true, meta: { changes: 1 } };
         },
       }),
     };
@@ -192,9 +195,9 @@ describe("jobnimbus_create_work_order drafts", () => {
       note: serviceTechnicianNote(TODAY_US),
       same_day_work_orders: [],
     });
-    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}$/);
-    // Pinned: the draft id of the same draft (same work order type and form) must not change.
-    expect(draft.draft_id).toBe("d1b401cf0");
+    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
+    // Pinned: the content fingerprint of the same draft (same work order type and form) must not change.
+    expect(draft.draft_id?.slice(0, 9)).toBe("d1b401cf0");
     expect(draft.lines).toEqual([
       { line: 1, source: "free", name: "Leak repair", description: "Find and seal the leak at the chimney", quantity: 1, uom: "Items", item_type: "material" },
       { line: 2, source: "catalog", name: "Architectural Shingles", description: "Replace missing shingles", quantity: 2, uom: "Squares", item_type: "material" },
@@ -428,9 +431,10 @@ describe("jobnimbus_create_work_order confirmed write", () => {
   it("saves a multi-line service technician note exactly as the approved draft showed it", async () => {
     const p = provider();
     const input = { ...tech, note: "  Q-1\n*** Take photos ***" };
-    const draft = await clientFor(p).createWorkOrder(input, now) as Result;
+    const client = clientFor(p);
+    const draft = await client.createWorkOrder(input, now) as Result;
     expect(draft.note).toBe("SERVICE VISIT 11/17/2026\n\nARRIVED:\n\nLEFT:\n\nWORK DONE:\n\nNOTES: Q-1\n*** Take photos ***");
-    await clientFor(p).createWorkOrder({ ...input, confirm: true, draft_id: draft.draft_id } as never, now);
+    await client.createWorkOrder({ ...input, confirm: true, draft_id: draft.draft_id } as never, now);
     const body = p.writes()[0]!.body!;
     expect(body.customer_note).toBe(draft.note);
     expect(body.internal_note).toBe(draft.note);

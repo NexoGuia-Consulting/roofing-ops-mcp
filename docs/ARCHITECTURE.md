@@ -65,41 +65,81 @@ any network.
 
 ## Draft and confirm
 
-Writes that create a record or reach a customer take two calls, so a person can
-read the exact change before it happens.
+JobNimbus contact, job and work order creation, job field updates and
+contact renames use this flow. The host must show the preview and obtain
+approval. The server cannot verify that a person said yes.
 
 ```mermaid
 sequenceDiagram
   participant User
   participant Assistant
   participant Server
-  participant API as Upstream API
+  participant Store
+  participant API as JobNimbus
   Assistant->>Server: tool(fields)
-  Server->>API: read the record, duplicates, settings
-  Server-->>Assistant: draft + draft_id (nothing written)
-  Assistant->>User: shows the draft
-  User->>Assistant: approves it
+  Server->>API: read current state
+  Server->>Store: save a pending authorization
+  Server-->>Assistant: draft + draft_id
+  Assistant->>User: show the draft
+  User->>Assistant: approve it
   Assistant->>Server: tool(fields, confirm, draft_id)
-  Server->>API: read again
-  alt something changed
-    Server-->>Assistant: blocked_changed_since_draft + new draft
-  else same as approved
-    Server->>API: one write, never retried
-    Server-->>Assistant: result, verified by reading back where possible
+  Server->>API: repeat validation
+  alt fingerprint changed
+    Server-->>Assistant: blocked_changed_since_draft + new draft for approval
+  else checks pass
+    Server->>Store: consume one matching unexpired authorization
+    alt consumed and required audit insert succeeded
+      Server->>API: send one POST or PUT
+      Server-->>Assistant: report outcome and any verification
+    else unavailable or refused
+      Server-->>Assistant: no write from this call
+    end
   end
 ```
 
-- **JobNimbus drafts are stateless.** The `draft_id` is a fingerprint of the
-  request body and of what was read to build it. Nothing to store, nothing to
-  expire, and any change in between gives a different fingerprint.
-- **Podium drafts are stored.** A text cannot be recalled, so its draft is kept
-  encrypted, belongs to one person, expires in 15 minutes and is spent in one
-  atomic update. Two confirms of the same draft send once.
+**Detect changes.** The first nine characters of a JobNimbus `draft_id`
+retain the existing short fingerprint. Creates include the prepared body
+and sorted duplicate IDs. Updates include the target, relevant current
+values and proposed fields. Work orders also include acknowledgments and
+same-day work order IDs. Unrelated edits may leave the fingerprint intact.
+The server repeats the checks, including duplicate and acknowledgment
+requirements. A mismatch returns a fresh preview for separate approval.
 
-A `draft_id` proves that the text did not change. It does not prove that a
-person approved it: that depends on the client and the assistant. This is why
-the tools that cannot be undone are annotated as destructive, which lets a
-client ask before each call.
+**Reserve once.** Each preview adds an underscore and a random UUID without
+hyphens. [The confirmation code](../src/jobnimbus/confirmations.ts) derives
+a SHA-256 key from the entire ID, action and full fingerprint inputs. Even
+a short fingerprint collision cannot substitute different content. No raw
+record or usable draft ID goes into the store. An old fingerprint alone
+cannot authorize a write. Request a new preview after upgrading and refresh
+cached tool schemas. An `unchanged` result retains its old informational
+fingerprint and grants no authorization.
+
+- **Local stdio and demo** keep pending keys in the server's JobNimbus
+  client. The expiry check and map deletion run synchronously. One server
+  represents one local user. Restarting discards all pending keys. Separate
+  processes have independent stores.
+- **Workers** bind keys to the normalized, verified email. Every request
+  checks the current role. All instances for one account must share
+  `AUDIT_DB` with [migration 0005](../migrations/0005_jobnimbus_confirmations.sql).
+  A single conditional `DELETE` matches the key, owner and unexpired deadline.
+  Only a successful result with one row changed permits the attempt. Worker
+  restarts retain pending rows. Both stores expire entries after 15 minutes
+  and clear expired entries when saving a new draft.
+
+**After reservation.** A Worker must insert one `pending` audit row before
+calling JobNimbus. A storage failure blocks this call. A crash or audit
+failure after consumption can leave a spent draft with no provider write.
+The reservation is never restored, even on rejection (`failed`), timeout
+or an unreadable response (`unconfirmed`). A successful response records
+`ok`. If the final audit update fails, the row stays `pending`. A replay
+cannot determine whether a previous attempt took effect. Check JobNimbus
+before drafting again and never retry automatically.
+
+The limit is one outbound attempt per issued ID. Separately approved drafts
+can each write, including identical ones. The provider can change between
+validation and the write. See the [local](../tests/jobnimbus-confirmations.test.ts)
+and [Workers](../tests/workers/jobnimbus-confirmations.test.ts) tests.
+[Podium drafts](PODIUM.md#rules-for-sending) use a separate encrypted store.
 
 ## Business profile
 

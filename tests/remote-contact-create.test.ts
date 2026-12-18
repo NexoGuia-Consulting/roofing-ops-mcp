@@ -1,9 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
+import { localConfirmations } from "../src/jobnimbus/confirmations.js";
+import { MemoryConfirmations } from "./support/memory-confirmations.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/config.js";
 import { JobNimbusClient } from "../src/jobnimbus/client.js";
 import { handleMcpRequest, type McpHandlerEnv } from "../src/remote/mcp-handler.js";
 import type { AuditStore } from "../src/remote/audit.js";
 
+// These fixtures swap the fake HTTP provider between calls on one local server.
+let confirmations: ReturnType<typeof localConfirmations>;
+beforeEach(() => { confirmations = localConfirmations(); });
 const config = loadConfig({ JOBNIMBUS_API_KEY: "private-test-key", OPS_MCP_PROFILE: "ops" });
 type Outcome = { status: string; draft_id?: string; contact?: unknown; workflow_check?: string; possible_duplicates?: Record<string, unknown>[]; next_step?: string; warnings: string[] };
 const create = (client: JobNimbusClient, input: Parameters<JobNimbusClient["createContact"]>[0]) => client.createContact(input) as Promise<Outcome>;
@@ -58,7 +63,7 @@ describe("jobnimbus create contact", () => {
     });
     expect(result.workflow_check).toBe("verified");
     expect(result.possible_duplicates).toEqual([]);
-    expect(result.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(result.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
     expect(result.next_step).toContain("draft_id");
     expect(fetchMock.mock.calls.every((call) => (call[1]?.method ?? "GET") === "GET")).toBe(true);
   });
@@ -110,7 +115,7 @@ describe("jobnimbus create contact", () => {
     const draft = await create(client, BETTY);
     const changed = await create(client, { ...BETTY, city: "Maple Hollow", confirm: true, draft_id: draft.draft_id });
     expect(changed.status).toBe("blocked_changed_since_draft");
-    expect(changed.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(changed.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
     expect(changed.draft_id).not.toBe(draft.draft_id);
     expect(changed.contact).toMatchObject({ city: "Maple Hollow" });
     expect(changed.next_step).toContain("Nothing was created");
@@ -133,12 +138,13 @@ describe("jobnimbus create contact", () => {
     expect(POSTS(later)).toHaveLength(0);
   });
 
-  it("gives the same draft_id for the same contact and duplicates in any order", async () => {
+  it("gives distinct ids with the same fingerprint for the same contact and duplicates in any order", async () => {
     const one = { jnid: "c1", display_name: "A", home_phone: "5555550167" };
     const two = { jnid: "c2", display_name: "B", home_phone: "5555550167" };
     const a = await create(new JobNimbusClient(config, provider({ duplicates: [one, two] })), BETTY);
     const b = await create(new JobNimbusClient(config, provider({ duplicates: [two, one] })), { ...BETTY, home_phone: "555.555.0167" });
-    expect(a.draft_id).toBe(b.draft_id);
+    expect(a.draft_id).not.toBe(b.draft_id);
+    expect(a.draft_id?.slice(0, 9)).toBe(b.draft_id?.slice(0, 9));
   });
 
   it("flags a same-name contact as a possible duplicate", async () => {
@@ -168,7 +174,7 @@ describe("jobnimbus create contact", () => {
   });
 
   /** A client whose read retry does not wait (a 503 is read twice). */
-  const quick = (fetchMock: typeof fetch) => new JobNimbusClient(config, fetchMock, { sleep: async () => undefined });
+  const quick = (fetchMock: typeof fetch) => new JobNimbusClient(config, fetchMock, { sleep: async () => undefined }, confirmations);
   const LOOKUPS = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls.filter((call) => new URL(String(call[0])).pathname.endsWith("/contacts") && (call[1] as RequestInit | undefined)?.method !== "POST");
 
   it.each([503, 400])("refuses a confirm whose duplicate check fails (HTTP %i), even with allow_duplicate; the same confirm creates once the check works", async (status) => {
@@ -205,7 +211,7 @@ describe("jobnimbus create contact", () => {
     const draft = await create(quick(failing), BETTY) as Outcome & { duplicate_check_complete?: boolean };
     expect(draft.status).toBe("draft_not_created");
     expect(draft.duplicate_check_complete).toBe(false);
-    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
     expect(draft.next_step).toContain("a confirm will be refused until it completes");
     expect(POSTS(failing)).toHaveLength(0);
   });
@@ -218,6 +224,7 @@ describe("jobnimbus create contact", () => {
 });
 
 class MemoryAudit implements AuditStore {
+  private confirmations = new MemoryConfirmations();
   rows: Record<string, unknown>[] = [];
   /** tool_usage rows (the usage log), kept apart from the write audit rows. */
   usage: unknown[][] = [];
@@ -229,9 +236,10 @@ class MemoryAudit implements AuditStore {
       bind: (...values: unknown[]) => ({
         first: async () => null,
         run: async () => {
+          if (query.includes("jobnimbus_confirmations")) return this.confirmations.run(query, values);
           if (query.startsWith("INSERT")) this.rows.push({ id: values[0], email: values[2], action: values[3], target_id: values[4], outcome: "pending" });
           else Object.assign(this.rows.find((row) => row.id === values[3]) ?? {}, { outcome: values[1] });
-          return {};
+          return { success: true, meta: { changes: 1 } };
         },
       }),
     };
@@ -252,7 +260,7 @@ describe("remote create contact audit", () => {
     const fetchMock = provider();
     const draftResponse = await handleMcpRequest(rpc("jobnimbus_create_contact", BETTY), env(audit), "ops@summit-roofing.example", fetchMock);
     const draft = JSON.parse(((await draftResponse.json()) as { result: { content: { text: string }[] } }).result.content[0]!.text) as Outcome;
-    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
     expect(audit.rows).toHaveLength(0);
     const response = await handleMcpRequest(rpc("jobnimbus_create_contact", { ...BETTY, confirm: true, draft_id: draft.draft_id }), env(audit), "ops@summit-roofing.example", fetchMock);
     const body = (await response.json()) as { result: { isError?: boolean; content: { text: string }[] } };
@@ -311,7 +319,7 @@ describe("remote create contact audit", () => {
     const body = (await response.json()) as { result: { tools: { name: string; inputSchema: { properties: Record<string, { pattern?: string }> } }[] } };
     for (const name of ["jobnimbus_create_contact", "jobnimbus_create_job"]) {
       const tool = body.result.tools.find((t) => t.name === name);
-      expect(tool?.inputSchema.properties.draft_id?.pattern).toBe("^d[0-9a-f]{8}$");
+      expect(tool?.inputSchema.properties.draft_id?.pattern).toBe("^d[0-9a-f]{8}(?:_[0-9a-f]{32})?$");
     }
   });
 

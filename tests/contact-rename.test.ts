@@ -1,3 +1,4 @@
+import { MemoryConfirmations } from "./support/memory-confirmations.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
@@ -108,15 +109,17 @@ function provider(options: Options = {}) {
 }
 
 class MemoryAudit implements AuditStore {
+  private confirmations = new MemoryConfirmations();
   rows: Row[] = [];
   prepare(query: string) {
     return {
       bind: (...values: unknown[]) => ({
         first: async () => null,
         run: async () => {
+          if (query.includes("jobnimbus_confirmations")) return this.confirmations.run(query, values);
           if (query.startsWith("INSERT")) this.rows.push({ id: values[0], action: values[3], target_id: values[4], outcome: "pending" });
           else Object.assign(this.rows.find((row) => row.id === values[3]) ?? {}, { outcome: values[1] });
-          return {};
+          return { success: true, meta: { changes: 1 } };
         },
       }),
     };
@@ -145,7 +148,7 @@ describe("contact rename draft", () => {
         { field: "display_name", from: "Martn Hail (web form)", to: "Martin Hale" },
       ],
     });
-    expect(result.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(result.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
     expect(result.warnings).toContain("The current display name has other text, \"(web form)\", that this change removes.");
     expect(String(result.next_step)).toContain("confirm=true");
   });
@@ -590,7 +593,9 @@ describe("job name", () => {
     const p = provider({ job: { jnid: "job-1", number: "1001", name: "12 Test Lane", record_type_name: "Retail", status_name: "Lead", is_active: true, sales_rep: "rep-old", sales_rep_name: "Olga Old", source: 1, source_name: "Website", description: "Old text", owners: [{ id: "rep-old" }, { id: "pm-1" }], address_line1: "12 Test Lane" } });
     const draft = await client(p).updateJob({ jnid: "job-1", description: "New text" }) as Row;
     const pinned = provider({ job: { jnid: "job-1", number: "1001", name: "12 Test Lane", record_type_name: "Retail", status_name: "Lead", is_active: true, sales_rep: "rep-old", sales_rep_name: "Olga Old", source: 1, source_name: "Website", description: "Old text", owners: [{ id: "rep-old" }, { id: "pm-1" }] } });
-    expect(draft.draft_id).toBe((await client(pinned).updateJob({ jnid: "job-1", description: "New text" }) as Row).draft_id);
+    const baseline = await client(pinned).updateJob({ jnid: "job-1", description: "New text" }) as Row;
+    expect(String(draft.draft_id).slice(0, 9)).toBe(String(baseline.draft_id).slice(0, 9));
+    expect(draft.draft_id).not.toBe(baseline.draft_id);
   });
 });
 

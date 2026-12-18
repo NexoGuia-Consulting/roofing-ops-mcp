@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { draftHash } from "../draft-id.js";
 import { JobNimbusApiError } from "./errors.js";
 
 /**
@@ -81,7 +80,7 @@ export interface PreparedContactRename {
   changes: ContactRenameChange[];
   /** Exactly the fields that would be sent in the PUT; empty when nothing changes. */
   body: Record<string, string>;
-  draft_id: string;
+  draftParts: unknown[];
   warnings: string[];
 }
 
@@ -239,7 +238,7 @@ export async function prepareContactRename(input: ContactRenameInput, read: Read
     contact: { jnid: input.jnid, number: short(contact.number, 32), name: short(contact.display_name) },
     changes,
     body,
-    draft_id: draftHash(["contact", input.jnid, { first_name: contact.first_name ?? null, last_name: contact.last_name ?? null, company: contact.company ?? null, display_name: contact.display_name ?? null }, body]),
+    draftParts: ["contact", input.jnid, { first_name: contact.first_name ?? null, last_name: contact.last_name ?? null, company: contact.company ?? null, display_name: contact.display_name ?? null }, body],
     warnings,
   };
 }

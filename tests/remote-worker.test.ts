@@ -1,3 +1,4 @@
+import { MemoryConfirmations } from "./support/memory-confirmations.js";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { parseRoles, roleFor } from "../src/remote/roles.js";
@@ -11,6 +12,7 @@ import { verifyIdToken } from "../src/remote/oidc.js";
 const ROLES = JSON.stringify({ "Reader@Summit-Roofing.example": "readonly", "ops@summit-roofing.example": "ops" });
 
 class MemoryAudit implements AuditStore {
+  private confirmations = new MemoryConfirmations();
   rows = new Map<string, Record<string, unknown>>();
   failInsert = false;
   /** tool_usage rows (the usage log), kept apart from the write audit rows. */
@@ -35,6 +37,7 @@ class MemoryAudit implements AuditStore {
       bind: (...values: unknown[]) => ({
         first: async () => null,
         run: async () => {
+          if (query.includes("jobnimbus_confirmations")) return this.confirmations.run(query, values);
           if (query.startsWith("INSERT")) {
             if (this.failInsert) throw new Error("d1 down");
             const [id, started_at, email, action, target_id] = values;
@@ -43,7 +46,7 @@ class MemoryAudit implements AuditStore {
             const [finished_at, outcome, detail, id] = values;
             Object.assign(this.rows.get(String(id)) ?? {}, { finished_at, outcome, detail });
           }
-          return {};
+          return { success: true, meta: { changes: 1 } };
         },
       }),
     };

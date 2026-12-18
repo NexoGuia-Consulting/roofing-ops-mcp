@@ -1,6 +1,7 @@
 import type { AppConfig } from "../config.js";
 import { countUpstreamRequest } from "../request-count.js";
 import { draftHash } from "../draft-id.js";
+import { confirmation, localConfirmations, type ConfirmationStore } from "./confirmations.js";
 import { getUsers, listJobFiles, jobFilesOverview, type UsersInput, type JobFilesInput } from "./operational-reads.js";
 import { downloadJobFile, getJobFile, type JobFileInput } from "./job-file.js";
 import { JobNimbusApiError, providerDiagnostic, providerMessage } from "./errors.js";
@@ -262,11 +263,11 @@ const defaultRetry: RetryOptions = {
 };
 
 /**
- * draft_id of a contact or job create: the exact POST body and the ids of the
+ * Fingerprint inputs of a contact or job create: the exact POST body and the ids of the
  * possible duplicates shown, sorted. allow_duplicate is not part of it.
  */
-function createDraftId(body: Record<string, unknown>, duplicates: Record<string, unknown>[]): string {
-  return draftHash([body, duplicates.map((d) => String(d.jnid)).sort()]);
+function createDraftParts(body: Record<string, unknown>, duplicates: Record<string, unknown>[]) {
+  return [body, duplicates.map((d) => String(d.jnid)).sort()];
 }
 
 /** next_step of a contact or job draft whose duplicate check could not finish. */
@@ -279,6 +280,7 @@ export class JobNimbusClient {
     private readonly config: AppConfig,
     private readonly fetchImplementation: typeof fetch = globalThis.fetch,
     retry: Partial<RetryOptions> = {},
+    private readonly confirmations: ConfirmationStore = localConfirmations(),
   ) {
     this.retry = { ...defaultRetry, ...retry };
   }
@@ -534,12 +536,16 @@ export class JobNimbusClient {
       workflow_check: prepared.workflow_check,
       possible_duplicates: prepared.possible_duplicates,
       duplicate_check_complete: prepared.duplicate_check_complete,
-      draft_id: createDraftId(prepared.body, prepared.possible_duplicates),
       warnings: prepared.warnings,
     };
+    if (parsed.confirm && !prepared.duplicate_check_complete) {
+      return { status: "blocked_duplicate_check_incomplete", ...draft, draft_id: parsed.draft_id, next_step: CONFIRM_CHECK_INCOMPLETE };
+    }
+    const approval = await confirmation(this.confirmations, "create_contact", createDraftParts(prepared.body, prepared.possible_duplicates), parsed);
     if (!parsed.confirm) {
       return {
         status: "draft_not_created",
+        draft_id: approval.id,
         ...draft,
         next_step: !prepared.duplicate_check_complete
           ? DRAFT_CHECK_INCOMPLETE
@@ -548,24 +554,21 @@ export class JobNimbusClient {
             : "Show this draft to the user. Call again with the same fields, confirm=true and this draft_id only after they approve it.",
       };
     }
-    // A partial check never creates: the user did not see the duplicates that were not read.
-    if (!prepared.duplicate_check_complete) {
-      return { status: "blocked_duplicate_check_incomplete", ...draft, next_step: CONFIRM_CHECK_INCOMPLETE };
-    }
-    if (parsed.draft_id !== draft.draft_id) {
+    if (approval.changed) {
       return {
-        status: "blocked_changed_since_draft",
+        status: "blocked_changed_since_draft", draft_id: approval.id,
         ...draft,
         next_step: "Nothing was created: the contact or its possible duplicates differ from the approved draft. Show this new draft to the user and confirm again with its draft_id only after they approve it.",
       };
     }
     if (prepared.possible_duplicates.length && !parsed.allow_duplicate) {
       return {
-        status: "blocked_possible_duplicate",
+        status: "blocked_possible_duplicate", draft_id: approval.id,
         ...draft,
         next_step: "Nothing was created. Show the possible duplicates to the user; use an existing contact, or call again with this draft_id and allow_duplicate=true if they confirm it is a different person.",
       };
     }
+    await approval.reserve();
     const created = await this.postContact(prepared.body);
     return { status: "created", contact: sanitizeContact(created), warnings: prepared.warnings };
   }
@@ -589,12 +592,16 @@ export class JobNimbusClient {
       workflow_check: prepared.workflow_check,
       possible_duplicates: prepared.possible_duplicates,
       duplicate_check_complete: prepared.duplicate_check_complete,
-      draft_id: createDraftId(prepared.body, prepared.possible_duplicates),
       warnings: prepared.warnings,
     };
+    if (parsed.confirm && !prepared.duplicate_check_complete) {
+      return { status: "blocked_duplicate_check_incomplete", ...draft, draft_id: parsed.draft_id, next_step: CONFIRM_CHECK_INCOMPLETE };
+    }
+    const approval = await confirmation(this.confirmations, "create_job", createDraftParts(prepared.body, prepared.possible_duplicates), parsed);
     if (!parsed.confirm) {
       return {
         status: "draft_not_created",
+        draft_id: approval.id,
         ...draft,
         next_step: !prepared.duplicate_check_complete
           ? DRAFT_CHECK_INCOMPLETE
@@ -603,20 +610,17 @@ export class JobNimbusClient {
             : "Show this draft to the user. Call again with the same fields, confirm=true and this draft_id only after they approve it.",
       };
     }
-    // A partial check never creates: the user did not see the jobs that were not read.
-    if (!prepared.duplicate_check_complete) {
-      return { status: "blocked_duplicate_check_incomplete", ...draft, next_step: CONFIRM_CHECK_INCOMPLETE };
-    }
-    if (parsed.draft_id !== draft.draft_id) {
+    if (approval.changed) {
       return {
-        status: "blocked_changed_since_draft",
+        status: "blocked_changed_since_draft", draft_id: approval.id,
         ...draft,
         next_step: "Nothing was created: the job or the active jobs at its address differ from the approved draft. Show this new draft to the user and confirm again with its draft_id only after they approve it.",
       };
     }
     if (prepared.possible_duplicates.length && !parsed.allow_duplicate) {
-      return { status: "blocked_possible_duplicate", ...draft, next_step: "Nothing was created. Use the existing job, or call again with this draft_id and allow_duplicate=true if the user confirms it is a separate job." };
+      return { status: "blocked_possible_duplicate", draft_id: approval.id, ...draft, next_step: "Nothing was created. Use the existing job, or call again with this draft_id and allow_duplicate=true if the user confirms it is a separate job." };
     }
+    await approval.reserve();
     const created = await this.postJob(prepared.body);
     const job = sanitizeJob(created) as Record<string, unknown>;
     const warnings = [...prepared.warnings];
@@ -889,7 +893,7 @@ export class JobNimbusClient {
    * Two-step change of a job's name, sales rep, lead source, description or
    * custom fields, or (first_name, last_name, company) a contact rename. Without
    * confirm only reads and returns the draft with its draft_id. With
-   * confirm=true and the same draft_id rebuilt from a fresh read, sends one
+   * confirm=true and a reserved draft_id matching a fresh read, sends one
    * PUT with only the changed fields (audited on the remote server), then
    * reads the record back to check each one. Never retries the write.
    */
@@ -901,18 +905,19 @@ export class JobNimbusClient {
       job: prepared.job,
       changes: prepared.changes,
       ...(prepared.owners_before ? { owners_before: prepared.owners_before, owners_after: prepared.owners_after } : {}),
-      draft_id: prepared.draft_id,
       warnings: prepared.warnings,
     };
     if (prepared.changes.length === 0) {
-      return { status: "unchanged", ...draft, next_step: "Nothing to change: every requested field already has that value. No write was sent." };
+      return { status: "unchanged", ...draft, draft_id: draftHash(prepared.draftParts), next_step: "Nothing to change: every requested field already has that value. No write was sent." };
     }
+    const approval = await confirmation(this.confirmations, "update_job", prepared.draftParts, parsed);
     if (!parsed.confirm) {
-      return { status: "draft_not_sent", ...draft, next_step: "Show the job and each change (from and to) to the user. Call again with the same fields, confirm=true and this draft_id only after they approve it." };
+      return { status: "draft_not_sent", ...draft, draft_id: approval.id, next_step: "Show the job and each change (from and to) to the user. Call again with the same fields, confirm=true and this draft_id only after they approve it." };
     }
-    if (parsed.draft_id !== prepared.draft_id) {
-      return { status: "blocked_changed_since_draft", ...draft, next_step: "No write was sent: the job changed since the approved draft, or the fields differ from it. Show this new draft to the user and confirm again with its draft_id only after they approve it." };
+    if (approval.changed) {
+      return { status: "blocked_changed_since_draft", ...draft, draft_id: approval.id, next_step: "No write was sent: the job changed since the approved draft, or the fields differ from it. Show this new draft to the user and confirm again with its draft_id only after they approve it." };
     }
+    await approval.reserve();
     await this.putJob(parsed.jnid, prepared.body);
     let saved: unknown;
     try { saved = await this.request("GET", jobUpdatePath(parsed.jnid, prepared.full_read)); } catch { saved = undefined; }
@@ -937,16 +942,18 @@ export class JobNimbusClient {
   /** The contact rename of updateJob: same draft, confirm and read-back steps, on the contact. */
   private async renameContact(parsed: ParsedUpdateJob) {
     const prepared = await prepareContactRename(parsed, this.plainRead, this.config.maxPageSize);
-    const draft = { contact: prepared.contact, changes: prepared.changes, draft_id: prepared.draft_id, warnings: prepared.warnings };
+    const draft = { contact: prepared.contact, changes: prepared.changes, warnings: prepared.warnings };
     if (prepared.changes.length === 0) {
-      return { status: "unchanged", ...draft, next_step: "Nothing to change: every requested field already has that value. No write was sent." };
+      return { status: "unchanged", ...draft, draft_id: draftHash(prepared.draftParts), next_step: "Nothing to change: every requested field already has that value. No write was sent." };
     }
+    const approval = await confirmation(this.confirmations, "update_contact", prepared.draftParts, parsed);
     if (!parsed.confirm) {
-      return { status: "draft_not_sent", ...draft, next_step: "Show the contact and each change (from and to) to the user, with the warnings. Call again with the same fields, confirm=true and this draft_id only after they approve it." };
+      return { status: "draft_not_sent", ...draft, draft_id: approval.id, next_step: "Show the contact and each change (from and to) to the user, with the warnings. Call again with the same fields, confirm=true and this draft_id only after they approve it." };
     }
-    if (parsed.draft_id !== prepared.draft_id) {
-      return { status: "blocked_changed_since_draft", ...draft, next_step: "No write was sent: the contact changed since the approved draft, or the fields differ from it. Show this new draft to the user and confirm again with its draft_id only after they approve it." };
+    if (approval.changed) {
+      return { status: "blocked_changed_since_draft", ...draft, draft_id: approval.id, next_step: "No write was sent: the contact changed since the approved draft, or the fields differ from it. Show this new draft to the user and confirm again with its draft_id only after they approve it." };
     }
+    await approval.reserve();
     await this.putContact(parsed.jnid, prepared.body);
     let saved: unknown;
     try { saved = await this.request("GET", contactRenamePath(parsed.jnid)); } catch { saved = undefined; }
@@ -972,8 +979,8 @@ export class JobNimbusClient {
    * Two-step work order creation on a job (type and status from the business
    * profile, dated today). Without confirm only reads and returns the draft, or
    * a question for the user (a work order already dated today, no signed
-   * estimate for a project manager work order). With confirm=true, the same fields and the
-   * draft_id rebuilt from a fresh read, sends one POST (audited on the remote
+   * estimate for a project manager work order). With confirm=true, the same fields and a
+   * reserved draft_id matching a fresh read, sends one POST (audited on the remote
    * server) and reads the new work order back. Never retries the write.
    */
   async createWorkOrder(input: CreateWorkOrderInput, now: () => number = Date.now) {
@@ -1001,13 +1008,15 @@ export class JobNimbusClient {
         next_step: "Nothing was created and there is no draft_id yet. Ask the user each question. Only if they say to go ahead, call again with the same fields and acknowledge set to the code of each question they answered, then show the new draft.",
       };
     }
+    const approval = await confirmation(this.confirmations, "create_work_order", prepared.draftParts, parsed);
     if (!parsed.confirm) {
-      return { status: "draft_not_sent", ...draft, draft_id: prepared.draft_id, next_step: "Show the user the job, every line (catalog or free), the total and the full note. Call again with the same fields, confirm=true and this draft_id only after they approve it." };
+      return { status: "draft_not_sent", ...draft, draft_id: approval.id, next_step: "Show the user the job, every line (catalog or free), the total and the full note. Call again with the same fields, confirm=true and this draft_id only after they approve it." };
     }
-    if (parsed.draft_id !== prepared.draft_id) {
-      return { status: "blocked_changed_since_draft", ...draft, draft_id: prepared.draft_id, next_step: "Nothing was created: the job, its work orders, the catalog or the fields changed since the approved draft (a new day also changes it). Show this new draft to the user and confirm again with its draft_id only after they approve it." };
+    if (approval.changed) {
+      return { status: "blocked_changed_since_draft", ...draft, draft_id: approval.id, next_step: "Nothing was created: the job, its work orders, the catalog or the fields changed since the approved draft (a new day also changes it). Show this new draft to the user and confirm again with its draft_id only after they approve it." };
     }
 
+    await approval.reserve();
     let created: unknown;
     try {
       created = await this.postWorkOrder(prepared.body);

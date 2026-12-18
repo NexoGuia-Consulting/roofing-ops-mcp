@@ -24,16 +24,17 @@ asking it to "check with the user first" is only a wish. So the server makes the
 first call harmless: it returns the exact change and a `draft_id`, and only a
 second call with that id writes.
 
-The two systems got different drafts on purpose. A JobNimbus draft is a hash of
-the request and of the records read to build it. There is nothing to store, and
-it detects by itself that someone edited the job in between. A Podium text
-cannot be recalled, so its draft is stored: encrypted, tied to one person,
-limited to 15 minutes and spent in one atomic update.
+Two concurrent JobNimbus confirmations can read identical records and both
+pass a content check. Each draft therefore gets a random ID component and a
+15-minute authorization. The server recomputes the change and consumes the
+matching authorization before writing. Local servers keep it in memory.
+Workers share one D1 table. Podium keeps its own encrypted drafts.
 
-*Cost:* one more round trip, and a limit worth stating: the id proves that the
-content did not change, not that a person said yes. Simple writes, such as a
-task or a note, go directly, because a draft for everything teaches people to
-approve without reading.
+This costs a storage operation on confirmation. A crash can spend a draft
+without sending it. Checking the provider before seeking fresh approval is
+safer than automatically repeating a write with an unknown result. See the
+[reservation and recovery rules](ARCHITECTURE.md#draft-and-confirm).
+Simple writes such as tasks and notes still go directly.
 
 ## A partial read is never empty
 
