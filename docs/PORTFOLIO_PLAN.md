@@ -7,23 +7,34 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 
 ## Current handoff
 
-- **P00 · Ready for Review** on `docs/p00-portfolio-foundation` from `main`
-  at `ca19bfe998550d5f2b6c41e49c2eb24f542865a4`. Integration pending.
-- **Decision** Use Summit Roofing Co. as the only fictional company. Lead
-  with a runnable example and reproducible engineering evidence. No new
-  integration, hosted demo, real account or production rollout is needed.
-- **Files** The local P00 commit contains only `AGENTS.md` and
-  `docs/PORTFOLIO_PLAN.md`. No uncommitted work remains.
-- **This session** Passed `git apply --check`, the focused English check
-  and `pnpm check` (type checks, 2,319 Node and 86 Workers tests). Verified
-  17 local links, 14 task briefs, dependency order, review positions, the
-  optional P09 path, two-file scope and staged and unstaged whitespace.
-  No build, smoke tests or model runs for this documentation change.
-- **Blockers and next action** No technical blocker. Review and integrate
-  P00 first. After passing checks on `main`, record P00 as Completed and
-  make P01 Ready. Start P01 by comparing the [README](../README.md) with the
-  [demo limits](DEMO.md#what-the-demo-does-not-prove). Build and run
-  `pnpm smoke:demo` before writing the opening.
+- **P01 · Ready for Review** on `docs/p01-first-example` from integrated `main`
+  at `df9615e2cae10da40260ee1e869851069b83a3ed`. Integration pending.
+- **Prior evidence** PR #2 integrated P00 (`109688b`). The
+  [check workflow](../.github/workflows/check.yml) passed on the PR and on
+  `main` (runs `50344573219` and `50344906750`). The merge's first parent
+  `16bded8` has the same tree as the recorded P00 base `ca19bfe`.
+- **Scope** The local P01 commit contains `README.md` and
+  `docs/PORTFOLIO_PLAN.md` only. No uncommitted work remains. The example
+  uses Summit Roofing Co. and separates host approval from server validation.
+- **Demo** Ran `pnpm build` and `pnpm smoke:demo` before writing the example
+  (52 tools, 15 calls). Repeated both after `pnpm install --frozen-lockfile`
+  in a clean copy with cached packages. Replayed the two README calls over
+  stdio and verified one match, job 4101, status `Materials Ordered`.
+- **Checks** 144 focused tests passed across the English, demo dataset,
+  demo tools, catalog size, selection and grader suites. `pnpm check` passed
+  type checks, 2,319 Node tests and 86 Workers tests. `pnpm eval:coverage -- --check`
+  verified 40 tasks, 49 of 49 model-visible tools and 12 groups. No model
+  score was measured. No live provider was used.
+- **Public review** Scanned 235 tracked text files including examples,
+  fixtures and configuration. No screenshots, apparent customer identifiers
+  or credentials found. Author contact metadata and provider URLs with
+  synthetic fixture IDs remain unchanged. Verified local links and anchors,
+  the README's external link, two-file scope and staged and unstaged whitespace.
+  The proxy blocked the public documentation site linked from unchanged
+  `docs/PODIUM.md`.
+- **Next action** No P01 blocker. Review the [README](../README.md) against
+  [the demo limits](DEMO.md#what-the-demo-does-not-prove) and integrate P01.
+  Confirm passing checks on `main` before marking it Completed. P02 is pending.
 
 **Historical evidence only.** The original v0.1.0 review on `work` at
 `16bded8` used the same tree as `origin/main` at `ca19bfe` under a different
@@ -35,8 +46,8 @@ that review and need offline regression tests. No model score was measured.
 
 | ID | Deliverable | Depends on | State |
 | --- | --- | --- | --- |
-| P00 | Portfolio foundation | None | Ready for Review |
-| P01 | Public story and runnable first example | P00 | Pending |
+| P00 | Portfolio foundation | None | Completed |
+| P01 | Public story and runnable first example | P00 | Ready for Review |
 | P02 | Reliable Podium list reads | P01 | Pending |
 | P03 | Single-use JobNimbus confirmations | P02 | Pending |
 | P04 | Concurrent Podium send protection | P03 | Pending |
