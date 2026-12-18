@@ -461,9 +461,22 @@ Setup, scopes and endpoints are in [PODIUM.md](./PODIUM.md).
 | `podium_get_contact`, `podium_list_contacts` | Read contacts. Podium has no search by name. |
 | `podium_list_locations`, `podium_list_users` | Resolve location and user ids. |
 
-`podium_unanswered_conversations` decides by the direction of the newest
-message. A conversation that could not be read goes to `could_not_check`; it
-never counts as answered:
+Podium list reads require an array on every page. An empty array is valid.
+An empty response body or missing, null or non-array list data causes a
+read error. If a message page fails, `podium_get_conversation` keeps the
+conversation and sets `messages.status` to `error`.
+
+`podium_unanswered_conversations` uses the direction of the newest message.
+It returns an error if the conversation list fails or every attempted
+message read fails. If only some reads fail, it keeps the other results,
+sets `complete` to `false` and lists the affected conversations under
+`could_not_check` with reason `read_failed`. A valid empty message page
+gets `no_messages`.
+
+Follow `next_cursor` when present to check older conversations. A later
+page cannot resolve an earlier failed read. Check those conversations
+separately before declaring the queue clear. This example shows a
+successful page.
 
 ```json
 {

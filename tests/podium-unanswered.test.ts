@@ -222,6 +222,54 @@ describe("podium_unanswered_conversations tool", () => {
     return mcp;
   }
 
+  const malformedPages = ["", "{}", '{"data":null}', '{"data":{}}'];
+
+  it.each(malformedPages)("rejects a malformed HTTP 200 conversation list %j", async (body) => {
+    const podium = await client(async () => new Response(body));
+    await expect(podium.unansweredConversations({}, now)).rejects.toThrow("Podium returned an invalid list response.");
+  });
+
+  it.each(malformedPages)("fails when the only messages page is a malformed HTTP 200 %j", async (body) => {
+    const podium = await client(vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ data: [conversation(1)] }))
+      .mockResolvedValueOnce(new Response(body)));
+    await expect(podium.unansweredConversations({}, now)).rejects.toThrow(/could not be read for any/);
+  });
+
+  it("accepts empty conversation pages but fails on a malformed continuation", async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ data: [] }))
+      .mockResolvedValueOnce(json({ data: [], metadata: { nextCursor: "more" } }))
+      .mockResolvedValueOnce(json({}));
+    const podium = await client(fetchMock);
+    await expect(podium.unansweredConversations({}, now)).resolves.toMatchObject({ counts: { waiting: 0 }, complete: true });
+    const page = await podium.unansweredConversations({}, now);
+    expect(page).toMatchObject({ counts: { waiting: 0 }, complete: false, next_cursor: expect.any(String) });
+    await expect(podium.unansweredConversations({ cursor: page.next_cursor! }, now)).rejects.toThrow(/invalid list/);
+    expect(new URL(String(fetchMock.mock.calls[2]![0])).searchParams.get("cursor")).toBe("more");
+  });
+
+  it("keeps waiting customers and distinguishes a malformed page from a valid empty messages page", async () => {
+    const podium = await client(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/v4/conversations") return json({ data: [conversation(1), conversation(2), conversation(3)] });
+      if (path === `/v4/conversations/${uid(1)}/messages`) return json({ data: [message("inbound", hoursAgo(1))] });
+      if (path === `/v4/conversations/${uid(2)}/messages`) return json({ data: { message: "private provider text" } });
+      return json({ data: [] });
+    });
+    const result = await podium.unansweredConversations({}, now);
+    expect(result.complete).toBe(false);
+    expect(result.next_cursor).toBeNull();
+    expect(result.counts).toEqual({ waiting: 1, answered: 0, delivery_failed: 0, could_not_check: 2 });
+    expect(result.waiting[0]?.conversation_uid).toBe(uid(1));
+    expect(result.could_not_check).toMatchObject([
+      { conversation_uid: uid(2), reason: "read_failed", error: "Podium returned an invalid list response." },
+      { conversation_uid: uid(3), reason: "no_messages" },
+    ]);
+    expect(result.warnings.join(" ")).toMatch(/1 conversation.*read_failed/);
+    expect(JSON.stringify(result)).not.toContain("private provider text");
+  });
+
   it("calls Podium's v4 endpoints through the client and answers as JSON", async () => {
     const fetchMock = vi.fn<typeof fetch>(async (input) => {
       const url = new URL(String(input));

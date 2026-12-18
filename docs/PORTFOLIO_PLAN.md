@@ -7,34 +7,50 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 
 ## Current handoff
 
-- **P01 · Ready for Review** on `docs/p01-first-example` from integrated `main`
-  at `df9615e2cae10da40260ee1e869851069b83a3ed`. Integration pending.
-- **Prior evidence** PR #2 integrated P00 (`109688b`). The
-  [check workflow](../.github/workflows/check.yml) passed on the PR and on
-  `main` (runs `50344573219` and `50344906750`). The merge's first parent
-  `16bded8` has the same tree as the recorded P00 base `ca19bfe`.
-- **Scope** The local P01 commit contains `README.md` and
-  `docs/PORTFOLIO_PLAN.md` only. No uncommitted work remains. The example
-  uses Summit Roofing Co. and separates host approval from server validation.
-- **Demo** Ran `pnpm build` and `pnpm smoke:demo` before writing the example
-  (52 tools, 15 calls). Repeated both after `pnpm install --frozen-lockfile`
-  in a clean copy with cached packages. Replayed the two README calls over
-  stdio and verified one match, job 4101, status `Materials Ordered`.
-- **Checks** 144 focused tests passed across the English, demo dataset,
-  demo tools, catalog size, selection and grader suites. `pnpm check` passed
-  type checks, 2,319 Node tests and 86 Workers tests. `pnpm eval:coverage -- --check`
-  verified 40 tasks, 49 of 49 model-visible tools and 12 groups. No model
-  score was measured. No live provider was used.
-- **Public review** Scanned 235 tracked text files including examples,
-  fixtures and configuration. No screenshots, apparent customer identifiers
-  or credentials found. Author contact metadata and provider URLs with
-  synthetic fixture IDs remain unchanged. Verified local links and anchors,
-  the README's external link, two-file scope and staged and unstaged whitespace.
-  The proxy blocked the public documentation site linked from unchanged
-  `docs/PODIUM.md`.
-- **Next action** No P01 blocker. Review the [README](../README.md) against
-  [the demo limits](DEMO.md#what-the-demo-does-not-prove) and integrate P01.
-  Confirm passing checks on `main` before marking it Completed. P02 is pending.
+- **P02 · Ready for Review** on `fix/p02-podium-list-reads` from integrated `main`
+  at `24f849b321afd1f227bc2c03ed37f2410217de03`. Integration pending.
+- **Prior evidence** [PR #3](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/3)
+  integrated P01 (`31bd016`). Verified the merge and successful checks on
+  [the PR](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50366370733)
+  and [main](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50366691807).
+  P01 reported 2,319 Node and 86 Workers tests passing.
+- **Reproduction** Before the fix, 16 offline tests failed and 206 passed.
+  All four malformed HTTP 200 cases in the brief produced a successful
+  zero-contact page or zero waiting customers with `complete=true`. Invalid
+  message pages became `no_messages`, even when every message read failed.
+- **Cause** The shared HTTP parser permits empty write responses.
+  `listResult` in `src/podium/client.ts` and `arr` in `src/podium/unanswered.ts`
+  replaced non-array data with `[]`, bypassing read failure handling.
+- **Fix** `requireListData` in `src/podium/sanitize.ts` now guards both paths.
+  A bad list fails the read. A bad message page preserves the conversation
+  with an error or counts as `read_failed` in the queue. Partial results
+  retain known customers with `complete=false`. If every message read fails,
+  the queue returns an error. Empty arrays and empty write responses remain valid.
+- **Regression tests** `tests/podium.test.ts` and `tests/podium-unanswered.test.ts`
+  passed all 222 tests with fake HTTP responses, including cursor pages,
+  partial failures and empty HTTP 202 contact creation.
+- **Guidance** A failed message read can leave `complete=false` without a
+  cursor. Updated `docs/TOOLS.md`, `docs/AGENT_PLAYBOOK.md`, `src/server.ts`
+  and `src/podium/tools.ts` to follow only available cursors and report
+  uncertainty. Verified that `pnpm snapshot:update` changed only those two
+  guidance strings in `evals/catalog/snapshot.json` for `ops-podium`.
+- **Checks** `pnpm check` passed type checks, 2,336 Node and 86 Workers
+  tests with the final guidance. `pnpm build`, `pnpm smoke` (16 tools),
+  `pnpm smoke:ops` (34) and `pnpm smoke:demo` (52 tools, 15 calls) passed.
+  `pnpm eval:size` measured 49 model-visible tools with Podium.
+  `pnpm eval:coverage -- --check` verified 40 tasks, 49 tools and 12 groups.
+  A separate in-memory MCP check passed 36 calls across six read tools
+  with the four malformed bodies, `[]` and `{"data":[]}`.
+- **Review** Checked 44 local links including 32 anchors, the full staged
+  and unstaged diffs, `git diff --check` and `git diff --cached --check`.
+  The local commit includes the ten paths above and `docs/PORTFOLIO_PLAN.md`.
+  No uncommitted work remains.
+- **Limits** Validation covers the list container. Individual record fields
+  and cursor metadata still use the existing rules. No live provider or
+  external model was used.
+- **Next action** Review the P02 commit against its base, especially
+  `read_failed` without a cursor. No local blocker remains. Verify integration
+  and passing checks on `main` before marking P02 Completed.
 
 **Historical evidence only.** The original v0.1.0 review on `work` at
 `16bded8` used the same tree as `origin/main` at `ca19bfe` under a different
@@ -47,8 +63,8 @@ that review and need offline regression tests. No model score was measured.
 | ID | Deliverable | Depends on | State |
 | --- | --- | --- | --- |
 | P00 | Portfolio foundation | None | Completed |
-| P01 | Public story and runnable first example | P00 | Ready for Review |
-| P02 | Reliable Podium list reads | P01 | Pending |
+| P01 | Public story and runnable first example | P00 | Completed |
+| P02 | Reliable Podium list reads | P01 | Ready for Review |
 | P03 | Single-use JobNimbus confirmations | P02 | Pending |
 | P04 | Concurrent Podium send protection | P03 | Pending |
 | R01 | Independent review of duplicate prevention | P04 | Pending |
