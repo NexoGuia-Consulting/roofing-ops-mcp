@@ -1,10 +1,13 @@
 {
   "name": "roofing-ops-mcp",
   "version": "0.1.0",
-  "private": true,
   "description": "MCP server for a roofing company's CRM and messaging (JobNimbus and Podium): read-only by default, draft-and-confirm writes, and an in-memory demo with a fictional company.",
   "author": "Adrian Corzo <Adrian@nexoguia.com>",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NexoGuia-Consulting/roofing-ops-mcp.git"
+  },
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "engines": {
