@@ -1,0 +1,21 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.wrangler/
+.dev.vars
+# Evaluation results, transcripts and catalog dumps (evals/README.md); tier L transcripts hold customer data
+evals/.local/
+# Local tool and editor settings
+.claude/
+.vscode/
+.idea/
+.cursor/
+# A private copy of wrangler.jsonc with real account IDs (docs/REMOTE_DEPLOY.md)
+wrangler.local.jsonc
+*.zip
+recordings/

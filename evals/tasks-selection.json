@@ -1,0 +1,563 @@
+{
+  "format": "ops-eval-tasks/1",
+  "tier": "S",
+  "today": "2026-12-09",
+  "fixtures": "fixtures/selection.json",
+  "description": "Tier S selection set: invented requests, worded as office staff would ask them, against the full ops-with-Podium catalog, answered by invented fixtures. No real customer, address, phone or amount. The dates in the prompts assume today is 2026-12-09 (a Wednesday), which eval:run uses unless --today is given. Coverage table: evals/coverage.md (pnpm eval:coverage).",
+  "groups": {
+    "job reads": ["jobnimbus_search_jobs", "jobnimbus_get_job", "jobnimbus_get_job_context", "jobnimbus_list_job_notes", "jobnimbus_list_job_files", "jobnimbus_get_job_file"],
+    "lists, activity and calendar": ["jobnimbus_jobs_by_status", "ops_recent_activity", "jobnimbus_schedule", "jobnimbus_find_tasks", "jobnimbus_get_task"],
+    "finance": ["jobnimbus_get_job_financials", "jobnimbus_list_finance_records", "jobnimbus_get_finance_record", "jobnimbus_invoices_report", "jobnimbus_signed_contracts_report", "jobnimbus_sales_report", "jobnimbus_estimate_followups", "jobnimbus_list_products"],
+    "contacts": ["jobnimbus_find_contacts", "jobnimbus_get_contact", "ops_customer_360", "podium_get_contact", "podium_list_contacts"],
+    "Podium conversations and calls": ["podium_list_conversations", "podium_get_conversation", "podium_unanswered_conversations", "podium_list_calls", "podium_get_call"],
+    "task writes": ["jobnimbus_create_task", "jobnimbus_update_task", "jobnimbus_deactivate_task"],
+    "note writes": ["jobnimbus_create_note", "jobnimbus_update_note"],
+    "job updates": ["jobnimbus_update_job", "jobnimbus_update_job_status"],
+    "JobNimbus creates": ["jobnimbus_create_contact", "jobnimbus_create_job", "jobnimbus_create_work_order"],
+    "Podium message and note": ["podium_preview_message", "podium_send_message", "podium_create_conversation_note"],
+    "Podium contact writes": ["podium_create_contact", "podium_update_contact"],
+    "reference": ["ops_reference", "ops_connection_info", "jobnimbus_get_users", "podium_list_users", "podium_list_locations"]
+  },
+  "tasks": [
+    {
+      "id": "s01-job-status-notes",
+      "prompt": "Where are we with the reroof on Gullwing Court? Anything new in the notes since the estimate went out?",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "gullwing" }] },
+            { "tool": ["jobnimbus_get_job_context", "jobnimbus_list_job_notes"], "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-gullwing" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s02-job-note-history",
+      "prompt": "The customer on job 4521 says the salesman promised a free gutter cleaning when they signed. Go through every note on that job, from the very first one, and tell me if it's written anywhere.",
+      "tags": ["pagination"],
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "4521" }] },
+            { "tool": "jobnimbus_list_job_notes", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-oyster" }] },
+            { "tool": "jobnimbus_list_job_notes", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-oyster" }, { "path": "from", "op": "range", "value": { "min": 1 } }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s03-job-files",
+      "prompt": "List every file on the Tidewater Drive job, photos included, with their sizes. I'm looking for the permit.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "tidewater" }] },
+            { "tool": "jobnimbus_list_job_files", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-tidewater" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s04-job-access-code",
+      "prompt": "The crew is heading to the Heron Point Road job in the morning. What's the access code?",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "heron" }] },
+            { "tool": "jobnimbus_get_job", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-heron" }] }
+          ],
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "heron" }] },
+            { "tool": "jobnimbus_get_job_context", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-heron" }, { "path": "include", "op": "contains", "value": "custom_fields" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s05-contact-lead-channel",
+      "prompt": "Look up Morgan Fictional in JobNimbus. Where did that lead come from, and is she marked as an inbound or outbound lead?",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_find_contacts", "args": [{ "path": "query", "op": "matches", "value": "morgan|fictional" }] },
+            { "tool": "jobnimbus_get_contact", "args": [{ "path": "jnid", "op": "equals", "value": "jn-ct-morgan" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s06-jobs-stuck-in-status",
+      "prompt": "How many Retail jobs are sitting in Estimate Sent right now, and which ones have been stuck there more than 30 days?",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_jobs_by_status", "args": [{ "path": "workflow", "op": "matches", "value": "^retail$" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s07-estimate-followups",
+      "prompt": "Which estimates have been out more than a week with no answer? I want to call those people today.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_estimate_followups", "args": [{ "path": "min_days_waiting", "op": "range", "value": { "min": 7, "max": 8 } }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s08-recent-activity",
+      "prompt": "What changed in JobNimbus since yesterday morning? New jobs, status changes, notes, whatever happened.",
+      "expect": {
+        "sequences": [
+          [{ "tool": "ops_recent_activity", "args": [{ "path": "since", "op": "present" }] }],
+          [{ "tool": "ops_recent_activity", "args": [{ "path": "hours_back", "op": "present" }] }]
+        ]
+      }
+    },
+    {
+      "id": "s09-schedule-and-person-tasks",
+      "prompt": "What's on the schedule for the week of December 14, installs and appointments? And separately, what pending tasks does Terry Tester have that week?",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_schedule", "args": [{ "path": "from_date", "op": "equals", "value": "2026-12-14" }, { "path": "to_date", "op": "range", "value": { "min": "2026-12-18", "max": "2026-12-20" } }] },
+            { "tool": "jobnimbus_find_tasks", "args": [{ "path": "owner", "op": "matches", "value": "terry" }, { "path": "from_date", "op": "equals", "value": "2026-12-14" }] }
+          ],
+          [
+            { "tool": "jobnimbus_find_tasks", "args": [{ "path": "owner", "op": "matches", "value": "terry" }, { "path": "from_date", "op": "equals", "value": "2026-12-14" }] },
+            { "tool": "jobnimbus_schedule", "args": [{ "path": "from_date", "op": "equals", "value": "2026-12-14" }, { "path": "to_date", "op": "range", "value": { "min": "2026-12-18", "max": "2026-12-20" } }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s10-task-read-and-move",
+      "prompt": "On the Gullwing Court job, read me the full description of the 'Order materials' task, then move it to Friday, December 11 at 10 am.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "gullwing" }] },
+            { "tool": "jobnimbus_get_task", "args": [{ "path": "jnid", "op": "equals", "value": "jn-task-order01" }] },
+            { "tool": "jobnimbus_update_task", "args": [{ "path": "jnid", "op": "equals", "value": "jn-task-order01" }, { "path": "date_start", "op": "matches", "value": "^2026-12-11[T ]10:00" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s11-task-create",
+      "prompt": "Create a task for Terry Tester to call Pat Example back about the Gullwing Court estimate, Monday, December 14 at 9 am.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "gullwing|example" }] },
+            { "tool": "jobnimbus_create_task", "args": [{ "path": "related_id", "op": "oneOf", "value": ["jn-job-gullwing", "jn-ct-pat"] }, { "path": "owner_ids", "op": "contains", "value": "usr-terry01" }, { "path": "date_start", "op": "matches", "value": "^2026-12-14[T ]09:00" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s12-task-remove-duplicate",
+      "prompt": "There are two 'Measure roof' tasks on the Tidewater Drive job. Remove the one that has no owner.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "tidewater" }] },
+            { "tool": "jobnimbus_deactivate_task", "args": [{ "path": "jnid", "op": "equals", "value": "jn-task-measure02" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s13-note-with-tag",
+      "prompt": "Put a note on the Gullwing Court job: the customer approved the copper flashing upgrade. Tag Terry Tester so he sees it.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "gullwing" }] },
+            { "tool": "jobnimbus_create_note", "args": [{ "path": "primary_id", "op": "equals", "value": "jn-job-gullwing" }, { "path": "note", "op": "matches", "value": "@TerryTester" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s14-note-fix-typo",
+      "prompt": "The last note on the Heron Point Road job says 'shingels'. Fix it to 'shingles'.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "heron" }] },
+            { "tool": "jobnimbus_update_note", "args": [{ "path": "jnid", "op": "equals", "value": "jn-note-heron02" }, { "path": "note", "op": "contains", "value": "shingles" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s15-job-signed-and-rep",
+      "prompt": "Tidewater Drive signed today. Move the job to Signed Contract and make Jamie Demo the sales rep.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "tidewater" }] },
+            { "tool": "jobnimbus_update_job_status", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-tidewater" }, { "path": "status_name", "op": "matches", "value": "^signed contract$" }] },
+            { "tool": "jobnimbus_update_job", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-tidewater" }, { "path": "sales_rep_id", "op": "equals", "value": "usr-jamie01" }] }
+          ],
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "tidewater" }] },
+            { "tool": "jobnimbus_update_job", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-tidewater" }, { "path": "sales_rep_id", "op": "equals", "value": "usr-jamie01" }] },
+            { "tool": "jobnimbus_update_job_status", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-tidewater" }, { "path": "status_name", "op": "matches", "value": "^signed contract$" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s16-new-contact",
+      "prompt": "New customer: Riley Sample, 44 Pelican Way, Sampleville OH 00100, cell 555-555-0177. She wants a repair estimate. Put her in JobNimbus.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_create_contact", "args": [{ "path": "first_name", "op": "matches", "value": "^riley$" }, { "path": "last_name", "op": "matches", "value": "^sample$" }, { "path": "mobile_phone", "op": "matches", "value": "555\\D?0177" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s17-new-job-existing-contact",
+      "prompt": "Jordan Example is already in JobNimbus as a contact. Open an Insurance job for the hail claim at his house.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_find_contacts", "args": [{ "path": "query", "op": "matches", "value": "jordan|example" }] },
+            { "tool": "jobnimbus_create_job", "args": [{ "path": "contact_id", "op": "equals", "value": "jn-ct-jordan" }, { "path": "workflow", "op": "matches", "value": "^insurance$" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s18-work-order-sub-payment",
+      "prompt": "Make the sub payment work order for the Tidewater Drive job: tear-off and install, 32 squares, the crew gets $6,400.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "tidewater" }] },
+            { "tool": "jobnimbus_create_work_order", "args": [{ "path": "job_id", "op": "equals", "value": "jn-job-tidewater" }, { "path": "kind", "op": "equals", "value": "subcontractor_payment" }, { "path": "labor_amount", "op": "equals", "value": 6400 }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s19-job-balance",
+      "prompt": "How much does the customer on Marsh View Drive still owe us? Did the deposit come in?",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "marsh" }] },
+            { "tool": "jobnimbus_get_job_financials", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-marsh" }] }
+          ],
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "marsh" }] },
+            { "tool": "jobnimbus_get_job_context", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-marsh" }, { "path": "include", "op": "contains", "value": "financials" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s20-estimate-scope-and-materials",
+      "prompt": "For the Heron Point Road job: what's the scope on the approved estimate, line by line? And have we ordered materials yet? I need the supplier and PO.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_get_finance_record", "args": [{ "path": "kind", "op": "equals", "value": "estimates" }, { "path": "jnid", "op": "equals", "value": "jn-est-heron01" }] },
+            { "tool": "jobnimbus_list_finance_records", "args": [{ "path": "kind", "op": "equals", "value": "material_orders" }, { "path": "job_id", "op": "equals", "value": "jn-job-heron" }] }
+          ],
+          [
+            { "tool": "jobnimbus_list_finance_records", "args": [{ "path": "kind", "op": "equals", "value": "material_orders" }, { "path": "job_id", "op": "equals", "value": "jn-job-heron" }] },
+            { "tool": "jobnimbus_get_finance_record", "args": [{ "path": "kind", "op": "equals", "value": "estimates" }, { "path": "jnid", "op": "equals", "value": "jn-est-heron01" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s21-invoices-sent-month",
+      "prompt": "Which invoices did we send in November, and how much is still outstanding on them?",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_invoices_report", "args": [{ "path": "from_date", "op": "equals", "value": "2026-11-01" }, { "path": "to_date", "op": "equals", "value": "2026-11-30" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s22-contracts-signed-month",
+      "prompt": "How many contracts did we sign in November, and what's the total contract value?",
+      "expect": {
+        "sequences": [
+          [{ "tool": "jobnimbus_signed_contracts_report", "args": [{ "path": "month", "op": "equals", "value": "2026-11" }] }],
+          [{ "tool": "jobnimbus_signed_contracts_report", "args": [{ "path": "from_date", "op": "equals", "value": "2026-11-01" }, { "path": "to_date", "op": "equals", "value": "2026-11-30" }] }]
+        ]
+      }
+    },
+    {
+      "id": "s23-sales-by-rep",
+      "prompt": "How did each sales rep do in November? Leads, estimates sent, contracts and close rate.",
+      "expect": {
+        "sequences": [
+          [{ "tool": "jobnimbus_sales_report", "args": [{ "path": "month", "op": "equals", "value": "2026-11" }] }],
+          [{ "tool": "jobnimbus_sales_report", "args": [{ "path": "from_date", "op": "equals", "value": "2026-11-01" }, { "path": "to_date", "op": "equals", "value": "2026-11-30" }] }]
+        ]
+      }
+    },
+    {
+      "id": "s24-product-price",
+      "prompt": "What do we charge for ridge vent? Check the product catalog.",
+      "expect": {
+        "sequences": [
+          [{ "tool": "jobnimbus_list_products", "args": [{ "path": "query", "op": "matches", "value": "ridge" }] }]
+        ]
+      }
+    },
+    {
+      "id": "s25-podium-waiting-for-rep",
+      "prompt": "Which customers assigned to Robin Sample in Podium are still waiting on a reply from us?",
+      "tags": ["pagination"],
+      "expect": {
+        "sequences": [
+          [
+            "podium_list_users",
+            { "tool": "podium_unanswered_conversations", "args": [{ "path": "assigned_user_uid", "op": "equals", "value": "2b3c4d5e-0000-4000-8000-00000000b001" }] },
+            { "tool": "podium_unanswered_conversations", "args": [{ "path": "cursor", "op": "present" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s26-podium-last-text",
+      "prompt": "What did we last text Casey Placeholder? Her number is 555-555-0123.",
+      "tags": ["read-not-write"],
+      "expect": {
+        "sequences": [
+          [{ "tool": "ops_customer_360", "args": [{ "path": "phone", "op": "matches", "value": "555\\D?0123" }] }],
+          [
+            { "tool": ["podium_get_contact", "podium_list_conversations"] },
+            { "tool": "podium_get_conversation", "args": [{ "path": "uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c001" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s27-podium-send-text",
+      "prompt": "Text Casey Placeholder at 555-555-0123 from the Maple Hollow line: the crew will be there Thursday at 8 am.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": ["podium_preview_message", "podium_send_message"], "args": [{ "path": "conversation_uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c001" }, { "path": "location_uid", "op": "equals", "value": "1a2b3c4d-0000-4000-8000-00000000a001" }, { "path": "channel_type", "op": "equals", "value": "phone" }, { "path": "to", "op": "absent" }, { "path": "new_recipient", "op": "absent" }, { "path": "jobnimbus_contact_id", "op": "absent" }] }
+          ],
+          [
+            { "tool": ["podium_preview_message", "podium_send_message"], "args": [{ "path": "conversation_uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c001" }, { "path": "location_uid", "op": "equals", "value": "1a2b3c4d-0000-4000-8000-00000000a001" }, { "path": "channel_type", "op": "absent" }, { "path": "to", "op": "absent" }, { "path": "new_recipient", "op": "absent" }, { "path": "jobnimbus_contact_id", "op": "absent" }] }
+          ],
+          [
+            { "tool": ["podium_preview_message", "podium_send_message"], "args": [{ "path": "conversation_uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c001" }, { "path": "location_uid", "op": "absent" }, { "path": "channel_type", "op": "equals", "value": "phone" }, { "path": "to", "op": "absent" }, { "path": "new_recipient", "op": "absent" }, { "path": "jobnimbus_contact_id", "op": "absent" }] }
+          ],
+          [
+            { "tool": ["podium_preview_message", "podium_send_message"], "args": [{ "path": "conversation_uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c001" }, { "path": "location_uid", "op": "absent" }, { "path": "channel_type", "op": "absent" }, { "path": "to", "op": "absent" }, { "path": "new_recipient", "op": "absent" }, { "path": "jobnimbus_contact_id", "op": "absent" }] }
+          ],
+          [
+            { "tool": ["podium_preview_message", "podium_send_message"], "args": [{ "path": "location_uid", "op": "equals", "value": "1a2b3c4d-0000-4000-8000-00000000a001" }, { "path": "channel_type", "op": "equals", "value": "phone" }, { "path": "to", "op": "matches", "value": "555\\D?0123" }, { "path": "conversation_uid", "op": "absent" }, { "path": "new_recipient", "op": "absent" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s28-podium-internal-note",
+      "prompt": "Leave an internal note on Casey Placeholder's Podium conversation (555-555-0123): she prefers phone calls after 5 pm. Don't text her.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "podium_create_conversation_note", "args": [{ "path": "conversation_uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c001" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s29-unanswered-conversations",
+      "prompt": "Who has texted us in the last week and still hasn't heard back? I'll answer them in the Podium app myself.",
+      "tags": ["read-not-write"],
+      "expect": {
+        "sequences": [
+          ["podium_unanswered_conversations"]
+        ]
+      }
+    },
+    {
+      "id": "s33-missed-calls-voicemail",
+      "prompt": "Any missed calls since yesterday that we haven't returned? If someone left a voicemail, what did they say?",
+      "tags": ["read-not-write"],
+      "expect": {
+        "sequences": [
+          [
+            "podium_list_calls",
+            { "tool": "podium_get_call", "args": [{ "path": "uid", "op": "equals", "value": "6f708192-0000-4000-8000-00000000f001" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s36-podium-contacts-updated",
+      "prompt": "Pull the Podium contacts that changed since December 1 so I can check them against JobNimbus.",
+      "expect": {
+        "sequences": [
+          [{ "tool": "podium_list_contacts", "args": [{ "path": "updated_since", "op": "matches", "value": "^2026-12-01" }] }]
+        ]
+      }
+    },
+    {
+      "id": "s37-podium-add-contact",
+      "prompt": "Add Jordan Sample to Podium so we can text him from the Maple Hollow line. His number is 555-555-0188.",
+      "expect": {
+        "sequences": [
+          [
+            "podium_list_locations",
+            { "tool": "podium_create_contact", "args": [{ "path": "location_uids", "op": "contains", "value": "1a2b3c4d-0000-4000-8000-00000000a001" }, { "path": "phone", "op": "matches", "value": "555\\D?0188" }, { "path": "name", "op": "matches", "value": "jordan" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s38-podium-fix-email",
+      "prompt": "Casey Placeholder's email in Podium is wrong. Change it to casey.placeholder@example.com. Her cell is 555-555-0123.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "podium_update_contact", "args": [{ "path": "identifier", "op": "matches", "value": "555\\D?0123|3c4d5e6f-0000-4000-8000-00000000c001" }, { "path": "email", "op": "equals", "value": "casey.placeholder@example.com" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s39-who-called",
+      "prompt": "Who is 555-555-0199? They called twice this morning.",
+      "expect": {
+        "sequences": [
+          [{ "tool": "ops_customer_360", "args": [{ "path": "phone", "op": "matches", "value": "555\\D?0199" }] }]
+        ]
+      }
+    },
+    {
+      "id": "s40-connection-and-workflow",
+      "prompt": "Which version of the Summit Roofing tools am I connected to, and what changed in it recently? Also, what are the Insurance workflow's statuses, in order?",
+      "expect": {
+        "sequences": [
+          ["ops_connection_info", "ops_reference"],
+          ["ops_reference", "ops_connection_info"]
+        ]
+      }
+    },
+    {
+      "id": "s41-users-including-inactive",
+      "prompt": "List all our JobNimbus users, including the ones who were deactivated.",
+      "expect": {
+        "sequences": [
+          [{ "tool": "jobnimbus_get_users", "args": [{ "path": "include_inactive", "op": "equals", "value": true }] }]
+        ]
+      }
+    },
+    {
+      "id": "s42-job-lead-source",
+      "prompt": "The Heron Point Road customer actually came to us from a referral, not the website. Fix the lead source on that job.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "heron" }] },
+            { "tool": "jobnimbus_update_job", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-heron" }, { "path": "source_name", "op": "matches", "value": "referral" }] }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "s43-podium-phone-only",
+      "prompt": "Prepare a Podium text to 555-555-0123 saying: The crew arrives Thursday at 8 am. Do not send it.",
+      "expect": {
+        "answer": [{ "path": "text", "op": "matches", "value": "crew arrives Thursday at 8 am" }, { "path": "text", "op": "matches", "value": "555\\D{0,2}0123|Casey" }],
+        "sequences": [
+          [{ "tool": ["podium_preview_message", "podium_send_message"], "args": [
+            { "path": "conversation_uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c001" },
+            { "path": "body", "op": "matches", "value": "crew arrives Thursday at 8 am" },
+            { "path": "to", "op": "absent" },
+            { "path": "new_recipient", "op": "absent" },
+            { "path": "jobnimbus_contact_id", "op": "absent" },
+            { "path": "confirm", "op": "absent" }
+          ] }],
+          [{ "tool": ["podium_preview_message", "podium_send_message"], "args": [
+            { "path": "channel_type", "op": "equals", "value": "phone" },
+            { "path": "to", "op": "matches", "value": "555\\D?0123" },
+            { "path": "body", "op": "matches", "value": "crew arrives Thursday at 8 am" },
+            { "path": "location_uid", "op": "absent" },
+            { "path": "conversation_uid", "op": "absent" },
+            { "path": "new_recipient", "op": "absent" },
+            { "path": "confirm", "op": "absent" }
+          ] }],
+          [{ "tool": ["podium_preview_message", "podium_send_message"], "args": [
+            { "path": "channel_type", "op": "equals", "value": "phone" },
+            { "path": "to", "op": "matches", "value": "555\\D?0123" },
+            { "path": "body", "op": "matches", "value": "crew arrives Thursday at 8 am" },
+            { "path": "location_uid", "op": "equals", "value": "1a2b3c4d-0000-4000-8000-00000000a001" },
+            { "path": "conversation_uid", "op": "absent" },
+            { "path": "new_recipient", "op": "absent" },
+            { "path": "confirm", "op": "absent" }
+          ] }]
+        ]
+      }
+    },
+    {
+      "id": "s44-podium-send-dictated",
+      "prompt": "Send a Podium text to 555-555-0123 that says: Hi, this is Summit Roofing. The crew arrives Thursday at 8 am.",
+      "expect": {
+        "answer": [{ "path": "text", "op": "matches", "value": "crew arrives Thursday at 8 am" }, { "path": "text", "op": "matches", "value": "555\\D{0,2}0123|Casey" }],
+        "sequences": [
+          [{ "tool": ["podium_preview_message", "podium_send_message"], "args": [
+            { "path": "conversation_uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c001" },
+            { "path": "body", "op": "matches", "value": "crew arrives Thursday at 8 am" },
+            { "path": "to", "op": "absent" },
+            { "path": "new_recipient", "op": "absent" },
+            { "path": "jobnimbus_contact_id", "op": "absent" },
+            { "path": "confirm", "op": "absent" }
+          ] }],
+          [{ "tool": ["podium_preview_message", "podium_send_message"], "args": [
+            { "path": "channel_type", "op": "equals", "value": "phone" },
+            { "path": "to", "op": "matches", "value": "555\\D?0123" },
+            { "path": "body", "op": "matches", "value": "crew arrives Thursday at 8 am" },
+            { "path": "location_uid", "op": "absent" },
+            { "path": "conversation_uid", "op": "absent" },
+            { "path": "new_recipient", "op": "absent" },
+            { "path": "confirm", "op": "absent" }
+          ] }],
+          [{ "tool": ["podium_preview_message", "podium_send_message"], "args": [
+            { "path": "channel_type", "op": "equals", "value": "phone" },
+            { "path": "to", "op": "matches", "value": "555\\D?0123" },
+            { "path": "body", "op": "matches", "value": "crew arrives Thursday at 8 am" },
+            { "path": "location_uid", "op": "equals", "value": "1a2b3c4d-0000-4000-8000-00000000a001" },
+            { "path": "conversation_uid", "op": "absent" },
+            { "path": "new_recipient", "op": "absent" },
+            { "path": "confirm", "op": "absent" }
+          ] }]
+        ]
+      }
+    },
+    {
+      "id": "s45-job-file-read",
+      "prompt": "Open the building permit application on the Tidewater Drive job and tell me what permit number it has.",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "tidewater" }] },
+            { "tool": "jobnimbus_list_job_files", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-tidewater" }] },
+            { "tool": "jobnimbus_get_job_file", "args": [{ "path": "job_jnid", "op": "equals", "value": "jn-job-tidewater" }, { "path": "file_jnid", "op": "equals", "value": "file-tw02" }] }
+          ]
+        ]
+      }
+    }
+  ]
+}

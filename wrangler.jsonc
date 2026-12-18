@@ -1,0 +1,60 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "roofing-ops-mcp",
+  "main": "src/remote/worker.ts",
+  "compatibility_date": "2026-10-01",
+  // global_fetch_strictly_public: every outbound fetch goes out as from the public Internet, never
+  // to this zone's origin. The OAuth library requires it before it fetches Client ID Metadata
+  // Documents (SSRF protection); without it CIMD stays off. The Worker's other fetches
+  // (JobNimbus, Podium, Cloudflare Access) go to other hosts, so they do not change.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "kv_namespaces": [
+    // Create with: npx wrangler kv namespace create OAUTH_KV  (then put the id in wrangler.local.jsonc, see docs/REMOTE_DEPLOY.md)
+    { "binding": "OAUTH_KV", "id": "REPLACE_WITH_OAUTH_KV_ID" }
+  ],
+  "d1_databases": [
+    // Create with: npx wrangler d1 create roofing-ops-mcp-audit  (then put the id in wrangler.local.jsonc, see docs/REMOTE_DEPLOY.md)
+    {
+      "binding": "AUDIT_DB",
+      "database_name": "roofing-ops-mcp-audit",
+      "database_id": "REPLACE_WITH_AUDIT_DB_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Per-person limits on tool calls (src/rate-limit.ts): calls per minute per signed-in email,
+  // one binding per bucket. The limits must match PERSON_LIMITS_PER_MINUTE in
+  // src/mcp/permissions.ts (tests/workers/rate-limit.test.ts checks them). Each namespace_id must be
+  // unique in the Cloudflare account. Approximate and counted in each location apart: a brake on loops.
+  "ratelimits": [
+    { "name": "READ_LIMITER", "namespace_id": "1001", "simple": { "limit": 300, "period": 60 } },
+    { "name": "WRITE_LIMITER", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },
+    { "name": "TEXT_LIMITER", "namespace_id": "1003", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "vars": {
+    // Public https origin of this Worker (shown after the first deploy).
+    "PUBLIC_URL": "https://roofing-ops-mcp.example",
+    // Issuer URL shown in the Access for SaaS (OIDC) application.
+    "ACCESS_ISSUER": "https://your-team.cloudflareaccess.com/cdn-cgi/access/sso/oidc/replace-with-access-app-id",
+    "JOBNIMBUS_TIMEOUT_MS": "10000",
+    "JOBNIMBUS_MAX_RESPONSE_BYTES": "262144",
+    "JOBNIMBUS_MAX_PAGE_SIZE": "100"
+    // BUILD_COMMIT is not set here: pass it at deploy time with
+    // --var BUILD_COMMIT:<short sha> (docs/REMOTE_DEPLOY.md). Without it,
+    // ops_connection_info reports build_commit "unknown".
+  },
+  // Optional Podium secrets (docs/PODIUM.md): PODIUM_CLIENT_ID, PODIUM_CLIENT_SECRET,
+  // PODIUM_TOKEN_KEY, PODIUM_ADMINS. Without them the Podium tools are simply not offered.
+  "secrets": {
+    "required": [
+      "JOBNIMBUS_API_KEY",
+      "ACCESS_CLIENT_ID",
+      "ACCESS_CLIENT_SECRET",
+      "CONSENT_SECRET",
+      "USER_ROLES"
+    ]
+  },
+  "dev": { "port": 8788 }
+}

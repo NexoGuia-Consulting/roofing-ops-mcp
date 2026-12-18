@@ -1,0 +1,285 @@
+import { describe, expect, it, vi } from "vitest";
+import { loadConfig } from "../src/config.js";
+import { JobNimbusClient } from "../src/jobnimbus/client.js";
+import { handleMcpRequest, type McpHandlerEnv } from "../src/remote/mcp-handler.js";
+import type { AuditStore } from "../src/remote/audit.js";
+import { insertedRow } from "./support/audit-insert.js";
+
+const config = loadConfig({ JOBNIMBUS_API_KEY: "private-test-key", OPS_MCP_PROFILE: "ops" });
+const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
+
+const SETTINGS = {
+  workflows: [
+    { object_type: "job", name: "Retail", is_active: true, status: [{ name: "Estimate Sent", order: 3 }, { name: "Lead", order: 1 }, { name: "Signed Contract", order: 4 }] },
+    { object_type: "job", name: "Insurance", is_active: true, status: [{ name: "Lead", order: 1 }] },
+    { object_type: "contact", name: "Customer", is_active: true, status: [{ name: "Active", order: 1 }] },
+  ],
+  sources: [{ SourceName: "Referral", IsActive: true }],
+};
+const CONTACT = { jnid: "c1", number: "9106", is_active: true, display_name: "Betty Ann Lambert", first_name: "Betty Ann", last_name: "Lambert", address_line1: "7 Juniper Place", city: "Cedar Ridge", state_text: "OH", zip: "00128" };
+const USERS = { users: [{ id: "rep1", first_name: "Dale", last_name: "B", is_active: true }, { id: "old", first_name: "Old", last_name: "Rep", is_active: false }] };
+
+type Outcome = { status: string; draft_id?: string; job?: Record<string, unknown>; possible_duplicates?: Record<string, unknown>[]; warnings: string[]; next_step?: string; sales_rep?: string | null };
+
+function provider(options: { jobs?: unknown[]; created?: Record<string, unknown>; contact?: unknown; lookupStatus?: number } = {}) {
+  return vi.fn<typeof fetch>(async (input, init) => {
+    const url = new URL(String(input));
+    if (init?.method === "POST") {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return json(options.created ?? { jnid: "new-job", type: "job", ...body });
+    }
+    if (url.pathname.endsWith("/contacts/c1")) return json(options.contact ?? CONTACT);
+    if (url.pathname.includes("/contacts/")) return json({}, 404);
+    if (url.pathname.endsWith("/account/settings")) return json(SETTINGS);
+    if (url.pathname.endsWith("/account/users")) return json(USERS);
+    if (url.pathname.endsWith("/jobs") && options.lookupStatus) return json({}, options.lookupStatus);
+    if (url.pathname.endsWith("/jobs")) { const rows = options.jobs ?? []; return json({ count: rows.length, results: rows }); }
+    return json({}, 404);
+  });
+}
+/** The read retry does not wait here (a 503 is read twice). */
+const create = (fetchMock: typeof fetch, input: Record<string, unknown>) => new JobNimbusClient(config, fetchMock, { sleep: async () => undefined }).createJob(input as never) as Promise<Outcome>;
+/** Drafts, then confirms with the draft's draft_id (and any extra confirm fields). */
+const draftThenConfirm = async (fetchMock: typeof fetch, input: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+  const draft = await create(fetchMock, input);
+  return create(fetchMock, { ...input, confirm: true, draft_id: draft.draft_id, ...extra });
+};
+const POSTS = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls.filter((call) => (call[1] as RequestInit | undefined)?.method === "POST");
+
+describe("jobnimbus create job", () => {
+  it("drafts with the default workflow and status: first status, address name, contact address", async () => {
+    const fetchMock = provider();
+    const draft = await create(fetchMock, { contact_id: "c1", workflow: "retail" });
+    expect(draft.status).toBe("draft_not_created");
+    expect((draft as unknown as { job: unknown }).job).toEqual({
+      name: "7 Juniper Place", record_type_name: "Retail", status_name: "Lead", primary: { id: "c1" },
+      address_line1: "7 Juniper Place", city: "Cedar Ridge", state_text: "OH", zip: "00128",
+    });
+    expect(draft.warnings.join(" ")).toContain("copied from the contact");
+    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(draft.next_step).toContain("draft_id");
+    expect(fetchMock.mock.calls.every((call) => (call[1]?.method ?? "GET") === "GET")).toBe(true);
+  });
+
+  it("adds the last name when a job with that name exists elsewhere, without blocking", async () => {
+    const fetchMock = provider({ jobs: [{ jnid: "j9", name: "7 Juniper Place", address_line1: "7 Juniper Pl", is_active: true, primary: { id: "other" } }] });
+    const result = await draftThenConfirm(fetchMock, { contact_id: "c1", workflow: "Retail" });
+    expect(result.status).toBe("created");
+    expect(POSTS(fetchMock)).toHaveLength(1);
+    const post = fetchMock.mock.calls.find((call) => call[1]?.method === "POST")!;
+    expect(JSON.parse(String(post[1]!.body)).name).toBe("7 Juniper Place - Lambert");
+  });
+
+  it("blocks a confirmed create when an active job exists at the same address, unless allow_duplicate", async () => {
+    const existing = { jnid: "j1", number: "9105", name: "7 Juniper Place", address_line1: "7 Juniper Place", city: "Cedar Ridge", record_type_name: "Retail", status_name: "Lead", is_active: true, primary: { id: "c1", name: "Betty Ann Lambert" } };
+    const fetchMock = provider({ jobs: [existing] });
+    const blocked = await draftThenConfirm(fetchMock, { contact_id: "c1", workflow: "Retail" });
+    expect(blocked.status).toBe("blocked_possible_duplicate");
+    expect(blocked.possible_duplicates?.[0]).toMatchObject({ jnid: "j1", same_contact: true, matched_on: ["address", "name"] });
+    expect(blocked.next_step).toContain("draft_id");
+    expect(fetchMock.mock.calls.some((call) => call[1]?.method === "POST")).toBe(false);
+    // allow_duplicate is not part of the draft_id: the blocked answer's id creates once.
+    const allowed = await create(fetchMock, { contact_id: "c1", workflow: "Retail", confirm: true, draft_id: blocked.draft_id, allow_duplicate: true });
+    expect(allowed.status).toBe("created");
+    expect(POSTS(fetchMock)).toHaveLength(1);
+  });
+
+  it("refuses confirm=true without a draft_id before any request", async () => {
+    const fetchMock = provider();
+    await expect(create(fetchMock, { contact_id: "c1", workflow: "Retail", confirm: true })).rejects.toThrow(/needs the draft_id.*No record was created/);
+    await expect(create(fetchMock, { contact_id: "c1", workflow: "Retail", confirm: true, allow_duplicate: true })).rejects.toThrow(/needs the draft_id/);
+    await expect(create(fetchMock, { contact_id: "c1", workflow: "Retail", confirm: true, draft_id: "D12345678" })).rejects.toThrow(/draft_id/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("blocks with a new draft when a field changed since the approved draft", async () => {
+    const fetchMock = provider();
+    const draft = await create(fetchMock, { contact_id: "c1", workflow: "Retail" });
+    const changed = await create(fetchMock, { contact_id: "c1", workflow: "Insurance", confirm: true, draft_id: draft.draft_id });
+    expect(changed.status).toBe("blocked_changed_since_draft");
+    expect(changed.job).toMatchObject({ record_type_name: "Insurance" });
+    expect(changed.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(changed.draft_id).not.toBe(draft.draft_id);
+    expect(changed.next_step).toContain("Nothing was created");
+    expect(POSTS(fetchMock)).toHaveLength(0);
+    const created = await create(fetchMock, { contact_id: "c1", workflow: "Insurance", confirm: true, draft_id: changed.draft_id });
+    expect(created.status).toBe("created");
+    expect(POSTS(fetchMock)).toHaveLength(1);
+  });
+
+  it("blocks with a new draft when a same-address job appeared since the approved draft, even with allow_duplicate", async () => {
+    const draft = await create(provider(), { contact_id: "c1", workflow: "Retail", name: "Main roof" });
+    expect(draft.possible_duplicates).toEqual([]);
+    const later = provider({ jobs: [{ jnid: "j5", name: "Other", address_line1: "7 Juniper Place", is_active: true, primary: { id: "c1" } }] });
+    const blocked = await create(later, { contact_id: "c1", workflow: "Retail", name: "Main roof", confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(blocked.status).toBe("blocked_changed_since_draft");
+    expect(blocked.possible_duplicates?.[0]).toMatchObject({ jnid: "j5" });
+    expect(blocked.draft_id).not.toBe(draft.draft_id);
+    expect(POSTS(later)).toHaveLength(0);
+  });
+
+  const LOOKUPS = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls.filter((call) => new URL(String(call[0])).pathname.endsWith("/jobs") && (call[1] as RequestInit | undefined)?.method !== "POST");
+
+  it.each([503, 400])("refuses a confirm whose duplicate check fails (HTTP %i), even with allow_duplicate; the same confirm creates once the check works", async (status) => {
+    const input = { contact_id: "c1", workflow: "Retail" };
+    const draft = await create(provider(), input);
+    for (const allow_duplicate of [false, true]) {
+      const failing = provider({ lookupStatus: status });
+      const blocked = await create(failing, { ...input, confirm: true, draft_id: draft.draft_id, allow_duplicate }) as Outcome & { duplicate_check_complete?: boolean };
+      expect(blocked).toMatchObject({ status: "blocked_duplicate_check_incomplete", duplicate_check_complete: false, draft_id: draft.draft_id });
+      expect(blocked.next_step).toBe("Nothing was created: the check for possible duplicates could not finish. Try again in a moment with the same fields, confirm=true and this draft_id; if it keeps failing, search JobNimbus before creating.");
+      expect(POSTS(failing)).toHaveLength(0);
+      expect(LOOKUPS(failing)).toHaveLength(status === 503 ? 2 : 1);
+    }
+    const ok = provider();
+    const created = await create(ok, { ...input, confirm: true, draft_id: draft.draft_id });
+    expect(created.status).toBe("created");
+    expect(POSTS(ok)).toHaveLength(1);
+  });
+
+  it("refuses an incomplete check before comparing draft_ids, so a job that could not be read never gives a changed draft", async () => {
+    const existing = { jnid: "j1", name: "Other", address_line1: "7 Juniper Place", is_active: true, primary: { id: "c1" } };
+    const input = { contact_id: "c1", workflow: "Retail", name: "Main roof" };
+    const draft = await create(provider({ jobs: [existing] }), input);
+    expect(draft.possible_duplicates).toHaveLength(1);
+    const failing = provider({ lookupStatus: 503 });
+    const blocked = await create(failing, { ...input, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(blocked.status).toBe("blocked_duplicate_check_incomplete");
+    expect(POSTS(failing)).toHaveLength(0);
+  });
+
+  it("still drafts when the duplicate check cannot finish, and says the confirm will be refused", async () => {
+    const failing = provider({ lookupStatus: 503 });
+    const draft = await create(failing, { contact_id: "c1", workflow: "Retail" }) as Outcome & { duplicate_check_complete?: boolean };
+    expect(draft.status).toBe("draft_not_created");
+    expect(draft.duplicate_check_complete).toBe(false);
+    expect(draft.next_step).toContain("a confirm will be refused until it completes");
+    expect(POSTS(failing)).toHaveLength(0);
+  });
+
+  it("sends the sales rep and warns if JobNimbus does not echo it", async () => {
+    const fetchMock = provider({ created: { jnid: "new-job", type: "job", name: "x" } });
+    const result = await draftThenConfirm(fetchMock, { contact_id: "c1", workflow: "Insurance", sales_rep_id: "rep1" });
+    const body = JSON.parse(String(fetchMock.mock.calls.find((call) => call[1]?.method === "POST")![1]!.body));
+    expect(body).toMatchObject({ sales_rep: "rep1", owners: [{ id: "rep1" }], status_name: "Lead" });
+    expect(result.warnings.join(" ")).toContain("did not confirm the sales rep");
+  });
+
+  it("rejects unknown contact, workflow, status, source or inactive rep before any write", async () => {
+    const fetchMock = provider();
+    const confirm = { confirm: true, draft_id: "d00000000" };
+    await expect(create(fetchMock, { contact_id: "nope", workflow: "Retail", ...confirm })).rejects.toThrow();
+    await expect(create(fetchMock, { contact_id: "c1", workflow: "Roofing", ...confirm })).rejects.toThrow(/Retail, Insurance/);
+    await expect(create(fetchMock, { contact_id: "c1", workflow: "Retail", status_name: "Done", ...confirm })).rejects.toThrow(/Lead, Estimate Sent, Signed Contract/);
+    await expect(create(fetchMock, { contact_id: "c1", workflow: "Retail", source_name: "TV", ...confirm })).rejects.toThrow(/Referral/);
+    await expect(create(fetchMock, { contact_id: "c1", workflow: "Retail", sales_rep_id: "old", ...confirm })).rejects.toThrow(/active/);
+    await expect(create(provider({ contact: { ...CONTACT, address_line1: "" } }), { contact_id: "c1", workflow: "Retail", ...confirm })).rejects.toThrow(/no address/);
+    expect(fetchMock.mock.calls.some((call) => call[1]?.method === "POST")).toBe(false);
+  });
+});
+
+class MemoryAudit implements AuditStore {
+  rows: Record<string, unknown>[] = [];
+  /** tool_usage rows (the usage log), kept apart from the write audit rows. */
+  usage: unknown[][] = [];
+  prepare(query: string) {
+    if (query.includes("tool_usage")) {
+      return { bind: (...values: unknown[]) => ({ first: async () => null, run: async () => { this.usage.push(values); return {}; } }) };
+    }
+    return {
+      bind: (...values: unknown[]) => ({
+        first: async () => null,
+        run: async () => {
+          if (query.startsWith("INSERT")) this.rows.push({ target_id: null, ...insertedRow(query, values).row });
+          else Object.assign(this.rows.find((row) => row.id === values[3]) ?? {}, { outcome: values[1] });
+          return {};
+        },
+      }),
+    };
+  }
+}
+const rpc = (args: Record<string, unknown>) => new Request("https://mcp.example/mcp", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "jobnimbus_create_job", arguments: args } }),
+});
+
+describe("remote create job audit", () => {
+  const env = (audit: MemoryAudit): McpHandlerEnv => ({ JOBNIMBUS_API_KEY: "k", USER_ROLES: JSON.stringify({ "ops@summit-roofing.example": "ops" }), AUDIT_DB: audit });
+  type RpcBody = { result: { isError?: boolean; content: { text: string }[] } };
+
+  it("audits only the confirmed create, with the contact as target", async () => {
+    const audit = new MemoryAudit();
+    const fetchMock = provider();
+    const draftResponse = await handleMcpRequest(rpc({ contact_id: "c1", workflow: "Retail" }), env(audit), "ops@summit-roofing.example", fetchMock);
+    const draft = JSON.parse(((await draftResponse.json()) as RpcBody).result.content[0]!.text) as Outcome;
+    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(audit.rows).toHaveLength(0);
+    const response = await handleMcpRequest(rpc({ contact_id: "c1", workflow: "Retail", confirm: true, draft_id: draft.draft_id }), env(audit), "ops@summit-roofing.example", fetchMock);
+    const body = (await response.json()) as RpcBody;
+    expect(body.result.isError).toBeFalsy();
+    expect(body.result.content[0]!.text).toContain("\"status\":\"created\"");
+    expect(POSTS(fetchMock)).toHaveLength(1);
+    expect(audit.rows).toEqual([expect.objectContaining({ email: "ops@summit-roofing.example", action: "create_job", target_id: "c1", outcome: "ok" })]);
+  });
+
+  it("refuses a confirm over the per-person write limit before any request; the same draft creates once the limit allows", async () => {
+    const audit = new MemoryAudit();
+    const write = { full: true, keys: [] as string[], async limit({ key }: { key: string }) { write.keys.push(key); return { success: !write.full }; } };
+    const limited = { ...env(audit), WRITE_LIMITER: write };
+    const fetchMock = provider();
+    const draft = JSON.parse(((await (await handleMcpRequest(rpc({ contact_id: "c1", workflow: "Retail" }), limited, "ops@summit-roofing.example", fetchMock)).json()) as RpcBody).result.content[0]!.text) as Outcome;
+    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    // The draft is a read: the write limit was not asked.
+    expect(write.keys).toEqual([]);
+    const before = fetchMock.mock.calls.length;
+    const refused = (await (await handleMcpRequest(rpc({ contact_id: "c1", workflow: "Retail", confirm: true, draft_id: draft.draft_id }), limited, "ops@summit-roofing.example", fetchMock)).json()) as RpcBody;
+    expect(refused.result.isError).toBe(true);
+    expect(refused.result.content[0]!.text).toMatch(/^Per-person limit reached: at most 20 writes .*The draft was not used/);
+    expect(fetchMock.mock.calls.length).toBe(before);
+    expect(audit.rows).toEqual([expect.objectContaining({ action: "rate_limited", outcome: "failed", detail: "write" })]);
+    write.full = false;
+    const created = (await (await handleMcpRequest(rpc({ contact_id: "c1", workflow: "Retail", confirm: true, draft_id: draft.draft_id }), limited, "ops@summit-roofing.example", fetchMock)).json()) as RpcBody;
+    expect(created.result.content[0]!.text).toContain("\"status\":\"created\"");
+    expect(POSTS(fetchMock)).toHaveLength(1);
+    expect(audit.rows.map((row) => [row.action, row.outcome])).toEqual([["rate_limited", "failed"], ["create_job", "ok"]]);
+  });
+
+  it("refuses confirm=true without a draft_id: an error, no request and no audit row", async () => {
+    const audit = new MemoryAudit();
+    const fetchMock = provider();
+    const response = await handleMcpRequest(rpc({ contact_id: "c1", workflow: "Retail", confirm: true }), env(audit), "ops@summit-roofing.example", fetchMock);
+    const body = (await response.json()) as RpcBody;
+    expect(body.result.isError).toBe(true);
+    expect(body.result.content[0]!.text).toContain("No record was created");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(audit.rows).toHaveLength(0);
+  });
+
+  it.each([503, 400])("writes no audit row and sends no POST when the confirm's duplicate check fails (HTTP %i), then creates once with one row", async (status) => {
+    const audit = new MemoryAudit();
+    const input = { contact_id: "c1", workflow: "Retail" };
+    const draft = JSON.parse(((await (await handleMcpRequest(rpc(input), env(audit), "ops@summit-roofing.example", provider())).json()) as RpcBody).result.content[0]!.text) as Outcome;
+    const failing = provider({ lookupStatus: status });
+    const body = (await (await handleMcpRequest(rpc({ ...input, confirm: true, draft_id: draft.draft_id, allow_duplicate: true }), env(audit), "ops@summit-roofing.example", failing)).json()) as RpcBody;
+    expect(body.result.isError).toBeFalsy();
+    expect(body.result.content[0]!.text).toContain("\"status\":\"blocked_duplicate_check_incomplete\"");
+    expect(POSTS(failing)).toHaveLength(0);
+    expect(audit.rows).toHaveLength(0);
+    const ok = provider();
+    const created = (await (await handleMcpRequest(rpc({ ...input, confirm: true, draft_id: draft.draft_id }), env(audit), "ops@summit-roofing.example", ok)).json()) as RpcBody;
+    expect(created.result.content[0]!.text).toContain("\"status\":\"created\"");
+    expect(POSTS(ok)).toHaveLength(1);
+    expect(audit.rows).toEqual([expect.objectContaining({ action: "create_job", target_id: "c1", outcome: "ok" })]);
+  });
+
+  it("writes no audit row when the draft changed since approval", async () => {
+    const audit = new MemoryAudit();
+    const fetchMock = provider();
+    const response = await handleMcpRequest(rpc({ contact_id: "c1", workflow: "Retail", confirm: true, draft_id: "d00000000" }), env(audit), "ops@summit-roofing.example", fetchMock);
+    const body = (await response.json()) as RpcBody;
+    expect(body.result.content[0]!.text).toContain("blocked_changed_since_draft");
+    expect(POSTS(fetchMock)).toHaveLength(0);
+    expect(audit.rows).toHaveLength(0);
+  });
+});

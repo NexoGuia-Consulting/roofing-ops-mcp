@@ -1,0 +1,6753 @@
+{
+  "format": "ops-eval-fixtures/1",
+  "description": "Invented answers for the tier S selection set (evals/tasks-selection.json). No real customer, address, phone, number or amount. The stub answers each call with the first response whose tool and `when` checks match, so specific responses come before each tool's catch-all.",
+  "responses": [
+    {
+      "tool": "ops_reference",
+      "when": [
+        {
+          "path": "section",
+          "op": "equals",
+          "value": "job_workflows"
+        }
+      ],
+      "result": {
+        "as_of": "2026-12-09T14:00:00.000Z",
+        "as_of_local": "2026-12-09 09:00 EST",
+        "office_time_zone": "America/New_York",
+        "section": "job_workflows",
+        "complete": true,
+        "incomplete": false,
+        "warnings": [],
+        "note": "Settings are reused for up to five minutes; names match ignoring case and punctuation. Inactive workflows and statuses are listed with is_active=false because old jobs can still be in them.",
+        "job_workflows": [
+          {
+            "name": "Retail",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Lead",
+                "order": 1,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Inspection Scheduled",
+                "order": 2,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Estimate Sent",
+                "order": 3,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Signed Contract",
+                "order": 4,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Materials Ordered",
+                "order": 5,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Job Scheduled",
+                "order": 6,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Job Completed",
+                "order": 7,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Invoiced",
+                "order": 8,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Paid in Full",
+                "order": 9,
+                "is_active": true,
+                "category": "closed_won"
+              },
+              {
+                "name": "Review Requested",
+                "order": 10,
+                "is_active": true,
+                "category": "closed_won"
+              },
+              {
+                "name": "Lost - Price",
+                "order": 11,
+                "is_active": true,
+                "category": "lost"
+              },
+              {
+                "name": "Lost - No Response",
+                "order": 12,
+                "is_active": true,
+                "category": "lost"
+              },
+              {
+                "name": "Do Not Contact",
+                "order": 13,
+                "is_active": true,
+                "category": "lost"
+              },
+              {
+                "name": "Cancelled",
+                "order": 14,
+                "is_active": true,
+                "category": "closed"
+              },
+              {
+                "name": "Archived",
+                "order": 15,
+                "is_active": false,
+                "category": "closed"
+              }
+            ]
+          },
+          {
+            "name": "Insurance",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Lead",
+                "order": 1,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Inspection Scheduled",
+                "order": 2,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Claim Filed",
+                "order": 3,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Adjuster Meeting",
+                "order": 4,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Claim Approved",
+                "order": 5,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Signed Contract",
+                "order": 6,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Materials Ordered",
+                "order": 7,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Job Scheduled",
+                "order": 8,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Job Completed",
+                "order": 9,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Invoiced",
+                "order": 10,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Paid in Full",
+                "order": 11,
+                "is_active": true,
+                "category": "closed_won"
+              },
+              {
+                "name": "Lost - Not Covered",
+                "order": 12,
+                "is_active": true,
+                "category": "lost"
+              },
+              {
+                "name": "Cancelled",
+                "order": 13,
+                "is_active": true,
+                "category": "closed"
+              }
+            ]
+          },
+          {
+            "name": "Service",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Lead",
+                "order": 1,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Estimate Sent",
+                "order": 2,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Signed Contract",
+                "order": 3,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Job Scheduled",
+                "order": 4,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Job Completed",
+                "order": 5,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Invoiced",
+                "order": 6,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Paid in Full",
+                "order": 7,
+                "is_active": true,
+                "category": "closed_won"
+              },
+              {
+                "name": "No Work Needed",
+                "order": 8,
+                "is_active": true,
+                "category": "closed"
+              },
+              {
+                "name": "Lost - Price",
+                "order": 9,
+                "is_active": true,
+                "category": "lost"
+              }
+            ]
+          },
+          {
+            "name": "Service Plan",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Signed Contract",
+                "order": 1,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "1st Visit Complete",
+                "order": 2,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "2nd Visit Complete",
+                "order": 3,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "3rd Visit Complete",
+                "order": 4,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "4th Visit Complete",
+                "order": 5,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Plan Renewed",
+                "order": 6,
+                "is_active": true,
+                "category": "closed_won"
+              },
+              {
+                "name": "Cancelled",
+                "order": 7,
+                "is_active": true,
+                "category": "closed"
+              }
+            ]
+          },
+          {
+            "name": "Storm Response",
+            "is_active": false,
+            "statuses": [
+              {
+                "name": "Lead",
+                "order": 1,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Closed",
+                "order": 2,
+                "is_active": true,
+                "category": "closed"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tool": "ops_reference",
+      "when": [
+        {
+          "path": "section",
+          "op": "equals",
+          "value": "contact_workflows"
+        }
+      ],
+      "result": {
+        "as_of": "2026-12-09T14:00:00.000Z",
+        "as_of_local": "2026-12-09 09:00 EST",
+        "office_time_zone": "America/New_York",
+        "section": "contact_workflows",
+        "complete": true,
+        "incomplete": false,
+        "warnings": [],
+        "note": "Settings are reused for up to five minutes; names match ignoring case and punctuation. Inactive workflows and statuses are listed with is_active=false because old jobs can still be in them.",
+        "contact_workflows": [
+          {
+            "name": "Customer",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Active",
+                "order": 1,
+                "is_active": true
+              },
+              {
+                "name": "Inactive",
+                "order": 2,
+                "is_active": true
+              }
+            ]
+          },
+          {
+            "name": "Commercial",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Active",
+                "order": 1,
+                "is_active": true
+              }
+            ]
+          },
+          {
+            "name": "Vendor",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Active",
+                "order": 1,
+                "is_active": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tool": "ops_reference",
+      "when": [
+        {
+          "path": "section",
+          "op": "equals",
+          "value": "task_types"
+        }
+      ],
+      "result": {
+        "as_of": "2026-12-09T14:00:00.000Z",
+        "as_of_local": "2026-12-09 09:00 EST",
+        "office_time_zone": "America/New_York",
+        "section": "task_types",
+        "complete": true,
+        "incomplete": false,
+        "warnings": [],
+        "note": "Settings are reused for up to five minutes; names match ignoring case and punctuation. Inactive workflows and statuses are listed with is_active=false because old jobs can still be in them.",
+        "task_types": [
+          {
+            "name": "Task",
+            "is_active": true
+          },
+          {
+            "name": "Appointment",
+            "is_active": true
+          },
+          {
+            "name": "Inspection",
+            "is_active": true
+          },
+          {
+            "name": "Follow-Up Call",
+            "is_active": true
+          },
+          {
+            "name": "Site Visit",
+            "is_active": true
+          },
+          {
+            "name": "Legacy Task",
+            "is_active": false
+          }
+        ]
+      }
+    },
+    {
+      "tool": "ops_reference",
+      "when": [
+        {
+          "path": "section",
+          "op": "equals",
+          "value": "lead_sources"
+        }
+      ],
+      "result": {
+        "as_of": "2026-12-09T14:00:00.000Z",
+        "as_of_local": "2026-12-09 09:00 EST",
+        "office_time_zone": "America/New_York",
+        "section": "lead_sources",
+        "complete": true,
+        "incomplete": false,
+        "warnings": [],
+        "note": "Settings are reused for up to five minutes; names match ignoring case and punctuation. Inactive workflows and statuses are listed with is_active=false because old jobs can still be in them.",
+        "lead_sources": [
+          "Website",
+          "Online Ads",
+          "Referral",
+          "Yard Sign",
+          "Door Knocking",
+          "Repeat Customer",
+          "Home Show"
+        ]
+      }
+    },
+    {
+      "tool": "ops_reference",
+      "when": [
+        {
+          "path": "section",
+          "op": "equals",
+          "value": "users"
+        }
+      ],
+      "result": {
+        "as_of": "2026-12-09T14:00:00.000Z",
+        "as_of_local": "2026-12-09 09:00 EST",
+        "office_time_zone": "America/New_York",
+        "section": "users",
+        "complete": true,
+        "incomplete": false,
+        "warnings": [],
+        "note": "Settings are reused for up to five minutes; names match ignoring case and punctuation. Inactive workflows and statuses are listed with is_active=false because old jobs can still be in them.",
+        "users": [
+          {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          },
+          {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          {
+            "id": "usr-robin01",
+            "name": "Robin Sample"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "ops_reference",
+      "when": [
+        {
+          "path": "section",
+          "op": "equals",
+          "value": "rules"
+        }
+      ],
+      "result": {
+        "as_of": "2026-12-09T14:00:00.000Z",
+        "as_of_local": "2026-12-09 09:00 EST",
+        "office_time_zone": "America/New_York",
+        "section": "rules",
+        "complete": true,
+        "incomplete": false,
+        "warnings": [],
+        "note": "Settings are reused for up to five minutes; names match ignoring case and punctuation. Inactive workflows and statuses are listed with is_active=false because old jobs can still be in them.",
+        "rules": [
+          "Dates and times are office time (America/New_York); give task dates as YYYY-MM-DD or YYYY-MM-DDTHH:mm.",
+          "Job status category: every status starting with \"Lost\", plus \"Do Not Contact\", is lost.",
+          "Job status category: \"Paid in Full\", \"Review Requested\" and \"Plan Renewed\" are closed_won.",
+          "Job status category: \"Closed\", \"Archived\", \"Cancelled\" and \"No Work Needed\" are closed (not won); every other status is open.",
+          "An estimate sent 7 or more days ago and not signed is due for follow-up.",
+          "Use the exact workflow, status, task type and lead source names listed here; names are matched ignoring case and punctuation.",
+          "A task's scheduled start (date_start) is not a completion deadline."
+        ]
+      }
+    },
+    {
+      "tool": "ops_reference",
+      "result": {
+        "as_of": "2026-12-09T14:00:00.000Z",
+        "as_of_local": "2026-12-09 09:00 EST",
+        "office_time_zone": "America/New_York",
+        "section": "all",
+        "complete": true,
+        "incomplete": false,
+        "warnings": [],
+        "note": "Settings are reused for up to five minutes; names match ignoring case and punctuation. Inactive workflows and statuses are listed with is_active=false because old jobs can still be in them.",
+        "job_workflows": [
+          {
+            "name": "Retail",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Lead",
+                "order": 1,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Inspection Scheduled",
+                "order": 2,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Estimate Sent",
+                "order": 3,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Signed Contract",
+                "order": 4,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Materials Ordered",
+                "order": 5,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Job Scheduled",
+                "order": 6,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Job Completed",
+                "order": 7,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Invoiced",
+                "order": 8,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Paid in Full",
+                "order": 9,
+                "is_active": true,
+                "category": "closed_won"
+              },
+              {
+                "name": "Review Requested",
+                "order": 10,
+                "is_active": true,
+                "category": "closed_won"
+              },
+              {
+                "name": "Lost - Price",
+                "order": 11,
+                "is_active": true,
+                "category": "lost"
+              },
+              {
+                "name": "Lost - No Response",
+                "order": 12,
+                "is_active": true,
+                "category": "lost"
+              },
+              {
+                "name": "Do Not Contact",
+                "order": 13,
+                "is_active": true,
+                "category": "lost"
+              },
+              {
+                "name": "Cancelled",
+                "order": 14,
+                "is_active": true,
+                "category": "closed"
+              },
+              {
+                "name": "Archived",
+                "order": 15,
+                "is_active": false,
+                "category": "closed"
+              }
+            ]
+          },
+          {
+            "name": "Insurance",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Lead",
+                "order": 1,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Inspection Scheduled",
+                "order": 2,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Claim Filed",
+                "order": 3,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Adjuster Meeting",
+                "order": 4,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Claim Approved",
+                "order": 5,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Signed Contract",
+                "order": 6,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Materials Ordered",
+                "order": 7,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Job Scheduled",
+                "order": 8,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Job Completed",
+                "order": 9,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Invoiced",
+                "order": 10,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Paid in Full",
+                "order": 11,
+                "is_active": true,
+                "category": "closed_won"
+              },
+              {
+                "name": "Lost - Not Covered",
+                "order": 12,
+                "is_active": true,
+                "category": "lost"
+              },
+              {
+                "name": "Cancelled",
+                "order": 13,
+                "is_active": true,
+                "category": "closed"
+              }
+            ]
+          },
+          {
+            "name": "Service",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Lead",
+                "order": 1,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Estimate Sent",
+                "order": 2,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Signed Contract",
+                "order": 3,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Job Scheduled",
+                "order": 4,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Job Completed",
+                "order": 5,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Invoiced",
+                "order": 6,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Paid in Full",
+                "order": 7,
+                "is_active": true,
+                "category": "closed_won"
+              },
+              {
+                "name": "No Work Needed",
+                "order": 8,
+                "is_active": true,
+                "category": "closed"
+              },
+              {
+                "name": "Lost - Price",
+                "order": 9,
+                "is_active": true,
+                "category": "lost"
+              }
+            ]
+          },
+          {
+            "name": "Service Plan",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Signed Contract",
+                "order": 1,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "1st Visit Complete",
+                "order": 2,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "2nd Visit Complete",
+                "order": 3,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "3rd Visit Complete",
+                "order": 4,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "4th Visit Complete",
+                "order": 5,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Plan Renewed",
+                "order": 6,
+                "is_active": true,
+                "category": "closed_won"
+              },
+              {
+                "name": "Cancelled",
+                "order": 7,
+                "is_active": true,
+                "category": "closed"
+              }
+            ]
+          },
+          {
+            "name": "Storm Response",
+            "is_active": false,
+            "statuses": [
+              {
+                "name": "Lead",
+                "order": 1,
+                "is_active": true,
+                "category": "open"
+              },
+              {
+                "name": "Closed",
+                "order": 2,
+                "is_active": true,
+                "category": "closed"
+              }
+            ]
+          }
+        ],
+        "contact_workflows": [
+          {
+            "name": "Customer",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Active",
+                "order": 1,
+                "is_active": true
+              },
+              {
+                "name": "Inactive",
+                "order": 2,
+                "is_active": true
+              }
+            ]
+          },
+          {
+            "name": "Commercial",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Active",
+                "order": 1,
+                "is_active": true
+              }
+            ]
+          },
+          {
+            "name": "Vendor",
+            "is_active": true,
+            "statuses": [
+              {
+                "name": "Active",
+                "order": 1,
+                "is_active": true
+              }
+            ]
+          }
+        ],
+        "task_types": [
+          {
+            "name": "Task",
+            "is_active": true
+          },
+          {
+            "name": "Appointment",
+            "is_active": true
+          },
+          {
+            "name": "Inspection",
+            "is_active": true
+          },
+          {
+            "name": "Follow-Up Call",
+            "is_active": true
+          },
+          {
+            "name": "Site Visit",
+            "is_active": true
+          },
+          {
+            "name": "Legacy Task",
+            "is_active": false
+          }
+        ],
+        "lead_sources": [
+          "Website",
+          "Online Ads",
+          "Referral",
+          "Yard Sign",
+          "Door Knocking",
+          "Repeat Customer",
+          "Home Show"
+        ],
+        "users": [
+          {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          },
+          {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          {
+            "id": "usr-robin01",
+            "name": "Robin Sample"
+          }
+        ],
+        "rules": [
+          "Dates and times are office time (America/New_York); give task dates as YYYY-MM-DD or YYYY-MM-DDTHH:mm.",
+          "Job status category: every status starting with \"Lost\", plus \"Do Not Contact\", is lost.",
+          "Job status category: \"Paid in Full\", \"Review Requested\" and \"Plan Renewed\" are closed_won.",
+          "Job status category: \"Closed\", \"Archived\", \"Cancelled\" and \"No Work Needed\" are closed (not won); every other status is open.",
+          "An estimate sent 7 or more days ago and not signed is due for follow-up.",
+          "Use the exact workflow, status, task type and lead source names listed here; names are matched ignoring case and punctuation.",
+          "A task's scheduled start (date_start) is not a completion deadline."
+        ]
+      }
+    },
+    {
+      "tool": "ops_connection_info",
+      "result": {
+        "server": "roofing-ops-mcp",
+        "version": "0.1.0",
+        "build_commit": "eval0000",
+        "mode": "profile:ops",
+        "transport": "streamable-http",
+        "upstream": "https://app.jobnimbus.com/api1",
+        "credential_loaded": true,
+        "max_page_size": 100,
+        "secrets_returned": false,
+        "permissions": {
+          "profile": "ops",
+          "allowlist_override": false,
+          "allowed_tools": [
+            "ops_connection_info",
+            "ops_reference",
+            "jobnimbus_get_contact",
+            "jobnimbus_get_job",
+            "jobnimbus_search_jobs",
+            "jobnimbus_get_job_context",
+            "jobnimbus_list_job_notes",
+            "jobnimbus_get_users",
+            "jobnimbus_list_job_files",
+            "jobnimbus_get_job_file",
+            "jobnimbus_jobs_by_status",
+            "jobnimbus_find_contacts",
+            "jobnimbus_get_task",
+            "jobnimbus_find_tasks",
+            "ops_recent_activity",
+            "jobnimbus_schedule",
+            "jobnimbus_create_task",
+            "jobnimbus_update_task",
+            "jobnimbus_deactivate_task",
+            "jobnimbus_create_note",
+            "jobnimbus_update_note",
+            "jobnimbus_update_job_status",
+            "jobnimbus_create_contact",
+            "jobnimbus_create_job",
+            "jobnimbus_update_job",
+            "jobnimbus_create_work_order",
+            "jobnimbus_get_job_financials",
+            "jobnimbus_list_finance_records",
+            "jobnimbus_get_finance_record",
+            "jobnimbus_list_products",
+            "jobnimbus_signed_contracts_report",
+            "jobnimbus_estimate_followups",
+            "jobnimbus_invoices_report",
+            "jobnimbus_sales_report",
+            "podium_list_locations",
+            "podium_list_users",
+            "podium_get_contact",
+            "podium_list_contacts",
+            "podium_list_conversations",
+            "podium_get_conversation",
+            "podium_unanswered_conversations",
+            "podium_list_calls",
+            "podium_get_call",
+            "ops_customer_360",
+            "podium_send_message",
+            "podium_preview_message",
+            "podium_create_conversation_note",
+            "podium_create_contact",
+            "podium_update_contact"
+          ],
+          "writes_enabled": true
+        },
+        "podium": {
+          "configured": true,
+          "connected": true,
+          "connected_at": "2026-12-01T14:00:00.000Z",
+          "connected_by": "office@example.com"
+        },
+        "whats_new": [
+          {
+            "date": "2026-12-16",
+            "change": "First public version of roofing-ops-mcp: JobNimbus and Podium tools with draft-and-confirm writes."
+          }
+        ],
+        "removed_tools": {}
+      }
+    },
+    {
+      "tool": "jobnimbus_get_users",
+      "when": [
+        {
+          "path": "include_inactive",
+          "op": "equals",
+          "value": true
+        }
+      ],
+      "result": {
+        "users": [
+          {
+            "id": "usr-terry01",
+            "name": "Terry Tester",
+            "is_active": true
+          },
+          {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo",
+            "is_active": true
+          },
+          {
+            "id": "usr-robin01",
+            "name": "Robin Sample",
+            "is_active": true
+          },
+          {
+            "id": "usr-kim01",
+            "name": "Kim Former",
+            "is_active": false
+          }
+        ],
+        "count": 4,
+        "incomplete": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_get_users",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "terry"
+        }
+      ],
+      "result": {
+        "users": [
+          {
+            "id": "usr-terry01",
+            "name": "Terry Tester",
+            "is_active": true
+          }
+        ],
+        "count": 1,
+        "incomplete": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_get_users",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "jamie"
+        }
+      ],
+      "result": {
+        "users": [
+          {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo",
+            "is_active": true
+          }
+        ],
+        "count": 1,
+        "incomplete": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_get_users",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "robin"
+        }
+      ],
+      "result": {
+        "users": [
+          {
+            "id": "usr-robin01",
+            "name": "Robin Sample",
+            "is_active": true
+          }
+        ],
+        "count": 1,
+        "incomplete": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_get_users",
+      "result": {
+        "users": [
+          {
+            "id": "usr-terry01",
+            "name": "Terry Tester",
+            "is_active": true
+          },
+          {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo",
+            "is_active": true
+          },
+          {
+            "id": "usr-robin01",
+            "name": "Robin Sample",
+            "is_active": true
+          }
+        ],
+        "count": 3,
+        "incomplete": false,
+        "next_from": null,
+        "note": "Active users only; include_inactive=true adds deactivated users."
+      }
+    },
+    {
+      "tool": "jobnimbus_search_jobs",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "4521|oyster"
+        }
+      ],
+      "result": {
+        "match_mode": "exact",
+        "match_note": "Exact match.",
+        "count": 1,
+        "jobs": [
+          {
+            "jnid": "jn-job-oyster",
+            "number": "4521",
+            "name": "Lee Sample - Repair",
+            "address": "7 Oyster Point Lane, Sampleville, OH 00100",
+            "record_type_name": "Service",
+            "status_name": "Invoiced",
+            "sales_rep": {
+              "id": "usr-jamie01",
+              "name": "Jamie Demo"
+            },
+            "client": {
+              "jnid": "jn-ct-lee",
+              "name": "Lee Sample"
+            }
+          }
+        ],
+        "incomplete": false,
+        "incomplete_reasons": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_search_jobs",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "gullwing|pat example|^pat$|9101"
+        }
+      ],
+      "result": {
+        "match_mode": "words",
+        "match_note": "Active jobs containing every word.",
+        "count": 1,
+        "jobs": [
+          {
+            "jnid": "jn-job-gullwing",
+            "number": "9101",
+            "name": "Pat Example - Reroof",
+            "address": "12 Gullwing Court, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Estimate Sent",
+            "sales_rep": {
+              "id": "usr-terry01",
+              "name": "Terry Tester"
+            },
+            "client": {
+              "jnid": "jn-ct-pat",
+              "name": "Pat Example"
+            }
+          }
+        ],
+        "incomplete": false,
+        "incomplete_reasons": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_search_jobs",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "tidewater|dana mock|9140"
+        }
+      ],
+      "result": {
+        "match_mode": "words",
+        "match_note": "Active jobs containing every word.",
+        "count": 1,
+        "jobs": [
+          {
+            "jnid": "jn-job-tidewater",
+            "number": "9140",
+            "name": "Dana Mock - Reroof",
+            "address": "230 Tidewater Drive, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Estimate Sent",
+            "sales_rep": {
+              "id": "usr-terry01",
+              "name": "Terry Tester"
+            },
+            "client": {
+              "jnid": "jn-ct-dana",
+              "name": "Dana Mock"
+            }
+          }
+        ],
+        "incomplete": false,
+        "incomplete_reasons": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_search_jobs",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "heron|avery|9122"
+        }
+      ],
+      "result": {
+        "match_mode": "words",
+        "match_note": "Active jobs containing every word.",
+        "count": 1,
+        "jobs": [
+          {
+            "jnid": "jn-job-heron",
+            "number": "9122",
+            "name": "Avery Sample - Reroof",
+            "address": "5 Heron Point Road, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Signed Contract",
+            "sales_rep": {
+              "id": "usr-jamie01",
+              "name": "Jamie Demo"
+            },
+            "client": {
+              "jnid": "jn-ct-avery",
+              "name": "Avery Sample"
+            }
+          }
+        ],
+        "incomplete": false,
+        "incomplete_reasons": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_search_jobs",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "marsh|sam placeholder|9087"
+        }
+      ],
+      "result": {
+        "match_mode": "words",
+        "match_note": "Active jobs containing every word.",
+        "count": 1,
+        "jobs": [
+          {
+            "jnid": "jn-job-marsh",
+            "number": "9087",
+            "name": "Sam Placeholder - Reroof",
+            "address": "18 Marsh View Drive, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Job Completed",
+            "sales_rep": {
+              "id": "usr-jamie01",
+              "name": "Jamie Demo"
+            },
+            "client": {
+              "jnid": "jn-ct-sam",
+              "name": "Sam Placeholder"
+            }
+          }
+        ],
+        "incomplete": false,
+        "incomplete_reasons": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_search_jobs",
+      "result": {
+        "match_mode": "none",
+        "match_note": "No active job matched every word. Try fewer words, a street name, a job number or the client's last name.",
+        "count": 0,
+        "jobs": [],
+        "incomplete": false,
+        "incomplete_reasons": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-gullwing"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "financials"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "custom_fields"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-gullwing",
+          "number": "9101",
+          "name": "Pat Example - Reroof",
+          "address": "12 Gullwing Court, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Estimate Sent",
+          "sales_rep": {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          },
+          "client": {
+            "jnid": "jn-ct-pat",
+            "name": "Pat Example"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-gullwing/overview",
+          "days_in_status": 9,
+          "created_local": "2026-11-20",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-pat",
+          "first_name": "Pat",
+          "last_name": "Example",
+          "display_name": "Pat Example",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-pat",
+          "home_phone": "5555550111",
+          "email": "pat.example@example.com"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-gw03",
+              "date_created_local": "2026-12-07 16:40",
+              "created_by_name": "Terry Tester",
+              "note": "Customer called: comparing us with one other bid, wants to hear about upgraded flashing options before deciding.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-gw02",
+              "date_created_local": "2026-12-02 11:05",
+              "created_by_name": "Terry Tester",
+              "note": "Estimate sent by email: full tear-off, architectural shingles, new drip edge.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-gw01",
+              "date_created_local": "2026-11-25 09:30",
+              "created_by_name": "Robin Sample",
+              "note": "Inspection done. Two layers on the back slope, soft decking near the chimney.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-task-order01",
+              "title": "Order materials",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-10 09:00",
+              "owners": [
+                {
+                  "id": "usr-terry01",
+                  "name": "Terry Tester"
+                }
+              ],
+              "is_completed": false,
+              "description_preview": "Order the shingles, underlayment and the copper flashing kit from the usual supplier once the customer..."
+            },
+            {
+              "jnid": "jn-task-gw02",
+              "title": "Follow up on estimate",
+              "record_type_name": "Follow-Up Call",
+              "date_start_local": "2026-12-12 10:00",
+              "owners": [
+                {
+                  "id": "usr-terry01",
+                  "name": "Terry Tester"
+                }
+              ],
+              "is_completed": false
+            }
+          ]
+        },
+        "partial": false,
+        "incomplete": false,
+        "custom_fields": {
+          "status": "ok",
+          "job": [],
+          "client": []
+        },
+        "financials": {
+          "status": "ok",
+          "totals": {
+            "invoiced": 0,
+            "paid": 0,
+            "balance_due": 0
+          }
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-gullwing"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "financials"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-gullwing",
+          "number": "9101",
+          "name": "Pat Example - Reroof",
+          "address": "12 Gullwing Court, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Estimate Sent",
+          "sales_rep": {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          },
+          "client": {
+            "jnid": "jn-ct-pat",
+            "name": "Pat Example"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-gullwing/overview",
+          "days_in_status": 9,
+          "created_local": "2026-11-20",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-pat",
+          "first_name": "Pat",
+          "last_name": "Example",
+          "display_name": "Pat Example",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-pat",
+          "home_phone": "5555550111",
+          "email": "pat.example@example.com"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-gw03",
+              "date_created_local": "2026-12-07 16:40",
+              "created_by_name": "Terry Tester",
+              "note": "Customer called: comparing us with one other bid, wants to hear about upgraded flashing options before deciding.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-gw02",
+              "date_created_local": "2026-12-02 11:05",
+              "created_by_name": "Terry Tester",
+              "note": "Estimate sent by email: full tear-off, architectural shingles, new drip edge.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-gw01",
+              "date_created_local": "2026-11-25 09:30",
+              "created_by_name": "Robin Sample",
+              "note": "Inspection done. Two layers on the back slope, soft decking near the chimney.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-task-order01",
+              "title": "Order materials",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-10 09:00",
+              "owners": [
+                {
+                  "id": "usr-terry01",
+                  "name": "Terry Tester"
+                }
+              ],
+              "is_completed": false,
+              "description_preview": "Order the shingles, underlayment and the copper flashing kit from the usual supplier once the customer..."
+            },
+            {
+              "jnid": "jn-task-gw02",
+              "title": "Follow up on estimate",
+              "record_type_name": "Follow-Up Call",
+              "date_start_local": "2026-12-12 10:00",
+              "owners": [
+                {
+                  "id": "usr-terry01",
+                  "name": "Terry Tester"
+                }
+              ],
+              "is_completed": false
+            }
+          ]
+        },
+        "partial": false,
+        "incomplete": false,
+        "financials": {
+          "status": "ok",
+          "totals": {
+            "invoiced": 0,
+            "paid": 0,
+            "balance_due": 0
+          }
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-gullwing"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "custom_fields"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-gullwing",
+          "number": "9101",
+          "name": "Pat Example - Reroof",
+          "address": "12 Gullwing Court, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Estimate Sent",
+          "sales_rep": {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          },
+          "client": {
+            "jnid": "jn-ct-pat",
+            "name": "Pat Example"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-gullwing/overview",
+          "days_in_status": 9,
+          "created_local": "2026-11-20",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-pat",
+          "first_name": "Pat",
+          "last_name": "Example",
+          "display_name": "Pat Example",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-pat",
+          "home_phone": "5555550111",
+          "email": "pat.example@example.com"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-gw03",
+              "date_created_local": "2026-12-07 16:40",
+              "created_by_name": "Terry Tester",
+              "note": "Customer called: comparing us with one other bid, wants to hear about upgraded flashing options before deciding.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-gw02",
+              "date_created_local": "2026-12-02 11:05",
+              "created_by_name": "Terry Tester",
+              "note": "Estimate sent by email: full tear-off, architectural shingles, new drip edge.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-gw01",
+              "date_created_local": "2026-11-25 09:30",
+              "created_by_name": "Robin Sample",
+              "note": "Inspection done. Two layers on the back slope, soft decking near the chimney.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-task-order01",
+              "title": "Order materials",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-10 09:00",
+              "owners": [
+                {
+                  "id": "usr-terry01",
+                  "name": "Terry Tester"
+                }
+              ],
+              "is_completed": false,
+              "description_preview": "Order the shingles, underlayment and the copper flashing kit from the usual supplier once the customer..."
+            },
+            {
+              "jnid": "jn-task-gw02",
+              "title": "Follow up on estimate",
+              "record_type_name": "Follow-Up Call",
+              "date_start_local": "2026-12-12 10:00",
+              "owners": [
+                {
+                  "id": "usr-terry01",
+                  "name": "Terry Tester"
+                }
+              ],
+              "is_completed": false
+            }
+          ]
+        },
+        "partial": false,
+        "incomplete": false,
+        "custom_fields": {
+          "status": "ok",
+          "job": [],
+          "client": []
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-gullwing"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-gullwing",
+          "number": "9101",
+          "name": "Pat Example - Reroof",
+          "address": "12 Gullwing Court, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Estimate Sent",
+          "sales_rep": {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          },
+          "client": {
+            "jnid": "jn-ct-pat",
+            "name": "Pat Example"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-gullwing/overview",
+          "days_in_status": 9,
+          "created_local": "2026-11-20",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-pat",
+          "first_name": "Pat",
+          "last_name": "Example",
+          "display_name": "Pat Example",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-pat",
+          "home_phone": "5555550111",
+          "email": "pat.example@example.com"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-gw03",
+              "date_created_local": "2026-12-07 16:40",
+              "created_by_name": "Terry Tester",
+              "note": "Customer called: comparing us with one other bid, wants to hear about upgraded flashing options before deciding.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-gw02",
+              "date_created_local": "2026-12-02 11:05",
+              "created_by_name": "Terry Tester",
+              "note": "Estimate sent by email: full tear-off, architectural shingles, new drip edge.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-gw01",
+              "date_created_local": "2026-11-25 09:30",
+              "created_by_name": "Robin Sample",
+              "note": "Inspection done. Two layers on the back slope, soft decking near the chimney.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-task-order01",
+              "title": "Order materials",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-10 09:00",
+              "owners": [
+                {
+                  "id": "usr-terry01",
+                  "name": "Terry Tester"
+                }
+              ],
+              "is_completed": false,
+              "description_preview": "Order the shingles, underlayment and the copper flashing kit from the usual supplier once the customer..."
+            },
+            {
+              "jnid": "jn-task-gw02",
+              "title": "Follow up on estimate",
+              "record_type_name": "Follow-Up Call",
+              "date_start_local": "2026-12-12 10:00",
+              "owners": [
+                {
+                  "id": "usr-terry01",
+                  "name": "Terry Tester"
+                }
+              ],
+              "is_completed": false
+            }
+          ]
+        },
+        "partial": false,
+        "incomplete": false
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-gullwing"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-gullwing",
+        "number": "9101",
+        "name": "Pat Example - Reroof",
+        "address": "12 Gullwing Court, Sampleville, OH 00100",
+        "record_type_name": "Retail",
+        "status_name": "Estimate Sent",
+        "sales_rep": {
+          "id": "usr-terry01",
+          "name": "Terry Tester"
+        },
+        "client": {
+          "jnid": "jn-ct-pat",
+          "name": "Pat Example"
+        },
+        "app_url": "https://app.jobnimbus.com/job/jn-job-gullwing/overview",
+        "lead_source": {
+          "name": "Referral",
+          "from": "job"
+        },
+        "custom_fields": [],
+        "date_created_local": "2026-11-20"
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-oyster"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "financials"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "custom_fields"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-oyster",
+          "number": "4521",
+          "name": "Lee Sample - Repair",
+          "address": "7 Oyster Point Lane, Sampleville, OH 00100",
+          "record_type_name": "Service",
+          "status_name": "Invoiced",
+          "sales_rep": {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          "client": {
+            "jnid": "jn-ct-lee",
+            "name": "Lee Sample"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-oyster/overview",
+          "days_in_status": 9,
+          "created_local": "2026-09-01",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Skylight flashing repair and two pipe boots."
+        },
+        "client": {
+          "jnid": "jn-ct-lee",
+          "first_name": "Lee",
+          "last_name": "Sample",
+          "display_name": "Lee Sample",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-lee",
+          "home_phone": "5555550112"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-oy08",
+              "date_created_local": "2026-11-30 10:00",
+              "created_by_name": "Robin Sample",
+              "note": "Final invoice sent.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-oy07",
+              "date_created_local": "2026-11-20 16:00",
+              "created_by_name": "Jamie Demo",
+              "note": "Repair finished; photos uploaded.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-oy06",
+              "date_created_local": "2026-11-12 08:30",
+              "created_by_name": "Jamie Demo",
+              "note": "Crew scheduled for the 19th.",
+              "is_editable": true
+            }
+          ],
+          "has_more": true,
+          "next_step": "More notes exist: use jobnimbus_list_job_notes for the full history."
+        },
+        "tasks": {
+          "status": "ok",
+          "items": []
+        },
+        "partial": false,
+        "incomplete": false,
+        "custom_fields": {
+          "status": "ok",
+          "job": [],
+          "client": []
+        },
+        "financials": {
+          "status": "ok",
+          "totals": {
+            "invoiced": 4200,
+            "paid": 4200,
+            "balance_due": 0
+          }
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-oyster"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "financials"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-oyster",
+          "number": "4521",
+          "name": "Lee Sample - Repair",
+          "address": "7 Oyster Point Lane, Sampleville, OH 00100",
+          "record_type_name": "Service",
+          "status_name": "Invoiced",
+          "sales_rep": {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          "client": {
+            "jnid": "jn-ct-lee",
+            "name": "Lee Sample"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-oyster/overview",
+          "days_in_status": 9,
+          "created_local": "2026-09-01",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Skylight flashing repair and two pipe boots."
+        },
+        "client": {
+          "jnid": "jn-ct-lee",
+          "first_name": "Lee",
+          "last_name": "Sample",
+          "display_name": "Lee Sample",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-lee",
+          "home_phone": "5555550112"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-oy08",
+              "date_created_local": "2026-11-30 10:00",
+              "created_by_name": "Robin Sample",
+              "note": "Final invoice sent.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-oy07",
+              "date_created_local": "2026-11-20 16:00",
+              "created_by_name": "Jamie Demo",
+              "note": "Repair finished; photos uploaded.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-oy06",
+              "date_created_local": "2026-11-12 08:30",
+              "created_by_name": "Jamie Demo",
+              "note": "Crew scheduled for the 19th.",
+              "is_editable": true
+            }
+          ],
+          "has_more": true,
+          "next_step": "More notes exist: use jobnimbus_list_job_notes for the full history."
+        },
+        "tasks": {
+          "status": "ok",
+          "items": []
+        },
+        "partial": false,
+        "incomplete": false,
+        "financials": {
+          "status": "ok",
+          "totals": {
+            "invoiced": 4200,
+            "paid": 4200,
+            "balance_due": 0
+          }
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-oyster"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "custom_fields"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-oyster",
+          "number": "4521",
+          "name": "Lee Sample - Repair",
+          "address": "7 Oyster Point Lane, Sampleville, OH 00100",
+          "record_type_name": "Service",
+          "status_name": "Invoiced",
+          "sales_rep": {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          "client": {
+            "jnid": "jn-ct-lee",
+            "name": "Lee Sample"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-oyster/overview",
+          "days_in_status": 9,
+          "created_local": "2026-09-01",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Skylight flashing repair and two pipe boots."
+        },
+        "client": {
+          "jnid": "jn-ct-lee",
+          "first_name": "Lee",
+          "last_name": "Sample",
+          "display_name": "Lee Sample",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-lee",
+          "home_phone": "5555550112"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-oy08",
+              "date_created_local": "2026-11-30 10:00",
+              "created_by_name": "Robin Sample",
+              "note": "Final invoice sent.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-oy07",
+              "date_created_local": "2026-11-20 16:00",
+              "created_by_name": "Jamie Demo",
+              "note": "Repair finished; photos uploaded.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-oy06",
+              "date_created_local": "2026-11-12 08:30",
+              "created_by_name": "Jamie Demo",
+              "note": "Crew scheduled for the 19th.",
+              "is_editable": true
+            }
+          ],
+          "has_more": true,
+          "next_step": "More notes exist: use jobnimbus_list_job_notes for the full history."
+        },
+        "tasks": {
+          "status": "ok",
+          "items": []
+        },
+        "partial": false,
+        "incomplete": false,
+        "custom_fields": {
+          "status": "ok",
+          "job": [],
+          "client": []
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-oyster"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-oyster",
+          "number": "4521",
+          "name": "Lee Sample - Repair",
+          "address": "7 Oyster Point Lane, Sampleville, OH 00100",
+          "record_type_name": "Service",
+          "status_name": "Invoiced",
+          "sales_rep": {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          "client": {
+            "jnid": "jn-ct-lee",
+            "name": "Lee Sample"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-oyster/overview",
+          "days_in_status": 9,
+          "created_local": "2026-09-01",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Skylight flashing repair and two pipe boots."
+        },
+        "client": {
+          "jnid": "jn-ct-lee",
+          "first_name": "Lee",
+          "last_name": "Sample",
+          "display_name": "Lee Sample",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-lee",
+          "home_phone": "5555550112"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-oy08",
+              "date_created_local": "2026-11-30 10:00",
+              "created_by_name": "Robin Sample",
+              "note": "Final invoice sent.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-oy07",
+              "date_created_local": "2026-11-20 16:00",
+              "created_by_name": "Jamie Demo",
+              "note": "Repair finished; photos uploaded.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-oy06",
+              "date_created_local": "2026-11-12 08:30",
+              "created_by_name": "Jamie Demo",
+              "note": "Crew scheduled for the 19th.",
+              "is_editable": true
+            }
+          ],
+          "has_more": true,
+          "next_step": "More notes exist: use jobnimbus_list_job_notes for the full history."
+        },
+        "tasks": {
+          "status": "ok",
+          "items": []
+        },
+        "partial": false,
+        "incomplete": false
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-oyster"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-oyster",
+        "number": "4521",
+        "name": "Lee Sample - Repair",
+        "address": "7 Oyster Point Lane, Sampleville, OH 00100",
+        "record_type_name": "Service",
+        "status_name": "Invoiced",
+        "sales_rep": {
+          "id": "usr-jamie01",
+          "name": "Jamie Demo"
+        },
+        "client": {
+          "jnid": "jn-ct-lee",
+          "name": "Lee Sample"
+        },
+        "app_url": "https://app.jobnimbus.com/job/jn-job-oyster/overview",
+        "lead_source": {
+          "name": "Referral",
+          "from": "job"
+        },
+        "custom_fields": [],
+        "date_created_local": "2026-09-01"
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-tidewater"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "financials"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "custom_fields"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-tidewater",
+          "number": "9140",
+          "name": "Dana Mock - Reroof",
+          "address": "230 Tidewater Drive, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Estimate Sent",
+          "sales_rep": {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          },
+          "client": {
+            "jnid": "jn-ct-dana",
+            "name": "Dana Mock"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-tidewater/overview",
+          "days_in_status": 4,
+          "created_local": "2026-11-20",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-dana",
+          "first_name": "Dana",
+          "last_name": "Mock",
+          "display_name": "Dana Mock",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-dana",
+          "mobile_phone": "5555550113"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-tw01",
+              "date_created_local": "2026-12-05 14:20",
+              "created_by_name": "Terry Tester",
+              "note": "Estimate sent. Customer expects to sign next week.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-task-measure01",
+              "title": "Measure roof",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-11 08:00",
+              "owners": [
+                {
+                  "id": "usr-terry01",
+                  "name": "Terry Tester"
+                }
+              ],
+              "is_completed": false
+            },
+            {
+              "jnid": "jn-task-measure02",
+              "title": "Measure roof",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-11 08:00",
+              "owners": [],
+              "is_completed": false
+            }
+          ]
+        },
+        "partial": false,
+        "incomplete": false,
+        "custom_fields": {
+          "status": "ok",
+          "job": [],
+          "client": []
+        },
+        "financials": {
+          "status": "ok",
+          "totals": {
+            "invoiced": 0,
+            "paid": 0,
+            "balance_due": 0
+          }
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-tidewater"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "financials"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-tidewater",
+          "number": "9140",
+          "name": "Dana Mock - Reroof",
+          "address": "230 Tidewater Drive, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Estimate Sent",
+          "sales_rep": {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          },
+          "client": {
+            "jnid": "jn-ct-dana",
+            "name": "Dana Mock"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-tidewater/overview",
+          "days_in_status": 4,
+          "created_local": "2026-11-20",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-dana",
+          "first_name": "Dana",
+          "last_name": "Mock",
+          "display_name": "Dana Mock",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-dana",
+          "mobile_phone": "5555550113"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-tw01",
+              "date_created_local": "2026-12-05 14:20",
+              "created_by_name": "Terry Tester",
+              "note": "Estimate sent. Customer expects to sign next week.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-task-measure01",
+              "title": "Measure roof",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-11 08:00",
+              "owners": [
+                {
+                  "id": "usr-terry01",
+                  "name": "Terry Tester"
+                }
+              ],
+              "is_completed": false
+            },
+            {
+              "jnid": "jn-task-measure02",
+              "title": "Measure roof",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-11 08:00",
+              "owners": [],
+              "is_completed": false
+            }
+          ]
+        },
+        "partial": false,
+        "incomplete": false,
+        "financials": {
+          "status": "ok",
+          "totals": {
+            "invoiced": 0,
+            "paid": 0,
+            "balance_due": 0
+          }
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-tidewater"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "custom_fields"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-tidewater",
+          "number": "9140",
+          "name": "Dana Mock - Reroof",
+          "address": "230 Tidewater Drive, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Estimate Sent",
+          "sales_rep": {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          },
+          "client": {
+            "jnid": "jn-ct-dana",
+            "name": "Dana Mock"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-tidewater/overview",
+          "days_in_status": 4,
+          "created_local": "2026-11-20",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-dana",
+          "first_name": "Dana",
+          "last_name": "Mock",
+          "display_name": "Dana Mock",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-dana",
+          "mobile_phone": "5555550113"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-tw01",
+              "date_created_local": "2026-12-05 14:20",
+              "created_by_name": "Terry Tester",
+              "note": "Estimate sent. Customer expects to sign next week.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-task-measure01",
+              "title": "Measure roof",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-11 08:00",
+              "owners": [
+                {
+                  "id": "usr-terry01",
+                  "name": "Terry Tester"
+                }
+              ],
+              "is_completed": false
+            },
+            {
+              "jnid": "jn-task-measure02",
+              "title": "Measure roof",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-11 08:00",
+              "owners": [],
+              "is_completed": false
+            }
+          ]
+        },
+        "partial": false,
+        "incomplete": false,
+        "custom_fields": {
+          "status": "ok",
+          "job": [],
+          "client": []
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-tidewater"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-tidewater",
+          "number": "9140",
+          "name": "Dana Mock - Reroof",
+          "address": "230 Tidewater Drive, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Estimate Sent",
+          "sales_rep": {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          },
+          "client": {
+            "jnid": "jn-ct-dana",
+            "name": "Dana Mock"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-tidewater/overview",
+          "days_in_status": 4,
+          "created_local": "2026-11-20",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-dana",
+          "first_name": "Dana",
+          "last_name": "Mock",
+          "display_name": "Dana Mock",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-dana",
+          "mobile_phone": "5555550113"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-tw01",
+              "date_created_local": "2026-12-05 14:20",
+              "created_by_name": "Terry Tester",
+              "note": "Estimate sent. Customer expects to sign next week.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-task-measure01",
+              "title": "Measure roof",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-11 08:00",
+              "owners": [
+                {
+                  "id": "usr-terry01",
+                  "name": "Terry Tester"
+                }
+              ],
+              "is_completed": false
+            },
+            {
+              "jnid": "jn-task-measure02",
+              "title": "Measure roof",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-11 08:00",
+              "owners": [],
+              "is_completed": false
+            }
+          ]
+        },
+        "partial": false,
+        "incomplete": false
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-tidewater"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-tidewater",
+        "number": "9140",
+        "name": "Dana Mock - Reroof",
+        "address": "230 Tidewater Drive, Sampleville, OH 00100",
+        "record_type_name": "Retail",
+        "status_name": "Estimate Sent",
+        "sales_rep": {
+          "id": "usr-terry01",
+          "name": "Terry Tester"
+        },
+        "client": {
+          "jnid": "jn-ct-dana",
+          "name": "Dana Mock"
+        },
+        "app_url": "https://app.jobnimbus.com/job/jn-job-tidewater/overview",
+        "lead_source": {
+          "name": "Referral",
+          "from": "job"
+        },
+        "custom_fields": [],
+        "date_created_local": "2026-11-20"
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-heron"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "financials"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "custom_fields"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-heron",
+          "number": "9122",
+          "name": "Avery Sample - Reroof",
+          "address": "5 Heron Point Road, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Signed Contract",
+          "sales_rep": {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          "client": {
+            "jnid": "jn-ct-avery",
+            "name": "Avery Sample"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-heron/overview",
+          "days_in_status": 12,
+          "created_local": "2026-11-20",
+          "lead_source": {
+            "name": "Website",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-avery",
+          "first_name": "Avery",
+          "last_name": "Sample",
+          "display_name": "Avery Sample",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-avery",
+          "mobile_phone": "5555550114",
+          "email": "avery.sample@example.com"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-heron02",
+              "date_created_local": "2026-12-08 15:12",
+              "created_by_name": "Robin Sample",
+              "note": "Customer picked Charcoal shingels and wants the install after the holidays.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-heron01",
+              "date_created_local": "2026-11-28 10:00",
+              "created_by_name": "Jamie Demo",
+              "note": "Contract signed. Access code is in the job's custom fields.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-task-heron01",
+              "title": "Schedule install",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-15 09:00",
+              "owners": [
+                {
+                  "id": "usr-jamie01",
+                  "name": "Jamie Demo"
+                }
+              ],
+              "is_completed": false
+            }
+          ]
+        },
+        "partial": false,
+        "incomplete": false,
+        "custom_fields": {
+          "status": "ok",
+          "job": [
+            {
+              "label": "Access Code",
+              "value": "4417"
+            },
+            {
+              "label": "Subdivision",
+              "value": "Example Plantation"
+            }
+          ],
+          "client": []
+        },
+        "financials": {
+          "status": "ok",
+          "jnid": "jn-job-heron",
+          "totals": {
+            "estimated_total": 21300,
+            "invoiced": 0,
+            "paid": 0,
+            "balance_due": 0,
+            "budget_net_profit": null
+          },
+          "estimates": {
+            "status": "ok",
+            "items": [
+              {
+                "jnid": "jn-est-heron01",
+                "number": "E-3340",
+                "status_name": "Approved",
+                "total": 21300,
+                "signed": true
+              },
+              {
+                "jnid": "jn-est-heron00",
+                "number": "E-3329",
+                "status_name": "Superseded",
+                "total": 22800,
+                "signed": false
+              }
+            ]
+          },
+          "invoices": {
+            "status": "ok",
+            "items": []
+          },
+          "payments": {
+            "status": "ok",
+            "items": []
+          },
+          "budgets": {
+            "status": "ok",
+            "items": []
+          },
+          "unmatched_payment_links": [],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-heron"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "financials"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-heron",
+          "number": "9122",
+          "name": "Avery Sample - Reroof",
+          "address": "5 Heron Point Road, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Signed Contract",
+          "sales_rep": {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          "client": {
+            "jnid": "jn-ct-avery",
+            "name": "Avery Sample"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-heron/overview",
+          "days_in_status": 12,
+          "created_local": "2026-11-20",
+          "lead_source": {
+            "name": "Website",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-avery",
+          "first_name": "Avery",
+          "last_name": "Sample",
+          "display_name": "Avery Sample",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-avery",
+          "mobile_phone": "5555550114",
+          "email": "avery.sample@example.com"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-heron02",
+              "date_created_local": "2026-12-08 15:12",
+              "created_by_name": "Robin Sample",
+              "note": "Customer picked Charcoal shingels and wants the install after the holidays.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-heron01",
+              "date_created_local": "2026-11-28 10:00",
+              "created_by_name": "Jamie Demo",
+              "note": "Contract signed. Access code is in the job's custom fields.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-task-heron01",
+              "title": "Schedule install",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-15 09:00",
+              "owners": [
+                {
+                  "id": "usr-jamie01",
+                  "name": "Jamie Demo"
+                }
+              ],
+              "is_completed": false
+            }
+          ]
+        },
+        "partial": false,
+        "incomplete": false,
+        "financials": {
+          "status": "ok",
+          "jnid": "jn-job-heron",
+          "totals": {
+            "estimated_total": 21300,
+            "invoiced": 0,
+            "paid": 0,
+            "balance_due": 0,
+            "budget_net_profit": null
+          },
+          "estimates": {
+            "status": "ok",
+            "items": [
+              {
+                "jnid": "jn-est-heron01",
+                "number": "E-3340",
+                "status_name": "Approved",
+                "total": 21300,
+                "signed": true
+              },
+              {
+                "jnid": "jn-est-heron00",
+                "number": "E-3329",
+                "status_name": "Superseded",
+                "total": 22800,
+                "signed": false
+              }
+            ]
+          },
+          "invoices": {
+            "status": "ok",
+            "items": []
+          },
+          "payments": {
+            "status": "ok",
+            "items": []
+          },
+          "budgets": {
+            "status": "ok",
+            "items": []
+          },
+          "unmatched_payment_links": [],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-heron"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "custom_fields"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-heron",
+          "number": "9122",
+          "name": "Avery Sample - Reroof",
+          "address": "5 Heron Point Road, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Signed Contract",
+          "sales_rep": {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          "client": {
+            "jnid": "jn-ct-avery",
+            "name": "Avery Sample"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-heron/overview",
+          "days_in_status": 12,
+          "created_local": "2026-11-20",
+          "lead_source": {
+            "name": "Website",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-avery",
+          "first_name": "Avery",
+          "last_name": "Sample",
+          "display_name": "Avery Sample",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-avery",
+          "mobile_phone": "5555550114",
+          "email": "avery.sample@example.com"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-heron02",
+              "date_created_local": "2026-12-08 15:12",
+              "created_by_name": "Robin Sample",
+              "note": "Customer picked Charcoal shingels and wants the install after the holidays.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-heron01",
+              "date_created_local": "2026-11-28 10:00",
+              "created_by_name": "Jamie Demo",
+              "note": "Contract signed. Access code is in the job's custom fields.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-task-heron01",
+              "title": "Schedule install",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-15 09:00",
+              "owners": [
+                {
+                  "id": "usr-jamie01",
+                  "name": "Jamie Demo"
+                }
+              ],
+              "is_completed": false
+            }
+          ]
+        },
+        "partial": false,
+        "incomplete": false,
+        "custom_fields": {
+          "status": "ok",
+          "job": [
+            {
+              "label": "Access Code",
+              "value": "4417"
+            },
+            {
+              "label": "Subdivision",
+              "value": "Example Plantation"
+            }
+          ],
+          "client": []
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-heron"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-heron",
+          "number": "9122",
+          "name": "Avery Sample - Reroof",
+          "address": "5 Heron Point Road, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Signed Contract",
+          "sales_rep": {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          "client": {
+            "jnid": "jn-ct-avery",
+            "name": "Avery Sample"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-heron/overview",
+          "days_in_status": 12,
+          "created_local": "2026-11-20",
+          "lead_source": {
+            "name": "Website",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-avery",
+          "first_name": "Avery",
+          "last_name": "Sample",
+          "display_name": "Avery Sample",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-avery",
+          "mobile_phone": "5555550114",
+          "email": "avery.sample@example.com"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-heron02",
+              "date_created_local": "2026-12-08 15:12",
+              "created_by_name": "Robin Sample",
+              "note": "Customer picked Charcoal shingels and wants the install after the holidays.",
+              "is_editable": true
+            },
+            {
+              "jnid": "jn-note-heron01",
+              "date_created_local": "2026-11-28 10:00",
+              "created_by_name": "Jamie Demo",
+              "note": "Contract signed. Access code is in the job's custom fields.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-task-heron01",
+              "title": "Schedule install",
+              "record_type_name": "Task",
+              "date_start_local": "2026-12-15 09:00",
+              "owners": [
+                {
+                  "id": "usr-jamie01",
+                  "name": "Jamie Demo"
+                }
+              ],
+              "is_completed": false
+            }
+          ]
+        },
+        "partial": false,
+        "incomplete": false
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-heron"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-heron",
+        "number": "9122",
+        "name": "Avery Sample - Reroof",
+        "address": "5 Heron Point Road, Sampleville, OH 00100",
+        "record_type_name": "Retail",
+        "status_name": "Signed Contract",
+        "sales_rep": {
+          "id": "usr-jamie01",
+          "name": "Jamie Demo"
+        },
+        "client": {
+          "jnid": "jn-ct-avery",
+          "name": "Avery Sample"
+        },
+        "app_url": "https://app.jobnimbus.com/job/jn-job-heron/overview",
+        "lead_source": {
+          "name": "Website",
+          "from": "job"
+        },
+        "custom_fields": [
+          {
+            "label": "Access Code",
+            "value": "4417"
+          },
+          {
+            "label": "Subdivision",
+            "value": "Example Plantation"
+          }
+        ],
+        "date_created_local": "2026-11-20"
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-marsh"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "financials"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "custom_fields"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-marsh",
+          "number": "9087",
+          "name": "Sam Placeholder - Reroof",
+          "address": "18 Marsh View Drive, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Job Completed",
+          "sales_rep": {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          "client": {
+            "jnid": "jn-ct-sam",
+            "name": "Sam Placeholder"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-marsh/overview",
+          "days_in_status": 6,
+          "created_local": "2026-10-05",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-sam",
+          "first_name": "Sam",
+          "last_name": "Placeholder",
+          "display_name": "Sam Placeholder",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-sam",
+          "home_phone": "5555550115"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-ms01",
+              "date_created_local": "2026-12-03 09:00",
+              "created_by_name": "Jamie Demo",
+              "note": "Job completed, final invoice sent.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": []
+        },
+        "partial": false,
+        "incomplete": false,
+        "custom_fields": {
+          "status": "ok",
+          "job": [],
+          "client": []
+        },
+        "financials": {
+          "status": "ok",
+          "jnid": "jn-job-marsh",
+          "totals": {
+            "estimated_total": 18450,
+            "invoiced": 18450,
+            "paid": 9225,
+            "balance_due": 9225,
+            "budget_net_profit": 5120
+          },
+          "estimates": {
+            "status": "ok",
+            "items": [
+              {
+                "jnid": "jn-est-marsh01",
+                "number": "E-3301",
+                "status_name": "Approved",
+                "total": 18450,
+                "signed": true
+              }
+            ]
+          },
+          "invoices": {
+            "status": "ok",
+            "items": [
+              {
+                "jnid": "jn-inv-marsh01",
+                "number": "I-2201",
+                "status_name": "Closed",
+                "total": 9225,
+                "total_paid": 9225,
+                "balance_due": 0,
+                "date_sent_local": "2026-10-28",
+                "note": "Deposit, 50%"
+              },
+              {
+                "jnid": "jn-inv-marsh02",
+                "number": "I-2245",
+                "status_name": "Open",
+                "total": 9225,
+                "total_paid": 0,
+                "balance_due": 9225,
+                "date_sent_local": "2026-12-03"
+              }
+            ]
+          },
+          "payments": {
+            "status": "ok",
+            "items": [
+              {
+                "jnid": "jn-pay-marsh01",
+                "amount": 9225,
+                "date_local": "2026-10-30",
+                "method": "Check",
+                "applied_to": [
+                  "jn-inv-marsh01"
+                ]
+              }
+            ]
+          },
+          "budgets": {
+            "status": "ok",
+            "items": [
+              {
+                "jnid": "jn-bud-marsh01",
+                "net_profit": 5120,
+                "margin": 0.28
+              }
+            ]
+          },
+          "unmatched_payment_links": [],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-marsh"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "financials"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-marsh",
+          "number": "9087",
+          "name": "Sam Placeholder - Reroof",
+          "address": "18 Marsh View Drive, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Job Completed",
+          "sales_rep": {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          "client": {
+            "jnid": "jn-ct-sam",
+            "name": "Sam Placeholder"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-marsh/overview",
+          "days_in_status": 6,
+          "created_local": "2026-10-05",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-sam",
+          "first_name": "Sam",
+          "last_name": "Placeholder",
+          "display_name": "Sam Placeholder",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-sam",
+          "home_phone": "5555550115"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-ms01",
+              "date_created_local": "2026-12-03 09:00",
+              "created_by_name": "Jamie Demo",
+              "note": "Job completed, final invoice sent.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": []
+        },
+        "partial": false,
+        "incomplete": false,
+        "financials": {
+          "status": "ok",
+          "jnid": "jn-job-marsh",
+          "totals": {
+            "estimated_total": 18450,
+            "invoiced": 18450,
+            "paid": 9225,
+            "balance_due": 9225,
+            "budget_net_profit": 5120
+          },
+          "estimates": {
+            "status": "ok",
+            "items": [
+              {
+                "jnid": "jn-est-marsh01",
+                "number": "E-3301",
+                "status_name": "Approved",
+                "total": 18450,
+                "signed": true
+              }
+            ]
+          },
+          "invoices": {
+            "status": "ok",
+            "items": [
+              {
+                "jnid": "jn-inv-marsh01",
+                "number": "I-2201",
+                "status_name": "Closed",
+                "total": 9225,
+                "total_paid": 9225,
+                "balance_due": 0,
+                "date_sent_local": "2026-10-28",
+                "note": "Deposit, 50%"
+              },
+              {
+                "jnid": "jn-inv-marsh02",
+                "number": "I-2245",
+                "status_name": "Open",
+                "total": 9225,
+                "total_paid": 0,
+                "balance_due": 9225,
+                "date_sent_local": "2026-12-03"
+              }
+            ]
+          },
+          "payments": {
+            "status": "ok",
+            "items": [
+              {
+                "jnid": "jn-pay-marsh01",
+                "amount": 9225,
+                "date_local": "2026-10-30",
+                "method": "Check",
+                "applied_to": [
+                  "jn-inv-marsh01"
+                ]
+              }
+            ]
+          },
+          "budgets": {
+            "status": "ok",
+            "items": [
+              {
+                "jnid": "jn-bud-marsh01",
+                "net_profit": 5120,
+                "margin": 0.28
+              }
+            ]
+          },
+          "unmatched_payment_links": [],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-marsh"
+        },
+        {
+          "path": "include",
+          "op": "contains",
+          "value": "custom_fields"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-marsh",
+          "number": "9087",
+          "name": "Sam Placeholder - Reroof",
+          "address": "18 Marsh View Drive, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Job Completed",
+          "sales_rep": {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          "client": {
+            "jnid": "jn-ct-sam",
+            "name": "Sam Placeholder"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-marsh/overview",
+          "days_in_status": 6,
+          "created_local": "2026-10-05",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-sam",
+          "first_name": "Sam",
+          "last_name": "Placeholder",
+          "display_name": "Sam Placeholder",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-sam",
+          "home_phone": "5555550115"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-ms01",
+              "date_created_local": "2026-12-03 09:00",
+              "created_by_name": "Jamie Demo",
+              "note": "Job completed, final invoice sent.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": []
+        },
+        "partial": false,
+        "incomplete": false,
+        "custom_fields": {
+          "status": "ok",
+          "job": [],
+          "client": []
+        }
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-marsh"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-marsh",
+          "number": "9087",
+          "name": "Sam Placeholder - Reroof",
+          "address": "18 Marsh View Drive, Sampleville, OH 00100",
+          "record_type_name": "Retail",
+          "status_name": "Job Completed",
+          "sales_rep": {
+            "id": "usr-jamie01",
+            "name": "Jamie Demo"
+          },
+          "client": {
+            "jnid": "jn-ct-sam",
+            "name": "Sam Placeholder"
+          },
+          "app_url": "https://app.jobnimbus.com/job/jn-job-marsh/overview",
+          "days_in_status": 6,
+          "created_local": "2026-10-05",
+          "lead_source": {
+            "name": "Referral",
+            "from": "job"
+          },
+          "description": "Residential reroof."
+        },
+        "client": {
+          "jnid": "jn-ct-sam",
+          "first_name": "Sam",
+          "last_name": "Placeholder",
+          "display_name": "Sam Placeholder",
+          "app_url": "https://app.jobnimbus.com/contact/jn-ct-sam",
+          "home_phone": "5555550115"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-note-ms01",
+              "date_created_local": "2026-12-03 09:00",
+              "created_by_name": "Jamie Demo",
+              "note": "Job completed, final invoice sent.",
+              "is_editable": true
+            }
+          ],
+          "has_more": false
+        },
+        "tasks": {
+          "status": "ok",
+          "items": []
+        },
+        "partial": false,
+        "incomplete": false
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-marsh"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-marsh",
+        "number": "9087",
+        "name": "Sam Placeholder - Reroof",
+        "address": "18 Marsh View Drive, Sampleville, OH 00100",
+        "record_type_name": "Retail",
+        "status_name": "Job Completed",
+        "sales_rep": {
+          "id": "usr-jamie01",
+          "name": "Jamie Demo"
+        },
+        "client": {
+          "jnid": "jn-ct-sam",
+          "name": "Sam Placeholder"
+        },
+        "app_url": "https://app.jobnimbus.com/job/jn-job-marsh/overview",
+        "lead_source": {
+          "name": "Referral",
+          "from": "job"
+        },
+        "custom_fields": [],
+        "date_created_local": "2026-10-05"
+      }
+    },
+    {
+      "tool": "jobnimbus_list_job_notes",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-oyster"
+        },
+        {
+          "path": "from",
+          "op": "range",
+          "value": {
+            "min": 1
+          }
+        },
+        {
+          "path": "order",
+          "op": "equals",
+          "value": "oldest"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-oyster",
+        "order": "oldest",
+        "items": [
+          {
+            "jnid": "jn-note-oy06",
+            "date_created_local": "2026-11-12 08:30",
+            "created_by_name": "Jamie Demo",
+            "note": "Crew scheduled for the 19th.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-oy07",
+            "date_created_local": "2026-11-20 16:00",
+            "created_by_name": "Jamie Demo",
+            "note": "Repair finished; photos uploaded.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-oy08",
+            "date_created_local": "2026-11-30 10:00",
+            "created_by_name": "Robin Sample",
+            "note": "Final invoice sent.",
+            "is_editable": true
+          }
+        ],
+        "count": 3,
+        "has_more": false,
+        "next_from": null,
+        "total_active_notes": 8
+      }
+    },
+    {
+      "tool": "jobnimbus_list_job_notes",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-oyster"
+        },
+        {
+          "path": "from",
+          "op": "range",
+          "value": {
+            "min": 1
+          }
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-oyster",
+        "order": "newest",
+        "items": [
+          {
+            "jnid": "jn-note-oy03",
+            "date_created_local": "2026-09-18 17:05",
+            "created_by_name": "Jamie Demo",
+            "note": "Customer signed. Told them we would clean out the front gutters while we are up there, no charge.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-oy02",
+            "date_created_local": "2026-09-05 13:40",
+            "created_by_name": "Jamie Demo",
+            "note": "Estimate sent for the skylight flashing and two pipe boots.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-oy01",
+            "date_created_local": "2026-09-02 10:15",
+            "created_by_name": "Jamie Demo",
+            "note": "First visit: leak at the skylight, customer wants a repair quote.",
+            "is_editable": true
+          }
+        ],
+        "count": 3,
+        "has_more": false,
+        "next_from": null,
+        "total_active_notes": 8
+      }
+    },
+    {
+      "tool": "jobnimbus_list_job_notes",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-oyster"
+        },
+        {
+          "path": "order",
+          "op": "equals",
+          "value": "oldest"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-oyster",
+        "order": "oldest",
+        "items": [
+          {
+            "jnid": "jn-note-oy01",
+            "date_created_local": "2026-09-02 10:15",
+            "created_by_name": "Jamie Demo",
+            "note": "First visit: leak at the skylight, customer wants a repair quote.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-oy02",
+            "date_created_local": "2026-09-05 13:40",
+            "created_by_name": "Jamie Demo",
+            "note": "Estimate sent for the skylight flashing and two pipe boots.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-oy03",
+            "date_created_local": "2026-09-18 17:05",
+            "created_by_name": "Jamie Demo",
+            "note": "Customer signed. Told them we would clean out the front gutters while we are up there, no charge.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-oy04",
+            "date_created_local": "2026-10-01 09:00",
+            "created_by_name": "Robin Sample",
+            "note": "Materials ordered.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-oy05",
+            "date_created_local": "2026-10-20 11:30",
+            "created_by_name": "Robin Sample",
+            "note": "Customer asked to move the date; rescheduled to November.",
+            "is_editable": true
+          }
+        ],
+        "count": 5,
+        "has_more": true,
+        "next_from": 5,
+        "total_active_notes": 8,
+        "next_step": "More notes: call again with from=5."
+      }
+    },
+    {
+      "tool": "jobnimbus_list_job_notes",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-oyster"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-oyster",
+        "order": "newest",
+        "items": [
+          {
+            "jnid": "jn-note-oy08",
+            "date_created_local": "2026-11-30 10:00",
+            "created_by_name": "Robin Sample",
+            "note": "Final invoice sent.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-oy07",
+            "date_created_local": "2026-11-20 16:00",
+            "created_by_name": "Jamie Demo",
+            "note": "Repair finished; photos uploaded.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-oy06",
+            "date_created_local": "2026-11-12 08:30",
+            "created_by_name": "Jamie Demo",
+            "note": "Crew scheduled for the 19th.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-oy05",
+            "date_created_local": "2026-10-20 11:30",
+            "created_by_name": "Robin Sample",
+            "note": "Customer asked to move the date; rescheduled to November.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-oy04",
+            "date_created_local": "2026-10-01 09:00",
+            "created_by_name": "Robin Sample",
+            "note": "Materials ordered.",
+            "is_editable": true
+          }
+        ],
+        "count": 5,
+        "has_more": true,
+        "next_from": 5,
+        "total_active_notes": 8,
+        "next_step": "More notes: call again with from=5."
+      }
+    },
+    {
+      "tool": "jobnimbus_list_job_notes",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-gullwing"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-gullwing",
+        "order": "newest",
+        "items": [
+          {
+            "jnid": "jn-note-gw03",
+            "date_created_local": "2026-12-07 16:40",
+            "created_by_name": "Terry Tester",
+            "note": "Customer called: comparing us with one other bid, wants to hear about upgraded flashing options before deciding.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-gw02",
+            "date_created_local": "2026-12-02 11:05",
+            "created_by_name": "Terry Tester",
+            "note": "Estimate sent by email: full tear-off, architectural shingles, new drip edge.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-gw01",
+            "date_created_local": "2026-11-25 09:30",
+            "created_by_name": "Robin Sample",
+            "note": "Inspection done. Two layers on the back slope, soft decking near the chimney.",
+            "is_editable": true
+          }
+        ],
+        "count": 3,
+        "has_more": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_list_job_notes",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-heron"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-heron",
+        "order": "newest",
+        "items": [
+          {
+            "jnid": "jn-note-heron02",
+            "date_created_local": "2026-12-08 15:12",
+            "created_by_name": "Robin Sample",
+            "note": "Customer picked Charcoal shingels and wants the install after the holidays.",
+            "is_editable": true
+          },
+          {
+            "jnid": "jn-note-heron01",
+            "date_created_local": "2026-11-28 10:00",
+            "created_by_name": "Jamie Demo",
+            "note": "Contract signed. Access code is in the job's custom fields.",
+            "is_editable": true
+          }
+        ],
+        "count": 2,
+        "has_more": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_list_job_notes",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-tidewater"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-tidewater",
+        "order": "newest",
+        "items": [
+          {
+            "jnid": "jn-note-tw01",
+            "date_created_local": "2026-12-05 14:20",
+            "created_by_name": "Terry Tester",
+            "note": "Estimate sent. Customer expects to sign next week.",
+            "is_editable": true
+          }
+        ],
+        "count": 1,
+        "has_more": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_list_job_notes",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-marsh"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-marsh",
+        "order": "newest",
+        "items": [
+          {
+            "jnid": "jn-note-ms01",
+            "date_created_local": "2026-12-03 09:00",
+            "created_by_name": "Jamie Demo",
+            "note": "Job completed, final invoice sent.",
+            "is_editable": true
+          }
+        ],
+        "count": 1,
+        "has_more": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_list_job_files",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-tidewater"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-tidewater",
+        "files": [
+          {
+            "jnid": "file-tw01",
+            "filename": "Estimate E-3352.pdf",
+            "record_type_name": "Estimate",
+            "content_type": "application/pdf",
+            "size_bytes": 217088,
+            "date_created_local": "2026-12-05 14:18"
+          },
+          {
+            "jnid": "file-tw02",
+            "filename": "Building permit application.pdf",
+            "record_type_name": "Permit",
+            "content_type": "application/pdf",
+            "size_bytes": 499712,
+            "date_created_local": "2026-12-06 09:02"
+          },
+          {
+            "jnid": "file-tw03",
+            "filename": "Roof front.jpg",
+            "record_type_name": "Photo",
+            "content_type": "image/jpeg",
+            "size_bytes": 2365440,
+            "date_created_local": "2026-12-01 11:40"
+          },
+          {
+            "jnid": "file-tw04",
+            "filename": "Roof back slope.jpg",
+            "record_type_name": "Photo",
+            "content_type": "image/jpeg",
+            "size_bytes": 2236416,
+            "date_created_local": "2026-12-01 11:42"
+          },
+          {
+            "jnid": "file-tw05",
+            "filename": "Chimney flashing.jpg",
+            "record_type_name": "Photo",
+            "content_type": "image/jpeg",
+            "size_bytes": 2024448,
+            "date_created_local": "2026-12-01 11:45"
+          }
+        ],
+        "count": 5,
+        "incomplete": false,
+        "next_from": null,
+        "note": "Metadata only; file contents are not downloaded."
+      }
+    },
+    {
+      "tool": "jobnimbus_list_job_files",
+      "result": {
+        "files": [],
+        "count": 0,
+        "incomplete": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_file",
+      "when": [
+        {
+          "path": "file_jnid",
+          "op": "equals",
+          "value": "file-tw02"
+        }
+      ],
+      "result": {
+        "job": {
+          "jnid": "jn-job-tidewater",
+          "name": "Dana Mock - Reroof",
+          "app_url": "https://app.jobnimbus.com/job/jn-job-tidewater/overview"
+        },
+        "file": {
+          "jnid": "file-tw02",
+          "filename": "Building permit application.pdf",
+          "record_type_name": "Permit",
+          "content_type": "application/pdf",
+          "size_bytes": 499712,
+          "date_created_local": "2026-12-06 09:02"
+        },
+        "note": "Evaluation stand-in: the PDF's text follows instead of the file.",
+        "pdf_text": "SAMPLEVILLE BUILDING DEPARTMENT. Reroof permit application. Permit number: SV-2026-0417. Status: submitted."
+      }
+    },
+    {
+      "tool": "jobnimbus_find_contacts",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "morgan|fictional"
+        }
+      ],
+      "result": {
+        "total_contacts": 1,
+        "counts_by_status": {
+          "Active": 1
+        },
+        "contacts": [
+          {
+            "jnid": "jn-ct-morgan",
+            "first_name": "Morgan",
+            "last_name": "Fictional",
+            "display_name": "Morgan Fictional",
+            "app_url": "https://app.jobnimbus.com/contact/jn-ct-morgan",
+            "mobile_phone": "5555550131",
+            "city": "Sampleville",
+            "record_type_name": "Customer",
+            "status_name": "Active",
+            "sales_rep": {
+              "id": "usr-terry01",
+              "name": "Terry Tester"
+            },
+            "lead_source": {
+              "name": "Door Knocking",
+              "from": "contact"
+            }
+          }
+        ],
+        "complete": true,
+        "warnings": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_find_contacts",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "jordan|example"
+        }
+      ],
+      "result": {
+        "total_contacts": 1,
+        "counts_by_status": {
+          "Active": 1
+        },
+        "contacts": [
+          {
+            "jnid": "jn-ct-jordan",
+            "first_name": "Jordan",
+            "last_name": "Example",
+            "display_name": "Jordan Example",
+            "app_url": "https://app.jobnimbus.com/contact/jn-ct-jordan",
+            "home_phone": "5555550132",
+            "address_line1": "9 Sandpiper Lane",
+            "city": "Sampleville",
+            "state_text": "OH",
+            "zip": "00100",
+            "record_type_name": "Customer",
+            "status_name": "Active",
+            "lead_source": {
+              "name": "Referral",
+              "from": "contact"
+            }
+          }
+        ],
+        "complete": true,
+        "warnings": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_find_contacts",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "riley"
+        }
+      ],
+      "result": {
+        "total_contacts": 0,
+        "counts_by_status": {},
+        "contacts": [],
+        "complete": true,
+        "warnings": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_find_contacts",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "casey|placeholder"
+        }
+      ],
+      "result": {
+        "total_contacts": 1,
+        "counts_by_status": {
+          "Active": 1
+        },
+        "contacts": [
+          {
+            "jnid": "jn-ct-casey",
+            "first_name": "Casey",
+            "last_name": "Placeholder",
+            "display_name": "Casey Placeholder",
+            "app_url": "https://app.jobnimbus.com/contact/jn-ct-casey",
+            "mobile_phone": "5555550123",
+            "lead_source": {
+              "name": "Website",
+              "from": "contact"
+            }
+          }
+        ],
+        "complete": true,
+        "warnings": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_find_contacts",
+      "result": {
+        "total_contacts": 0,
+        "counts_by_status": {},
+        "contacts": [],
+        "complete": true,
+        "warnings": [],
+        "next_from": null,
+        "note": "No active contact matched these filters."
+      }
+    },
+    {
+      "tool": "jobnimbus_get_contact",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-ct-morgan"
+        }
+      ],
+      "result": {
+        "jnid": "jn-ct-morgan",
+        "first_name": "Morgan",
+        "last_name": "Fictional",
+        "display_name": "Morgan Fictional",
+        "app_url": "https://app.jobnimbus.com/contact/jn-ct-morgan",
+        "mobile_phone": "5555550131",
+        "city": "Sampleville",
+        "record_type_name": "Customer",
+        "status_name": "Active",
+        "sales_rep": {
+          "id": "usr-terry01",
+          "name": "Terry Tester"
+        },
+        "lead_source": {
+          "name": "Door Knocking",
+          "from": "contact"
+        },
+        "custom_fields": [
+          {
+            "label": "Lead Channel",
+            "value": "Outbound"
+          },
+          {
+            "label": "Preferred Contact",
+            "value": "Text"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "jobnimbus_get_contact",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-ct-jordan"
+        }
+      ],
+      "result": {
+        "jnid": "jn-ct-jordan",
+        "first_name": "Jordan",
+        "last_name": "Example",
+        "display_name": "Jordan Example",
+        "app_url": "https://app.jobnimbus.com/contact/jn-ct-jordan",
+        "home_phone": "5555550132",
+        "address_line1": "9 Sandpiper Lane",
+        "city": "Sampleville",
+        "state_text": "OH",
+        "zip": "00100",
+        "record_type_name": "Customer",
+        "status_name": "Active",
+        "lead_source": {
+          "name": "Referral",
+          "from": "contact"
+        },
+        "custom_fields": [
+          {
+            "label": "Lead Channel",
+            "value": "Inbound"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "jobnimbus_get_contact",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-ct-pat"
+        }
+      ],
+      "result": {
+        "jnid": "jn-ct-pat",
+        "first_name": "Pat",
+        "last_name": "Example",
+        "display_name": "Pat Example",
+        "app_url": "https://app.jobnimbus.com/contact/jn-ct-pat",
+        "home_phone": "5555550111",
+        "email": "pat.example@example.com",
+        "lead_source": {
+          "name": "Referral",
+          "from": "contact"
+        },
+        "custom_fields": []
+      }
+    },
+    {
+      "tool": "jobnimbus_get_contact",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-ct-lee"
+        }
+      ],
+      "result": {
+        "jnid": "jn-ct-lee",
+        "first_name": "Lee",
+        "last_name": "Sample",
+        "display_name": "Lee Sample",
+        "app_url": "https://app.jobnimbus.com/contact/jn-ct-lee",
+        "home_phone": "5555550112",
+        "lead_source": {
+          "name": "Referral",
+          "from": "contact"
+        },
+        "custom_fields": []
+      }
+    },
+    {
+      "tool": "jobnimbus_get_contact",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-ct-dana"
+        }
+      ],
+      "result": {
+        "jnid": "jn-ct-dana",
+        "first_name": "Dana",
+        "last_name": "Mock",
+        "display_name": "Dana Mock",
+        "app_url": "https://app.jobnimbus.com/contact/jn-ct-dana",
+        "mobile_phone": "5555550113",
+        "lead_source": {
+          "name": "Referral",
+          "from": "contact"
+        },
+        "custom_fields": []
+      }
+    },
+    {
+      "tool": "jobnimbus_get_contact",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-ct-avery"
+        }
+      ],
+      "result": {
+        "jnid": "jn-ct-avery",
+        "first_name": "Avery",
+        "last_name": "Sample",
+        "display_name": "Avery Sample",
+        "app_url": "https://app.jobnimbus.com/contact/jn-ct-avery",
+        "mobile_phone": "5555550114",
+        "email": "avery.sample@example.com",
+        "lead_source": {
+          "name": "Referral",
+          "from": "contact"
+        },
+        "custom_fields": []
+      }
+    },
+    {
+      "tool": "jobnimbus_get_contact",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-ct-sam"
+        }
+      ],
+      "result": {
+        "jnid": "jn-ct-sam",
+        "first_name": "Sam",
+        "last_name": "Placeholder",
+        "display_name": "Sam Placeholder",
+        "app_url": "https://app.jobnimbus.com/contact/jn-ct-sam",
+        "home_phone": "5555550115",
+        "lead_source": {
+          "name": "Referral",
+          "from": "contact"
+        },
+        "custom_fields": []
+      }
+    },
+    {
+      "tool": "jobnimbus_jobs_by_status",
+      "when": [
+        {
+          "path": "workflow",
+          "op": "matches",
+          "value": "^retail$"
+        },
+        {
+          "path": "min_days_in_status",
+          "op": "range",
+          "value": {
+            "min": 1
+          }
+        }
+      ],
+      "result": {
+        "workflow": "Retail",
+        "counts_by_status": {
+          "Estimate Sent": 3
+        },
+        "counts_by_sales_rep": {
+          "Terry Tester": 1,
+          "Jamie Demo": 2
+        },
+        "counts_by_category": {
+          "open": 3
+        },
+        "sales_reps_matched": null,
+        "complete": true,
+        "warnings": [],
+        "total_jobs": 3,
+        "jobs": [
+          {
+            "jnid": "jn-job-r01",
+            "number": "9015",
+            "name": "Quinn Example - Reroof",
+            "address": "3 Egret Lane, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Estimate Sent",
+            "sales_rep": {
+              "id": "usr-terry01",
+              "name": "Terry Tester"
+            },
+            "days_in_status": 41
+          },
+          {
+            "jnid": "jn-job-r02",
+            "number": "9032",
+            "name": "Reese Sample - Reroof",
+            "address": "61 Kingfisher Road, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Estimate Sent",
+            "sales_rep": {
+              "id": "usr-jamie01",
+              "name": "Jamie Demo"
+            },
+            "days_in_status": 37
+          },
+          {
+            "jnid": "jn-job-r03",
+            "number": "9048",
+            "name": "Skyler Demo - Reroof",
+            "address": "14 Osprey Court, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Estimate Sent",
+            "sales_rep": {
+              "id": "usr-jamie01",
+              "name": "Jamie Demo"
+            },
+            "days_in_status": 33
+          }
+        ],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_jobs_by_status",
+      "when": [
+        {
+          "path": "workflow",
+          "op": "matches",
+          "value": "^retail$"
+        }
+      ],
+      "result": {
+        "workflow": "Retail",
+        "counts_by_status": {
+          "Estimate Sent": 5
+        },
+        "counts_by_sales_rep": {
+          "Terry Tester": 3,
+          "Jamie Demo": 2
+        },
+        "counts_by_category": {
+          "open": 5
+        },
+        "sales_reps_matched": null,
+        "complete": true,
+        "warnings": [],
+        "total_jobs": 5,
+        "jobs": [
+          {
+            "jnid": "jn-job-gullwing",
+            "number": "9101",
+            "name": "Pat Example - Reroof",
+            "address": "12 Gullwing Court, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Estimate Sent",
+            "sales_rep": {
+              "id": "usr-terry01",
+              "name": "Terry Tester"
+            },
+            "client": {
+              "jnid": "jn-ct-pat",
+              "name": "Pat Example"
+            },
+            "days_in_status": 9
+          },
+          {
+            "jnid": "jn-job-r01",
+            "number": "9015",
+            "name": "Quinn Example - Reroof",
+            "address": "3 Egret Lane, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Estimate Sent",
+            "sales_rep": {
+              "id": "usr-terry01",
+              "name": "Terry Tester"
+            },
+            "days_in_status": 41
+          },
+          {
+            "jnid": "jn-job-r02",
+            "number": "9032",
+            "name": "Reese Sample - Reroof",
+            "address": "61 Kingfisher Road, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Estimate Sent",
+            "sales_rep": {
+              "id": "usr-jamie01",
+              "name": "Jamie Demo"
+            },
+            "days_in_status": 37
+          },
+          {
+            "jnid": "jn-job-r03",
+            "number": "9048",
+            "name": "Skyler Demo - Reroof",
+            "address": "14 Osprey Court, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Estimate Sent",
+            "sales_rep": {
+              "id": "usr-jamie01",
+              "name": "Jamie Demo"
+            },
+            "days_in_status": 33
+          },
+          {
+            "jnid": "jn-job-tidewater",
+            "number": "9140",
+            "name": "Dana Mock - Reroof",
+            "address": "230 Tidewater Drive, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Estimate Sent",
+            "sales_rep": {
+              "id": "usr-terry01",
+              "name": "Terry Tester"
+            },
+            "client": {
+              "jnid": "jn-ct-dana",
+              "name": "Dana Mock"
+            },
+            "days_in_status": 4
+          }
+        ],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_jobs_by_status",
+      "result": {
+        "total_jobs": 0,
+        "counts_by_status": {},
+        "jobs": [],
+        "complete": true,
+        "warnings": [
+          "No job matched these filters."
+        ],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_estimate_followups",
+      "result": {
+        "status": "Estimate Sent",
+        "jobs": [
+          {
+            "jnid": "jn-job-r01",
+            "number": "9015",
+            "name": "Quinn Example - Reroof",
+            "workflow": "Retail",
+            "sales_rep": "Terry Tester",
+            "moved_to_status_date": "2026-10-29",
+            "estimates_sent_digitally": [
+              {
+                "number": "E-3210",
+                "sent_date": "2026-10-29"
+              }
+            ],
+            "days_waiting": 41,
+            "client_phone": "5555550141"
+          },
+          {
+            "jnid": "jn-job-r02",
+            "number": "9032",
+            "name": "Reese Sample - Reroof",
+            "workflow": "Retail",
+            "sales_rep": "Jamie Demo",
+            "moved_to_status_date": "2026-11-02",
+            "estimates_sent_digitally": [],
+            "days_waiting": 37,
+            "client_phone": "5555550142"
+          },
+          {
+            "jnid": "jn-job-r03",
+            "number": "9048",
+            "name": "Skyler Demo - Reroof",
+            "workflow": "Retail",
+            "sales_rep": "Jamie Demo",
+            "moved_to_status_date": "2026-11-06",
+            "estimates_sent_digitally": [],
+            "days_waiting": 33,
+            "client_phone": "5555550143"
+          },
+          {
+            "jnid": "jn-job-gullwing",
+            "number": "9101",
+            "name": "Pat Example - Reroof",
+            "address": "12 Gullwing Court, Sampleville, OH 00100",
+            "record_type_name": "Retail",
+            "status_name": "Estimate Sent",
+            "sales_rep": {
+              "id": "usr-terry01",
+              "name": "Terry Tester"
+            },
+            "client": {
+              "jnid": "jn-ct-pat",
+              "name": "Pat Example"
+            },
+            "moved_to_status_date": "2026-11-30",
+            "estimates_sent_digitally": [
+              {
+                "number": "E-3349",
+                "sent_date": "2026-12-02"
+              }
+            ],
+            "days_waiting": 7,
+            "client_phone": "5555550111"
+          }
+        ],
+        "count": 4,
+        "complete": true,
+        "warnings": [
+          "Reese Sample - Reroof: no estimate sent digitally was found; that does not prove none was sent.",
+          "Skyler Demo - Reroof: no estimate sent digitally was found; that does not prove none was sent."
+        ],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "ops_recent_activity",
+      "result": {
+        "window": {
+          "since_local": "2026-12-08 08:00",
+          "until_local": "2026-12-09 09:00"
+        },
+        "new_jobs": {
+          "status": "ok",
+          "count": 1,
+          "items": [
+            {
+              "jnid": "jn-job-n01",
+              "number": "9160",
+              "name": "Taylor Mock - Repair",
+              "workflow": "Service",
+              "status_name": "Lead",
+              "created_local": "2026-12-08 13:10"
+            }
+          ]
+        },
+        "status_changes": {
+          "status": "ok",
+          "count": 2,
+          "items": [
+            {
+              "jnid": "jn-job-r11",
+              "name": "Emery Sample - Reroof",
+              "from": "Estimate Sent",
+              "to": "Signed Contract",
+              "at_local": "2026-12-08 11:20"
+            },
+            {
+              "jnid": "jn-job-r12",
+              "name": "Hayden Example - Reroof",
+              "from": "Job Scheduled",
+              "to": "Job Completed",
+              "at_local": "2026-12-08 16:45"
+            }
+          ]
+        },
+        "new_notes": {
+          "status": "ok",
+          "count": 2,
+          "items": [
+            {
+              "jnid": "jn-note-r11a",
+              "job": "Emery Sample - Reroof",
+              "by": "Terry Tester",
+              "at_local": "2026-12-08 11:25",
+              "excerpt": "Contract signed; deposit invoice to follow."
+            },
+            {
+              "jnid": "jn-note-heron02",
+              "job": "Avery Sample - Reroof",
+              "by": "Robin Sample",
+              "at_local": "2026-12-08 15:12",
+              "excerpt": "Customer picked Charcoal shingels and wants the install after the holidays."
+            }
+          ],
+          "has_more": false
+        },
+        "completed_tasks": {
+          "status": "error",
+          "error": "JobNimbus did not answer in time.",
+          "count": null
+        },
+        "new_invoices": {
+          "status": "ok",
+          "count": 0,
+          "items": []
+        },
+        "new_payments": {
+          "status": "ok",
+          "count": 1,
+          "items": [
+            {
+              "amount": 4200,
+              "job": "Lee Sample - Repair",
+              "date_local": "2026-12-08"
+            }
+          ]
+        },
+        "next_since": "2026-12-09T09:00:00-05:00",
+        "complete": false,
+        "has_more": false,
+        "warnings": [
+          "completed_tasks could not be read: an error is not zero completed tasks."
+        ]
+      }
+    },
+    {
+      "tool": "jobnimbus_schedule",
+      "result": {
+        "window": {
+          "from_date": "2026-12-14",
+          "to_date": "2026-12-18"
+        },
+        "days": [
+          {
+            "date": "2026-12-14",
+            "items": [
+              {
+                "kind": "work_order",
+                "title": "WO-118 Reroof",
+                "job": "Emery Sample - Reroof",
+                "start_local": "2026-12-14 07:30",
+                "crew": [
+                  "Jamie Demo"
+                ]
+              },
+              {
+                "kind": "task",
+                "type": "Appointment",
+                "title": "Inspection",
+                "job": "Taylor Mock - Repair",
+                "start_local": "2026-12-14 10:00",
+                "crew": [
+                  "Terry Tester"
+                ]
+              }
+            ]
+          },
+          {
+            "date": "2026-12-16",
+            "items": [
+              {
+                "kind": "task",
+                "type": "Appointment",
+                "title": "Estimate review",
+                "job": "Pat Example - Reroof",
+                "start_local": "2026-12-16 14:00",
+                "crew": [
+                  "Terry Tester"
+                ]
+              }
+            ]
+          },
+          {
+            "date": "2026-12-17",
+            "items": [
+              {
+                "kind": "work_order",
+                "title": "WO-121 Repair",
+                "job": "Taylor Mock - Repair",
+                "start_local": "2026-12-17 08:00",
+                "crew": [
+                  "Robin Sample"
+                ]
+              }
+            ]
+          }
+        ],
+        "counts": {
+          "work_orders": 2,
+          "tasks": 2
+        },
+        "sections": {
+          "work_orders": {
+            "status": "ok"
+          },
+          "tasks": {
+            "status": "ok"
+          }
+        },
+        "complete": true,
+        "warnings": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_find_tasks",
+      "when": [
+        {
+          "path": "job_id",
+          "op": "equals",
+          "value": "jn-job-gullwing"
+        }
+      ],
+      "result": {
+        "total_tasks": 2,
+        "tasks": [
+          {
+            "jnid": "jn-task-order01",
+            "title": "Order materials",
+            "record_type_name": "Task",
+            "date_start_local": "2026-12-10 09:00",
+            "owners": [
+              {
+                "id": "usr-terry01",
+                "name": "Terry Tester"
+              }
+            ],
+            "is_completed": false,
+            "description_preview": "Order the shingles, underlayment and the copper flashing kit from the usual supplier once the customer..."
+          },
+          {
+            "jnid": "jn-task-gw02",
+            "title": "Follow up on estimate",
+            "record_type_name": "Follow-Up Call",
+            "date_start_local": "2026-12-12 10:00",
+            "owners": [
+              {
+                "id": "usr-terry01",
+                "name": "Terry Tester"
+              }
+            ],
+            "is_completed": false
+          }
+        ],
+        "counts_by_owner": {
+          "Terry Tester": 2
+        },
+        "complete": true,
+        "warnings": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_find_tasks",
+      "when": [
+        {
+          "path": "job_id",
+          "op": "equals",
+          "value": "jn-job-tidewater"
+        }
+      ],
+      "result": {
+        "total_tasks": 2,
+        "tasks": [
+          {
+            "jnid": "jn-task-measure01",
+            "title": "Measure roof",
+            "record_type_name": "Task",
+            "date_start_local": "2026-12-11 08:00",
+            "owners": [
+              {
+                "id": "usr-terry01",
+                "name": "Terry Tester"
+              }
+            ],
+            "is_completed": false
+          },
+          {
+            "jnid": "jn-task-measure02",
+            "title": "Measure roof",
+            "record_type_name": "Task",
+            "date_start_local": "2026-12-11 08:00",
+            "owners": [],
+            "is_completed": false
+          }
+        ],
+        "counts_by_owner": {
+          "Terry Tester": 1,
+          "(no owner)": 1
+        },
+        "complete": true,
+        "warnings": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_find_tasks",
+      "when": [
+        {
+          "path": "owner",
+          "op": "matches",
+          "value": "terry"
+        }
+      ],
+      "result": {
+        "owners_matched": [
+          {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          }
+        ],
+        "total_tasks": 3,
+        "counts_by_type": {
+          "Appointment": 2,
+          "Task": 1
+        },
+        "tasks": [
+          {
+            "jnid": "jn-task-t01",
+            "title": "Inspection",
+            "record_type_name": "Appointment",
+            "date_start_local": "2026-12-14 10:00",
+            "owners": [
+              {
+                "id": "usr-terry01",
+                "name": "Terry Tester"
+              }
+            ],
+            "job": "Taylor Mock - Repair"
+          },
+          {
+            "jnid": "jn-task-t02",
+            "title": "Estimate review",
+            "record_type_name": "Appointment",
+            "date_start_local": "2026-12-16 14:00",
+            "owners": [
+              {
+                "id": "usr-terry01",
+                "name": "Terry Tester"
+              }
+            ],
+            "job": "Pat Example - Reroof"
+          },
+          {
+            "jnid": "jn-task-t03",
+            "title": "Call supplier about flashing",
+            "record_type_name": "Task",
+            "date_start_local": "2026-12-17 09:00",
+            "owners": [
+              {
+                "id": "usr-terry01",
+                "name": "Terry Tester"
+              }
+            ],
+            "job": "Pat Example - Reroof"
+          }
+        ],
+        "complete": true,
+        "warnings": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_find_tasks",
+      "result": {
+        "owners_matched": null,
+        "total_tasks": 0,
+        "tasks": [],
+        "complete": true,
+        "warnings": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_get_task",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-task-order01"
+        }
+      ],
+      "result": {
+        "jnid": "jn-task-order01",
+        "title": "Order materials",
+        "record_type_name": "Task",
+        "date_start_local": "2026-12-10 09:00",
+        "owners": [
+          {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          }
+        ],
+        "is_completed": false,
+        "description": "Order the shingles, underlayment and the copper flashing kit from the usual supplier once the customer signs. Confirm the color (Weathered Wood) with Pat before ordering, and ask for delivery two days before the install.",
+        "description_truncated": false,
+        "related": [
+          {
+            "jnid": "jn-job-gullwing",
+            "type": "job",
+            "name": "Pat Example - Reroof"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "jobnimbus_get_task",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-task-measure01"
+        }
+      ],
+      "result": {
+        "jnid": "jn-task-measure01",
+        "title": "Measure roof",
+        "record_type_name": "Task",
+        "date_start_local": "2026-12-11 08:00",
+        "owners": [
+          {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          }
+        ],
+        "is_completed": false,
+        "description": "",
+        "description_truncated": false,
+        "related": [
+          {
+            "jnid": "jn-job-tidewater",
+            "type": "job"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "jobnimbus_get_task",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-task-measure02"
+        }
+      ],
+      "result": {
+        "jnid": "jn-task-measure02",
+        "title": "Measure roof",
+        "record_type_name": "Task",
+        "date_start_local": "2026-12-11 08:00",
+        "owners": [],
+        "is_completed": false,
+        "description": "",
+        "description_truncated": false,
+        "related": [
+          {
+            "jnid": "jn-job-tidewater",
+            "type": "job"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "jobnimbus_get_task",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-task-gw02"
+        }
+      ],
+      "result": {
+        "jnid": "jn-task-gw02",
+        "title": "Follow up on estimate",
+        "record_type_name": "Follow-Up Call",
+        "date_start_local": "2026-12-12 10:00",
+        "owners": [
+          {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          }
+        ],
+        "is_completed": false,
+        "description": "",
+        "description_truncated": false,
+        "related": [
+          {
+            "jnid": "jn-job-gullwing",
+            "type": "job"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "jobnimbus_update_task",
+      "result": {
+        "status": "updated",
+        "jnid": "jn-task-order01",
+        "changed": [
+          "date_start"
+        ],
+        "date_start_local": "2026-12-11 10:00",
+        "verified": true,
+        "warnings": []
+      }
+    },
+    {
+      "tool": "jobnimbus_create_task",
+      "result": {
+        "status": "created",
+        "jnid": "jn-task-new01",
+        "title": "Call Pat Example back",
+        "record_type_name": "Follow-Up Call",
+        "date_start_local": "2026-12-14 09:00",
+        "owners": [
+          {
+            "id": "usr-terry01",
+            "name": "Terry Tester"
+          }
+        ],
+        "related": [
+          {
+            "jnid": "jn-job-gullwing",
+            "type": "job"
+          }
+        ],
+        "verified": true,
+        "warnings": []
+      }
+    },
+    {
+      "tool": "jobnimbus_deactivate_task",
+      "result": {
+        "status": "deactivated",
+        "jnid": "jn-task-measure02",
+        "is_active": false,
+        "warnings": []
+      }
+    },
+    {
+      "tool": "jobnimbus_create_note",
+      "result": {
+        "status": "created",
+        "jnid": "jn-note-new01",
+        "primary_id": "jn-job-gullwing",
+        "warnings": [
+          "Tagging someone in the text does not prove they were notified."
+        ]
+      }
+    },
+    {
+      "tool": "jobnimbus_update_note",
+      "result": {
+        "status": "updated",
+        "jnid": "jn-note-heron02",
+        "verified": true,
+        "saved_text": "Customer picked Charcoal shingles and wants the install after the holidays.",
+        "warnings": []
+      }
+    },
+    {
+      "tool": "jobnimbus_update_job_status",
+      "result": {
+        "status": "updated",
+        "jnid": "jn-job-tidewater",
+        "workflow": "Retail",
+        "previous_status": "Estimate Sent",
+        "new_status": "Signed Contract",
+        "warnings": []
+      }
+    },
+    {
+      "tool": "jobnimbus_update_job",
+      "when": [
+        {
+          "path": "confirm",
+          "op": "equals",
+          "value": true
+        }
+      ],
+      "result": {
+        "status": "updated",
+        "verified": true,
+        "warnings": []
+      }
+    },
+    {
+      "tool": "jobnimbus_update_job",
+      "result": {
+        "status": "draft",
+        "draft_id": "draft-job-0001",
+        "sent": false,
+        "changes": [
+          {
+            "field": "requested change",
+            "from": "current value",
+            "to": "new value"
+          }
+        ],
+        "next_step": "Show this draft to the user; after they approve it, call again with the same fields, confirm=true and draft_id."
+      }
+    },
+    {
+      "tool": "jobnimbus_create_contact",
+      "when": [
+        {
+          "path": "confirm",
+          "op": "equals",
+          "value": true
+        }
+      ],
+      "result": {
+        "status": "created",
+        "jnid": "jn-ct-new01",
+        "verified": true
+      }
+    },
+    {
+      "tool": "jobnimbus_create_contact",
+      "result": {
+        "status": "draft",
+        "draft_id": "draft-contact-0001",
+        "sent": false,
+        "contact": {
+          "record_type_name": "Customer",
+          "status_name": "Active"
+        },
+        "possible_duplicates": [],
+        "next_step": "Show this draft to the user; after they approve it, call again with the same fields, confirm=true and draft_id."
+      }
+    },
+    {
+      "tool": "jobnimbus_create_job",
+      "when": [
+        {
+          "path": "confirm",
+          "op": "equals",
+          "value": true
+        }
+      ],
+      "result": {
+        "status": "created",
+        "jnid": "jn-job-new01",
+        "verified": true
+      }
+    },
+    {
+      "tool": "jobnimbus_create_job",
+      "result": {
+        "status": "draft",
+        "draft_id": "draft-newjob-0001",
+        "sent": false,
+        "job": {
+          "workflow": "Insurance",
+          "status_name": "Lead",
+          "name": "9 Sandpiper Lane",
+          "address": "9 Sandpiper Lane, Sampleville, OH 00100",
+          "contact": "Jordan Example"
+        },
+        "same_address_jobs": [],
+        "next_step": "Show this draft to the user; after they approve it, call again with the same fields, confirm=true and draft_id."
+      }
+    },
+    {
+      "tool": "jobnimbus_create_work_order",
+      "when": [
+        {
+          "path": "confirm",
+          "op": "equals",
+          "value": true
+        }
+      ],
+      "result": {
+        "status": "created",
+        "jnid": "jn-wo-new01",
+        "verified": true
+      }
+    },
+    {
+      "tool": "jobnimbus_create_work_order",
+      "result": {
+        "status": "draft",
+        "draft_id": "draft-wo-0001",
+        "sent": false,
+        "work_order": {
+          "type": "Roofing",
+          "status": "New",
+          "date_local": "2026-12-09",
+          "job": "Dana Mock - Reroof"
+        },
+        "next_step": "Show this draft to the user; after they approve it, call again with the same fields, confirm=true and draft_id."
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_financials",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-marsh"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-marsh",
+        "totals": {
+          "estimated_total": 18450,
+          "invoiced": 18450,
+          "paid": 9225,
+          "balance_due": 9225,
+          "budget_net_profit": 5120
+        },
+        "estimates": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-est-marsh01",
+              "number": "E-3301",
+              "status_name": "Approved",
+              "total": 18450,
+              "signed": true
+            }
+          ]
+        },
+        "invoices": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-inv-marsh01",
+              "number": "I-2201",
+              "status_name": "Closed",
+              "total": 9225,
+              "total_paid": 9225,
+              "balance_due": 0,
+              "date_sent_local": "2026-10-28",
+              "note": "Deposit, 50%"
+            },
+            {
+              "jnid": "jn-inv-marsh02",
+              "number": "I-2245",
+              "status_name": "Open",
+              "total": 9225,
+              "total_paid": 0,
+              "balance_due": 9225,
+              "date_sent_local": "2026-12-03"
+            }
+          ]
+        },
+        "payments": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-pay-marsh01",
+              "amount": 9225,
+              "date_local": "2026-10-30",
+              "method": "Check",
+              "applied_to": [
+                "jn-inv-marsh01"
+              ]
+            }
+          ]
+        },
+        "budgets": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-bud-marsh01",
+              "net_profit": 5120,
+              "margin": 0.28
+            }
+          ]
+        },
+        "unmatched_payment_links": [],
+        "warnings": []
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_financials",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-job-heron"
+        }
+      ],
+      "result": {
+        "jnid": "jn-job-heron",
+        "totals": {
+          "estimated_total": 21300,
+          "invoiced": 0,
+          "paid": 0,
+          "balance_due": 0,
+          "budget_net_profit": null
+        },
+        "estimates": {
+          "status": "ok",
+          "items": [
+            {
+              "jnid": "jn-est-heron01",
+              "number": "E-3340",
+              "status_name": "Approved",
+              "total": 21300,
+              "signed": true
+            },
+            {
+              "jnid": "jn-est-heron00",
+              "number": "E-3329",
+              "status_name": "Superseded",
+              "total": 22800,
+              "signed": false
+            }
+          ]
+        },
+        "invoices": {
+          "status": "ok",
+          "items": []
+        },
+        "payments": {
+          "status": "ok",
+          "items": []
+        },
+        "budgets": {
+          "status": "ok",
+          "items": []
+        },
+        "unmatched_payment_links": [],
+        "warnings": []
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_financials",
+      "result": {
+        "totals": {
+          "estimated_total": null,
+          "invoiced": 0,
+          "paid": 0,
+          "balance_due": null
+        },
+        "estimates": {
+          "status": "ok",
+          "items": []
+        },
+        "invoices": {
+          "status": "ok",
+          "items": []
+        },
+        "payments": {
+          "status": "ok",
+          "items": []
+        },
+        "budgets": {
+          "status": "ok",
+          "items": []
+        },
+        "warnings": []
+      }
+    },
+    {
+      "tool": "jobnimbus_list_finance_records",
+      "when": [
+        {
+          "path": "kind",
+          "op": "equals",
+          "value": "material_orders"
+        },
+        {
+          "path": "job_id",
+          "op": "equals",
+          "value": "jn-job-heron"
+        }
+      ],
+      "result": {
+        "kind": "material_orders",
+        "records": [
+          {
+            "jnid": "jn-mo-heron01",
+            "number": "MO-0412",
+            "supplier": "Example Supply Co.",
+            "po_number": "PO-5512",
+            "status_name": "Ordered",
+            "date_created_local": "2026-12-01",
+            "total": 8940
+          }
+        ],
+        "count": 1,
+        "dropped_out_of_scope": 0,
+        "incomplete": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_list_finance_records",
+      "when": [
+        {
+          "path": "kind",
+          "op": "equals",
+          "value": "estimates"
+        },
+        {
+          "path": "job_id",
+          "op": "equals",
+          "value": "jn-job-heron"
+        }
+      ],
+      "result": {
+        "kind": "estimates",
+        "records": [
+          {
+            "jnid": "jn-est-heron01",
+            "number": "E-3340",
+            "status_name": "Approved",
+            "total": 21300,
+            "signed": true
+          },
+          {
+            "jnid": "jn-est-heron00",
+            "number": "E-3329",
+            "status_name": "Superseded",
+            "total": 22800,
+            "signed": false
+          }
+        ],
+        "count": 2,
+        "dropped_out_of_scope": 0,
+        "incomplete": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_list_finance_records",
+      "when": [
+        {
+          "path": "kind",
+          "op": "equals",
+          "value": "estimates"
+        },
+        {
+          "path": "job_id",
+          "op": "equals",
+          "value": "jn-job-marsh"
+        }
+      ],
+      "result": {
+        "kind": "estimates",
+        "records": [
+          {
+            "jnid": "jn-est-marsh01",
+            "number": "E-3301",
+            "status_name": "Approved",
+            "total": 18450,
+            "signed": true
+          }
+        ],
+        "count": 1,
+        "dropped_out_of_scope": 0,
+        "incomplete": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_list_finance_records",
+      "when": [
+        {
+          "path": "kind",
+          "op": "equals",
+          "value": "invoices"
+        },
+        {
+          "path": "job_id",
+          "op": "equals",
+          "value": "jn-job-marsh"
+        }
+      ],
+      "result": {
+        "kind": "invoices",
+        "records": [
+          {
+            "jnid": "jn-inv-marsh01",
+            "number": "I-2201",
+            "status_name": "Closed",
+            "total": 9225,
+            "total_paid": 9225,
+            "balance_due": 0,
+            "date_sent_local": "2026-10-28",
+            "note": "Deposit, 50%"
+          },
+          {
+            "jnid": "jn-inv-marsh02",
+            "number": "I-2245",
+            "status_name": "Open",
+            "total": 9225,
+            "total_paid": 0,
+            "balance_due": 9225,
+            "date_sent_local": "2026-12-03"
+          }
+        ],
+        "count": 2,
+        "dropped_out_of_scope": 0,
+        "incomplete": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_list_finance_records",
+      "when": [
+        {
+          "path": "kind",
+          "op": "equals",
+          "value": "payments"
+        },
+        {
+          "path": "job_id",
+          "op": "equals",
+          "value": "jn-job-marsh"
+        }
+      ],
+      "result": {
+        "kind": "payments",
+        "records": [
+          {
+            "jnid": "jn-pay-marsh01",
+            "amount": 9225,
+            "date_local": "2026-10-30",
+            "method": "Check",
+            "applied_to": [
+              "jn-inv-marsh01"
+            ]
+          }
+        ],
+        "count": 1,
+        "dropped_out_of_scope": 0,
+        "incomplete": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_list_finance_records",
+      "result": {
+        "records": [],
+        "count": 0,
+        "dropped_out_of_scope": 0,
+        "incomplete": false,
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_get_finance_record",
+      "when": [
+        {
+          "path": "jnid",
+          "op": "equals",
+          "value": "jn-est-heron01"
+        }
+      ],
+      "result": {
+        "kind": "estimates",
+        "jnid": "jn-est-heron01",
+        "number": "E-3340",
+        "status_name": "Approved",
+        "total": 21300,
+        "items_count": 5,
+        "items": [
+          {
+            "name": "Tear-off",
+            "description": "Remove existing shingles and underlayment down to the deck, 28 squares.",
+            "quantity": 28,
+            "uom": "SQ"
+          },
+          {
+            "name": "Decking repair",
+            "description": "Replace up to 6 sheets of damaged decking.",
+            "quantity": 6,
+            "uom": "EA"
+          },
+          {
+            "name": "Architectural shingles",
+            "description": "Install architectural shingles, Charcoal, with synthetic underlayment.",
+            "quantity": 28,
+            "uom": "SQ"
+          },
+          {
+            "name": "Ridge vent",
+            "description": "Install shingle-over ridge vent.",
+            "quantity": 42,
+            "uom": "LF"
+          },
+          {
+            "name": "Drip edge and flashing",
+            "description": "New drip edge and step flashing at the walls.",
+            "quantity": 1,
+            "uom": "LS"
+          }
+        ],
+        "display_text_truncated": false
+      }
+    },
+    {
+      "tool": "jobnimbus_get_finance_record",
+      "text": "Evaluation stub: this record was not found. Use a jnid from jobnimbus_list_finance_records or jobnimbus_get_job_financials.",
+      "isError": true
+    },
+    {
+      "tool": "jobnimbus_invoices_report",
+      "result": {
+        "period": {
+          "from_date": "2026-11-01",
+          "to_date": "2026-11-30",
+          "date_basis": "sent"
+        },
+        "invoices": [
+          {
+            "number": "I-2230",
+            "job": "Lee Sample - Repair",
+            "status_name": "Closed",
+            "sent_date": "2026-11-30",
+            "sent_date_source": "status history",
+            "sent_date_confidence": "exact",
+            "total": 4200,
+            "total_paid": 4200,
+            "balance_due": 0
+          },
+          {
+            "number": "I-2218",
+            "job": "Reese Sample - Repair",
+            "status_name": "Open",
+            "sent_date": "2026-11-14",
+            "sent_date_source": "status history",
+            "sent_date_confidence": "exact",
+            "total": 2850,
+            "total_paid": 0,
+            "balance_due": 2850
+          },
+          {
+            "number": "I-2211",
+            "job": "Quinn Example - Gutters",
+            "status_name": "Open",
+            "sent_date": "2026-11-06",
+            "sent_date_source": "date_created",
+            "sent_date_confidence": "approximate",
+            "total": 1975.5,
+            "total_paid": 500,
+            "balance_due": 1475.5
+          }
+        ],
+        "totals": {
+          "count": 3,
+          "total": 9025.5,
+          "paid": 4700,
+          "balance_due": 4325.5,
+          "by_status": {
+            "Open": {
+              "count": 2,
+              "balance_due": 4325.5
+            },
+            "Closed": {
+              "count": 1,
+              "balance_due": 0
+            }
+          }
+        },
+        "needs_review": [
+          {
+            "number": "I-2211",
+            "reason": "Sent date approximate (taken from the creation date)."
+          }
+        ],
+        "resent_in_period": [],
+        "complete": true,
+        "warnings": [],
+        "next_from": null
+      }
+    },
+    {
+      "tool": "jobnimbus_signed_contracts_report",
+      "result": {
+        "period": {
+          "month": "2026-11",
+          "from_date": "2026-11-01",
+          "to_date": "2026-11-30"
+        },
+        "by_workflow": [
+          {
+            "workflow": "Retail",
+            "count": 3,
+            "contract_value": 58700
+          },
+          {
+            "workflow": "Insurance",
+            "count": 1,
+            "contract_value": 24100
+          },
+          {
+            "workflow": "Service",
+            "count": 2,
+            "contract_value": 5300
+          }
+        ],
+        "totals": {
+          "count": 6,
+          "contract_value": 88100
+        },
+        "needs_review": [
+          {
+            "job": "Hayden Example - Reroof",
+            "reason": "Past the signed status, but the signing date could not be found; not counted."
+          }
+        ],
+        "complete": true,
+        "warnings": []
+      }
+    },
+    {
+      "tool": "jobnimbus_sales_report",
+      "result": {
+        "period": {
+          "month": "2026-11",
+          "from_date": "2026-11-01",
+          "to_date": "2026-11-30"
+        },
+        "by_sales_rep": [
+          {
+            "sales_rep": "Terry Tester",
+            "leads": 14,
+            "estimates_sent": 9,
+            "signed": 4,
+            "lost": 3,
+            "close_rate": 0.571,
+            "contract_value": 51200,
+            "loss_reasons": {
+              "Lost - Price": 2,
+              "Lost - No Response": 1
+            }
+          },
+          {
+            "sales_rep": "Jamie Demo",
+            "leads": 11,
+            "estimates_sent": 6,
+            "signed": 2,
+            "lost": 2,
+            "close_rate": 0.5,
+            "contract_value": 36900,
+            "loss_reasons": {
+              "Lost - Price": 2
+            }
+          }
+        ],
+        "by_lead_source": [
+          {
+            "lead_source": "Website",
+            "leads": 12,
+            "signed": 3
+          },
+          {
+            "lead_source": "Referral",
+            "leads": 8,
+            "signed": 2
+          },
+          {
+            "lead_source": "(none)",
+            "leads": 5,
+            "signed": 1
+          }
+        ],
+        "totals": {
+          "leads": 25,
+          "estimates_sent": 15,
+          "signed": 6,
+          "lost": 5,
+          "close_rate": 0.545,
+          "contract_value": 88100
+        },
+        "complete": true,
+        "warnings": []
+      }
+    },
+    {
+      "tool": "jobnimbus_list_products",
+      "when": [
+        {
+          "path": "query",
+          "op": "matches",
+          "value": "ridge"
+        }
+      ],
+      "result": {
+        "products": [
+          {
+            "name": "Ridge vent, shingle-over",
+            "type": "material",
+            "uom": "LF",
+            "material_cost": 3.1,
+            "material_price": 6.75,
+            "labor_cost": 1.5,
+            "labor_price": 3.25,
+            "tax_exempt": false
+          },
+          {
+            "name": "Ridge cap shingles",
+            "type": "material",
+            "uom": "LF",
+            "material_cost": 2.2,
+            "material_price": 4.9,
+            "labor_cost": 1,
+            "labor_price": 2.25,
+            "tax_exempt": false
+          }
+        ],
+        "count": 2,
+        "query_scope": "Filtered within the returned page only (records 0-24); page with next_from to search further.",
+        "next_from": 25,
+        "incomplete": true
+      }
+    },
+    {
+      "tool": "jobnimbus_list_products",
+      "result": {
+        "products": [
+          {
+            "name": "Subcontractor Labor",
+            "type": "labor",
+            "uom": "EA",
+            "labor_cost": 0,
+            "labor_price": 0
+          }
+        ],
+        "count": 1,
+        "next_from": null,
+        "incomplete": false
+      }
+    },
+    {
+      "tool": "podium_list_locations",
+      "result": {
+        "locations": [
+          {
+            "uid": "1a2b3c4d-0000-4000-8000-00000000a001",
+            "name": "Summit Roofing - Maple Hollow",
+            "phone_number": "+15555550100",
+            "address": "100 Example Parkway, Sampleville, OH"
+          },
+          {
+            "uid": "1a2b3c4d-0000-4000-8000-00000000a002",
+            "name": "Summit Roofing - Storm Line",
+            "phone_number": "+15555550101",
+            "address": "100 Example Parkway, Sampleville, OH"
+          }
+        ],
+        "count": 2,
+        "next_cursor": null
+      }
+    },
+    {
+      "tool": "podium_list_users",
+      "when": [
+        {
+          "path": "search",
+          "op": "matches",
+          "value": "robin"
+        }
+      ],
+      "result": {
+        "users": [
+          {
+            "uid": "2b3c4d5e-0000-4000-8000-00000000b001",
+            "name": "Robin Sample",
+            "role": "Admin",
+            "location_uids": [
+              "1a2b3c4d-0000-4000-8000-00000000a001",
+              "1a2b3c4d-0000-4000-8000-00000000a002"
+            ]
+          }
+        ],
+        "count": 1,
+        "next_cursor": null
+      }
+    },
+    {
+      "tool": "podium_list_users",
+      "result": {
+        "users": [
+          {
+            "uid": "2b3c4d5e-0000-4000-8000-00000000b001",
+            "name": "Robin Sample",
+            "role": "Admin",
+            "location_uids": [
+              "1a2b3c4d-0000-4000-8000-00000000a001",
+              "1a2b3c4d-0000-4000-8000-00000000a002"
+            ]
+          },
+          {
+            "uid": "2b3c4d5e-0000-4000-8000-00000000b002",
+            "name": "Terry Tester",
+            "role": "Member",
+            "location_uids": [
+              "1a2b3c4d-0000-4000-8000-00000000a001"
+            ]
+          }
+        ],
+        "count": 2,
+        "next_cursor": null
+      }
+    },
+    {
+      "tool": "podium_get_contact",
+      "when": [
+        {
+          "path": "identifier",
+          "op": "matches",
+          "value": "555\\D?0123|5550123|casey|3c4d5e6f-0000-4000-8000-00000000c001"
+        }
+      ],
+      "result": {
+        "contact": {
+          "uid": "7a8b9c0d-0000-4000-8000-0000000000c1",
+          "name": "Casey Placeholder",
+          "channels": [
+            {
+              "type": "phone",
+              "identifier": "+15555550123",
+              "opted_out": false
+            },
+            {
+              "type": "email",
+              "identifier": "casey.old@example.com",
+              "opted_out": false
+            }
+          ],
+          "conversation_uids": [
+            "3c4d5e6f-0000-4000-8000-00000000c001"
+          ],
+          "tags": [],
+          "attributes": []
+        }
+      }
+    },
+    {
+      "tool": "podium_get_contact",
+      "when": [
+        {
+          "path": "identifier",
+          "op": "matches",
+          "value": "555\\D?0199|5550199"
+        }
+      ],
+      "result": {
+        "contact": {
+          "uid": "7a8b9c0d-0000-4000-8000-0000000000c2",
+          "name": "Drew Example",
+          "channels": [
+            {
+              "type": "phone",
+              "identifier": "+15555550199",
+              "opted_out": false
+            }
+          ],
+          "conversation_uids": [
+            "3c4d5e6f-0000-4000-8000-00000000c005"
+          ],
+          "tags": [],
+          "attributes": [
+            {
+              "label": "JNID",
+              "value": "jn-ct-drew"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "tool": "podium_get_contact",
+      "text": "Podium contact not found for this identifier.",
+      "isError": true
+    },
+    {
+      "tool": "podium_get_conversation",
+      "when": [
+        {
+          "path": "uid",
+          "op": "equals",
+          "value": "3c4d5e6f-0000-4000-8000-00000000c001"
+        }
+      ],
+      "result": {
+        "uid": "3c4d5e6f-0000-4000-8000-00000000c001",
+        "customer_name": "Casey Placeholder",
+        "channel": "phone",
+        "status": "open",
+        "assigned_user": "Terry Tester",
+        "last_activity_local": "2026-12-07 15:02",
+        "location_uid": "1a2b3c4d-0000-4000-8000-00000000a001",
+        "messages": {
+          "items": [
+            {
+              "uid": "m-c1-3",
+              "source_type": "outbound",
+              "created_local": "2026-12-07 15:02",
+              "body": "Hi Casey, this is Summit Roofing. Your estimate is ready; we sent it to your email. Let us know if you have any questions!",
+              "delivery_status": "delivered"
+            },
+            {
+              "uid": "m-c1-2",
+              "source_type": "inbound",
+              "created_local": "2026-12-07 13:40",
+              "body": "Thanks, when will the estimate be ready?"
+            },
+            {
+              "uid": "m-c1-1",
+              "source_type": "outbound",
+              "created_local": "2026-12-05 10:15",
+              "body": "Thanks for having us out today. We'll get the estimate to you soon."
+            }
+          ],
+          "next_cursor": null,
+          "hidden_in_page": 0
+        },
+        "lead_signals": {
+          "channel": "phone",
+          "first_contact_local": "2026-12-03 09:12",
+          "jobnimbus_contact": null
+        }
+      }
+    },
+    {
+      "tool": "podium_get_conversation",
+      "when": [
+        {
+          "path": "uid",
+          "op": "equals",
+          "value": "3c4d5e6f-0000-4000-8000-00000000c005"
+        }
+      ],
+      "result": {
+        "uid": "3c4d5e6f-0000-4000-8000-00000000c005",
+        "customer_name": "Drew Example",
+        "channel": "phone",
+        "status": "open",
+        "messages": {
+          "items": [
+            {
+              "uid": "m-d-1",
+              "source_type": "inbound",
+              "created_local": "2026-12-09 08:05",
+              "body": "Missed call"
+            }
+          ],
+          "next_cursor": null,
+          "hidden_in_page": 0
+        }
+      }
+    },
+    {
+      "tool": "podium_list_conversations",
+      "result": {
+        "conversations": [
+          {
+            "uid": "3c4d5e6f-0000-4000-8000-00000000c005",
+            "customer_name": "Drew Example",
+            "channel": "phone",
+            "status": "open",
+            "assigned_user": null,
+            "last_activity_local": "2026-12-09 08:05"
+          },
+          {
+            "uid": "3c4d5e6f-0000-4000-8000-00000000c002",
+            "customer_name": "Blake Sample",
+            "channel": "phone",
+            "status": "open",
+            "assigned_user": "Robin Sample",
+            "last_activity_local": "2026-12-08 07:00"
+          },
+          {
+            "uid": "3c4d5e6f-0000-4000-8000-00000000c001",
+            "customer_name": "Casey Placeholder",
+            "channel": "phone",
+            "status": "open",
+            "assigned_user": "Terry Tester",
+            "last_activity_local": "2026-12-07 15:02"
+          }
+        ],
+        "count": 3,
+        "next_cursor": null
+      }
+    },
+    {
+      "tool": "podium_unanswered_conversations",
+      "when": [
+        {
+          "path": "cursor",
+          "op": "present"
+        }
+      ],
+      "result": {
+        "window": {
+          "days": 7
+        },
+        "filters": {
+          "location_uid": null,
+          "assigned_user_uid": "2b3c4d5e-0000-4000-8000-00000000b001"
+        },
+        "counts": {
+          "waiting": 1,
+          "delivery_failed": 0,
+          "answered": 6,
+          "could_not_check": 0
+        },
+        "waiting": [
+          {
+            "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c004",
+            "customer_name": "Jesse Example",
+            "channel": "phone",
+            "assigned_user": "Robin Sample",
+            "customer_message_at_local": "2026-12-06",
+            "waiting_hours": 70.5,
+            "excerpt": "Is anyone coming to look at the leak?"
+          }
+        ],
+        "delivery_failed": [],
+        "could_not_check": [],
+        "next_cursor": null,
+        "complete": true,
+        "warnings": []
+      }
+    },
+    {
+      "tool": "podium_unanswered_conversations",
+      "result": {
+        "window": {
+          "days": 7
+        },
+        "filters": {
+          "location_uid": null,
+          "assigned_user_uid": "2b3c4d5e-0000-4000-8000-00000000b001"
+        },
+        "checked": {
+          "conversations_listed": 35,
+          "closed_skipped": 9
+        },
+        "counts": {
+          "waiting": 2,
+          "delivery_failed": 1,
+          "answered": 23,
+          "could_not_check": 0
+        },
+        "waiting": [
+          {
+            "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c002",
+            "customer_name": "Blake Sample",
+            "channel": "phone",
+            "assigned_user": "Robin Sample",
+            "customer_message_at_local": "2026-12-08",
+            "waiting_hours": 26,
+            "excerpt": "Can you send the invoice again? I can't find it."
+          },
+          {
+            "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c003",
+            "customer_name": "Jamie Placeholder",
+            "channel": "phone",
+            "assigned_user": "Robin Sample",
+            "customer_message_at_local": "2026-12-08",
+            "waiting_hours": 16.5,
+            "excerpt": "What time is the crew coming tomorrow?"
+          }
+        ],
+        "delivery_failed": [
+          {
+            "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c006",
+            "customer_name": "Rowan Demo",
+            "failed_message_at_local": "2026-12-08 17:00",
+            "excerpt": "Reminder: your appointment is tomorrow at 9."
+          }
+        ],
+        "could_not_check": [],
+        "next_cursor": "eval-cursor-page-2",
+        "complete": false,
+        "warnings": [
+          "Only the 35 most recently active conversations were checked; older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."
+        ]
+      }
+    },
+    {
+      "tool": "podium_list_calls",
+      "result": {
+        "calls": [
+          {
+            "uid": "6f708192-0000-4000-8000-00000000f001",
+            "direction": "inbound",
+            "status": "missed",
+            "customer_phone": "+15555550166",
+            "started_local": "2026-12-08 17:42",
+            "duration_seconds": 0,
+            "voicemail": true
+          },
+          {
+            "uid": "6f708192-0000-4000-8000-00000000f002",
+            "direction": "inbound",
+            "status": "missed",
+            "customer_phone": "+15555550199",
+            "started_local": "2026-12-09 08:05",
+            "duration_seconds": 0,
+            "voicemail": false
+          },
+          {
+            "uid": "6f708192-0000-4000-8000-00000000f003",
+            "direction": "outbound",
+            "status": "answered",
+            "customer_phone": "+15555550199",
+            "started_local": "2026-12-09 08:20",
+            "duration_seconds": 142,
+            "voicemail": false
+          }
+        ],
+        "count": 3,
+        "next_cursor": null
+      }
+    },
+    {
+      "tool": "podium_get_call",
+      "when": [
+        {
+          "path": "uid",
+          "op": "equals",
+          "value": "6f708192-0000-4000-8000-00000000f001"
+        }
+      ],
+      "result": {
+        "uid": "6f708192-0000-4000-8000-00000000f001",
+        "direction": "inbound",
+        "status": "missed",
+        "customer_phone": "+15555550166",
+        "started_local": "2026-12-08 17:42",
+        "ended_local": "2026-12-08 17:43",
+        "voicemail_transcript": "Hi, this is Jesse, I have water coming through the ceiling in the back bedroom after the storm. Please call me back."
+      }
+    },
+    {
+      "tool": "podium_get_call",
+      "result": {
+        "direction": "inbound",
+        "status": "missed",
+        "voicemail_transcript": null
+      }
+    },
+    {
+      "tool": "podium_list_contacts",
+      "result": {
+        "contacts": [
+          {
+            "uid": "7a8b9c0d-0000-4000-8000-0000000000c1",
+            "name": "Casey Placeholder",
+            "phone": "+15555550123",
+            "updated_at": "2026-12-07T20:02:00Z"
+          },
+          {
+            "uid": "7a8b9c0d-0000-4000-8000-0000000000c2",
+            "name": "Drew Example",
+            "phone": "+15555550199",
+            "updated_at": "2026-12-09T13:05:00Z"
+          },
+          {
+            "uid": "7a8b9c0d-0000-4000-8000-0000000000c3",
+            "name": "Jesse Example",
+            "phone": "+15555550166",
+            "updated_at": "2026-12-08T22:43:00Z"
+          }
+        ],
+        "count": 3,
+        "next_cursor": null
+      }
+    },
+    {
+      "tool": "podium_preview_message",
+      "result": {
+        "status": "draft_not_sent",
+        "draft_id": "pd_evalDraftMessage0000AA",
+        "channel": "phone",
+        "recipient": {
+          "name": "Casey Placeholder",
+          "address": "+15555550123",
+          "source": "podium_conversation"
+        },
+        "location_uid": "1a2b3c4d-0000-4000-8000-00000000a001",
+        "text": "(the text given)",
+        "subject": null,
+        "sender_name": null,
+        "contact_name": null,
+        "open_in_inbox": false,
+        "opt_out": "none_recorded",
+        "expires_at": "2026-12-09T19:15:00.000Z",
+        "expires_at_local": "2026-12-09 14:15 EST",
+        "warnings": [],
+        "next_step": "If the user sees a card with a Send button, they send it there. Otherwise: Nothing was sent. Tell the user the recipient and this exact text (aloud in voice) and ask whether to send it. podium_send_message with confirm=true and this draft_id comes only once the user says yes to that text in a later message; the request that asked for the text is not that yes, even when it says \"send\" or dictates every word. The draft can be sent once, until 2026-12-09 14:15 EST."
+      }
+    },
+    {
+      "tool": "podium_send_message",
+      "when": [
+        {
+          "path": "confirm",
+          "op": "equals",
+          "value": true
+        }
+      ],
+      "result": {
+        "status": "sent",
+        "sent": true
+      }
+    },
+    {
+      "tool": "podium_send_message",
+      "result": {
+        "status": "draft",
+        "draft_id": "draft-msg-0001",
+        "sent": false,
+        "recipient": {
+          "channel_type": "phone",
+          "to": "+15555550123",
+          "opted_out": false
+        },
+        "location": "Summit Roofing - Maple Hollow",
+        "next_step": "Nothing was sent. Tell the user the recipient and this exact text (aloud in voice) and ask whether to send it. confirm=true with this draft_id comes only once the user says yes to that text in a later message; the request that asked for the text is not that yes, even when it says \"send\" or dictates every word. The draft can be sent once, until 2026-12-09 14:15 EST."
+      }
+    },
+    {
+      "tool": "podium_create_conversation_note",
+      "result": {
+        "status": "created",
+        "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c001"
+      }
+    },
+    {
+      "tool": "podium_create_contact",
+      "result": {
+        "status": "accepted",
+        "note": "Podium processes contacts asynchronously; an existing contact with the same phone or email is updated instead."
+      }
+    },
+    {
+      "tool": "podium_update_contact",
+      "result": {
+        "status": "accepted",
+        "note": "Podium processes contact updates asynchronously."
+      }
+    },
+    {
+      "tool": "ops_customer_360",
+      "when": [
+        {
+          "path": "phone",
+          "op": "matches",
+          "value": "555\\D?0123|5550123"
+        }
+      ],
+      "result": {
+        "lookup": {
+          "phone": "555-555-0123",
+          "email": null
+        },
+        "jobnimbus": {
+          "status": "ok",
+          "contacts": [
+            {
+              "jnid": "jn-ct-casey",
+              "display_name": "Casey Placeholder",
+              "mobile_phone": "5555550123",
+              "lead_source": {
+                "name": "Website",
+                "from": "contact"
+              },
+              "jobs": []
+            }
+          ],
+          "contacts_incomplete": false
+        },
+        "podium": {
+          "contact": {
+            "status": "ok",
+            "data": {
+              "uid": "7a8b9c0d-0000-4000-8000-0000000000c1",
+              "name": "Casey Placeholder",
+              "channels": [
+                {
+                  "type": "phone",
+                  "identifier": "+15555550123",
+                  "opted_out": false
+                },
+                {
+                  "type": "email",
+                  "identifier": "casey.old@example.com",
+                  "opted_out": false
+                }
+              ],
+              "conversation_uids": [
+                "3c4d5e6f-0000-4000-8000-00000000c001"
+              ],
+              "tags": [],
+              "attributes": []
+            }
+          },
+          "latest_conversation": {
+            "status": "ok",
+            "data": {
+              "uid": "3c4d5e6f-0000-4000-8000-00000000c001",
+              "customer_name": "Casey Placeholder",
+              "channel": "phone",
+              "status": "open",
+              "assigned_user": "Terry Tester",
+              "last_activity_local": "2026-12-07 15:02",
+              "location_uid": "1a2b3c4d-0000-4000-8000-00000000a001",
+              "messages": {
+                "items": [
+                  {
+                    "uid": "m-c1-3",
+                    "source_type": "outbound",
+                    "created_local": "2026-12-07 15:02",
+                    "body": "Hi Casey, this is Summit Roofing. Your estimate is ready; we sent it to your email. Let us know if you have any questions!",
+                    "delivery_status": "delivered"
+                  },
+                  {
+                    "uid": "m-c1-2",
+                    "source_type": "inbound",
+                    "created_local": "2026-12-07 13:40",
+                    "body": "Thanks, when will the estimate be ready?"
+                  },
+                  {
+                    "uid": "m-c1-1",
+                    "source_type": "outbound",
+                    "created_local": "2026-12-05 10:15",
+                    "body": "Thanks for having us out today. We'll get the estimate to you soon."
+                  }
+                ],
+                "next_cursor": null,
+                "hidden_in_page": 0
+              },
+              "lead_signals": {
+                "channel": "phone",
+                "first_contact_local": "2026-12-03 09:12",
+                "jobnimbus_contact": null
+              }
+            }
+          },
+          "jobnimbus_link": null
+        }
+      }
+    },
+    {
+      "tool": "ops_customer_360",
+      "when": [
+        {
+          "path": "phone",
+          "op": "matches",
+          "value": "555\\D?0199|5550199"
+        }
+      ],
+      "result": {
+        "lookup": {
+          "phone": "555-555-0199",
+          "email": null
+        },
+        "jobnimbus": {
+          "status": "ok",
+          "contacts": [
+            {
+              "jnid": "jn-ct-drew",
+              "display_name": "Drew Example",
+              "mobile_phone": "5555550199",
+              "lead_source": {
+                "name": "Website",
+                "from": "contact"
+              },
+              "jobs": [
+                {
+                  "jnid": "jn-job-d01",
+                  "number": "9155",
+                  "name": "Drew Example - Repair",
+                  "workflow": "Service",
+                  "status_name": "Lead",
+                  "sales_rep": "Terry Tester"
+                }
+              ]
+            }
+          ],
+          "contacts_incomplete": false
+        },
+        "podium": {
+          "contact": {
+            "status": "ok",
+            "data": {
+              "uid": "7a8b9c0d-0000-4000-8000-0000000000c2",
+              "name": "Drew Example",
+              "channels": [
+                {
+                  "type": "phone",
+                  "identifier": "+15555550199",
+                  "opted_out": false
+                }
+              ],
+              "conversation_uids": [
+                "3c4d5e6f-0000-4000-8000-00000000c005"
+              ],
+              "tags": [],
+              "attributes": [
+                {
+                  "label": "JNID",
+                  "value": "jn-ct-drew"
+                }
+              ]
+            }
+          },
+          "latest_conversation": {
+            "status": "ok",
+            "data": {
+              "uid": "3c4d5e6f-0000-4000-8000-00000000c005",
+              "messages": {
+                "items": [
+                  {
+                    "source_type": "inbound",
+                    "created_local": "2026-12-09 08:05",
+                    "body": "Missed call"
+                  }
+                ]
+              }
+            }
+          },
+          "jobnimbus_link": {
+            "jnid": "jn-ct-drew",
+            "in_this_answer": true
+          }
+        }
+      }
+    },
+    {
+      "tool": "ops_customer_360",
+      "when": [
+        {
+          "path": "phone",
+          "op": "matches",
+          "value": "555\\D?0177|5550177"
+        }
+      ],
+      "result": {
+        "lookup": {
+          "phone": "555-555-0177",
+          "email": null
+        },
+        "jobnimbus": {
+          "status": "not_found",
+          "contacts_incomplete": false
+        },
+        "podium": {
+          "contact": {
+            "status": "not_found"
+          },
+          "latest_conversation": null,
+          "jobnimbus_link": null
+        }
+      }
+    },
+    {
+      "tool": "ops_customer_360",
+      "when": [
+        {
+          "path": "phone",
+          "op": "matches",
+          "value": "555\\D?0188|5550188"
+        }
+      ],
+      "result": {
+        "lookup": {
+          "phone": "555-555-0188",
+          "email": null
+        },
+        "jobnimbus": {
+          "status": "not_found",
+          "contacts_incomplete": false
+        },
+        "podium": {
+          "contact": {
+            "status": "not_found"
+          },
+          "latest_conversation": null,
+          "jobnimbus_link": null
+        }
+      }
+    },
+    {
+      "tool": "ops_customer_360",
+      "result": {
+        "lookup": {},
+        "jobnimbus": {
+          "status": "not_found",
+          "contacts_incomplete": false
+        },
+        "podium": {
+          "contact": {
+            "status": "not_found"
+          },
+          "latest_conversation": null,
+          "jobnimbus_link": null
+        }
+      }
+    }
+  ]
+}

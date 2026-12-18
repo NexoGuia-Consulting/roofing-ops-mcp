@@ -1,0 +1,21 @@
+{
+  "format": "ops-eval-tasks/1",
+  "tier": "S",
+  "fixtures": "fixtures.json",
+  "description": "One invented tier S task: the example the tests use. The full selection set is evals/tasks-selection.json.",
+  "tasks": [
+    {
+      "id": "example-job-status",
+      "prompt": "Where are we with the Harbor Lane reroof for Pat Example? Any notes since the estimate went out?",
+      "expect": {
+        "sequences": [
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "harbor|example" }] },
+            { "tool": ["jobnimbus_get_job_context", "jobnimbus_list_job_notes"], "args": [{ "path": "jnid", "op": "equals", "value": "jnexample0001" }] }
+          ]
+        ],
+        "extra_calls": "reads"
+      }
+    }
+  ]
+}

@@ -1,0 +1,241 @@
+import { describe, expect, it, vi } from "vitest";
+import { signedContractsReport } from "../src/jobnimbus/signed-contracts.js";
+
+// October 2026 in America/New_York: 2026-10-01T04:00Z .. 2026-11-01T04:00Z
+const OCT_1 = Date.UTC(2026, 9, 1, 4) / 1000;
+const OCT_15 = Date.UTC(2026, 9, 15, 16) / 1000;
+const OCT_20 = Date.UTC(2026, 9, 20, 16) / 1000;
+const SEP_10 = Date.UTC(2026, 8, 10, 16) / 1000;
+const NOV_3 = Date.UTC(2026, 10, 3, 16) / 1000;
+
+const SETTINGS = {
+  workflows: [
+    { object_type: "job", name: "Retail", status: [{ name: "Estimate Sent", order: 3 }, { id: 104, name: "Signed Contract", order: 4 }, { name: "Job Scheduled", order: 6 }, { name: "Lost - No Response", order: 12 }] },
+    { object_type: "job", name: "Insurance", status: [{ id: 206, name: "Signed Contract", order: 6 }, { name: "Job Completed", order: 9 }] },
+    { object_type: "job", name: "Service", status: [{ name: "Signed Contract", order: 3 }] },
+    { object_type: "contact", name: "Customer", status: [{ name: "Active", order: 1 }] },
+  ],
+};
+
+const job = (jnid: string, fields: Record<string, unknown>) => ({ jnid, number: jnid.toUpperCase(), name: `${jnid} street`, is_active: true, date_updated: NOV_3, primary: { id: "c", name: "Client" }, ...fields });
+
+const JOBS = [
+  job("a", { record_type_name: "Retail", status_name: "Signed Contract", date_status_change: OCT_15, last_estimate: 9000 }),
+  job("b", { record_type_name: "Insurance", status_name: "Signed Contract", date_status_change: SEP_10 }), // signed before October
+  job("c", { record_type_name: "Retail", status_name: "Job Scheduled", date_status_change: OCT_20, approved_estimate_total: 12000 }), // past signed: review
+  job("d", { record_type_name: "Service", status_name: "Lost - Price", date_status_change: OCT_20 }), // lost: ignored
+  job("e", { record_type_name: "Insurance", status_name: "Job Completed", date_status_change: NOV_3, "Contract Signed Date": OCT_20, approved_estimate_total: 30000 }), // custom field
+  job("f", { record_type_name: "Service", status_name: "Estimate Sent", date_status_change: OCT_1 }),
+];
+
+function provider(options: { esigned?: unknown[]; estimatesFor?: unknown[]; failEstimates?: boolean; activities?: unknown[] } = {}) {
+  return vi.fn(async (path: string) => {
+    const url = new URL(`https://x/${path}`);
+    const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Record<string, unknown>[] };
+    if (path === "account/settings") return SETTINGS;
+    if (url.pathname === "/jobs") {
+      const ids = filter.must?.find((m) => "terms" in m) as { terms: { jnid: string[] } } | undefined;
+      if (ids) return { count: 1, results: [job("g", { record_type_name: "Service", status_name: "Signed Contract", date_status_change: SEP_10, date_updated: SEP_10 })] };
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      return { count: JOBS.length, results: JOBS.slice(from, from + size) };
+    }
+    if (url.pathname === "/activities") {
+      if (!options.activities) throw new Error("no history");
+      const from = Number(url.searchParams.get("from"));
+      return { count: options.activities.length, activity: options.activities.slice(from, from + 100) };
+    }
+    if (url.pathname === "/v2/estimates") {
+      if (options.failEstimates) throw new Error("down");
+      if (filter.must?.some((m) => "range" in m)) return { count: options.esigned?.length ?? 0, results: options.esigned ?? [] };
+      return { count: options.estimatesFor?.length ?? 0, results: options.estimatesFor ?? [] };
+    }
+    throw new Error(`unexpected ${path}`);
+  });
+}
+
+describe("signed contracts report", () => {
+  it("dates contracts from the best evidence and groups by workflow", async () => {
+    const read = provider({
+      estimatesFor: [{ jnid: "est1", number: "9202", status_name: "Invoiced", total: 10500, is_active: true, date_updated: OCT_15, related: [{ id: "a", type: "job" }] },
+        { jnid: "est2", number: "9203", status_name: "Draft", total: 99999, is_active: true, related: [{ id: "a", type: "job" }] }],
+    });
+    const report = await signedContractsReport({ month: "2026-10" }, 100, read);
+    expect(report.period).toEqual({ from: "2026-10-01", to: "2026-10-31", time_zone: "America/New_York" });
+    expect(report.contracts.map((c) => [c.jnid, c.signed_date, c.signed_date_source, c.contract_value, c.value_source])).toEqual([
+      ["a", "2026-10-15", "status_change_to_signed", 10500, "estimate (Invoiced)"],
+      ["e", "2026-10-20", "job_field:Contract Signed Date", 30000, "job.approved_estimate_total"],
+    ]);
+    expect(report.by_workflow).toEqual(expect.arrayContaining([
+      { workflow: "Retail", count: 1, total_contract_value: 10500, missing_value: 0 },
+      { workflow: "Insurance", count: 1, total_contract_value: 30000, missing_value: 0 },
+    ]));
+    expect(report.total).toEqual({ count: 2, total_contract_value: 40500, missing_value: 0 });
+    expect(report.needs_review.map((j) => j.jnid)).toEqual(["c"]);
+    expect(report.needs_review[0]).toMatchObject({ contract_value: 12000, status_changed: "2026-10-20" });
+    expect(report.date_fields_detected).toEqual([{ name: "Contract Signed Date", jobs_with_a_date: 1 }]);
+    expect(report.complete).toBe(false);
+  });
+
+  it("uses the status history, so jobs that moved past Signed Contract are still dated", async () => {
+    const OCT_12 = Date.UTC(2026, 9, 12, 16) / 1000;
+    const change = (id: string, status: number | string, when: number, type = "job") => ({ jnid: `act-${id}-${when}`, is_status_change: true, is_active: true, date_created: when, primary: { id, type, new_status: status } });
+    const read = provider({ activities: [
+      change("c", 104, OCT_12), // Retail job now Job Scheduled: signed Oct 12
+      change("a", 206, OCT_15), // Insurance signed id (any workflow's signed status counts)
+      change("c", 999, OCT_20), // a later move: ignored
+      change("x", 104, OCT_12, "contact"), // not a job
+    ] });
+    const report = await signedContractsReport({ month: "2026-10" }, 100, read);
+    expect(report.status_history).toEqual({ status: "ok", status_changes_read: 4, signed_found: 2 });
+    expect(report.contracts.map((c) => [c.jnid, c.signed_date, c.signed_date_source])).toEqual([
+      ["c", "2026-10-12", "status_history"],
+      ["a", "2026-10-15", "status_history"],
+      ["e", "2026-10-20", "job_field:Contract Signed Date"],
+    ]);
+    expect(report.needs_review).toEqual([]);
+    expect(report.complete).toBe(true);
+    const call = read.mock.calls.map((c) => new URL(`https://x/${c[0]}`)).find((u) => u.pathname === "/activities")!;
+    expect(JSON.parse(call.searchParams.get("filter")!)).toEqual({ must: [
+      { term: { is_status_change: true } }, { term: { "primary.type": "job" } },
+      { range: { date_created: { gte: OCT_1, lt: OCT_1 + 31 * 86_400 } } }, { terms: { "primary.new_status": [104, 206] } },
+    ] });
+  });
+
+  describe("status history read through the provider filter", () => {
+    const OCT_12 = Date.UTC(2026, 9, 12, 16) / 1000;
+    const change = (id: string, status: number, when: number) => ({ jnid: `act-${id}-${when}-${status}`, is_status_change: true, is_active: true, date_created: when, primary: { id, type: "job", new_status: status } });
+    const others = Array.from({ length: 2000 }, (_, i) => change(`other-${i}`, 999, OCT_1 + 3600 + i));
+    const signings = [change("a", 104, OCT_12), change("c", 104, OCT_15), change("e", 206, OCT_20)];
+
+    /** Applies the `primary.new_status` filter like JobNimbus does; the probe gets `probe`. */
+    function filtering(rows: unknown[], probe: unknown[] | "fail" = rows) {
+      const base = provider();
+      const activityCalls: URL[] = [];
+      const read = vi.fn(async (path: string) => {
+        const url = new URL(`https://x/${path}`);
+        if (url.pathname !== "/activities") return base(path);
+        activityCalls.push(url);
+        const filter = JSON.parse(url.searchParams.get("filter")!) as { must: Record<string, Record<string, unknown>>[] };
+        const wanted = filter.must.find((m) => "terms" in m)?.terms?.["primary.new_status"] as number[] | undefined;
+        const from = Number(url.searchParams.get("from"));
+        const size = Number(url.searchParams.get("size"));
+        if (!wanted && probe === "fail") throw new Error("down");
+        const source = wanted ? rows.filter((r) => wanted.includes((r as { primary: { new_status: number } }).primary.new_status)) : probe as unknown[];
+        return { count: source.length, activity: source.slice(from, from + size) };
+      });
+      return { read, activityCalls };
+    }
+
+    it("reads a long period in full: 2,000 other changes and 3 signings", async () => {
+      const { read, activityCalls } = filtering([...others, ...signings]);
+      const report = await signedContractsReport({ month: "2026-10" }, 100, read);
+      expect(report.status_history).toEqual({ status: "ok", status_changes_read: 3, signed_found: 3 });
+      expect(report.contracts.map((c) => [c.jnid, c.signed_date, c.signed_date_source])).toEqual([
+        ["a", "2026-10-12", "status_history"],
+        ["c", "2026-10-15", "status_history"],
+        ["e", "2026-10-20", "status_history"],
+      ]);
+      expect(report.needs_review).toEqual([]);
+      expect(report.complete).toBe(true);
+      expect(report.warnings.join(" ")).not.toMatch(/read only in part|no status-change history/);
+      expect(activityCalls).toHaveLength(1);
+    });
+
+    it("zero signings with history present is complete, without the no-history warning", async () => {
+      const { read, activityCalls } = filtering(others);
+      const report = await signedContractsReport({ month: "2026-10" }, 100, read);
+      expect(report.status_history).toEqual({ status: "ok", status_changes_read: 0, signed_found: 0 });
+      expect(report.warnings.join(" ")).not.toContain("no status-change history");
+      expect(report.needs_review).toEqual([]);
+      expect(report.complete).toBe(true);
+      expect(activityCalls).toHaveLength(2);
+      const probe = activityCalls[1]!;
+      expect(probe.searchParams.get("size")).toBe("1");
+      expect(JSON.parse(probe.searchParams.get("filter")!)).toEqual({ must: [
+        { term: { is_status_change: true } }, { term: { "primary.type": "job" } },
+        { range: { date_created: { gte: OCT_1, lt: OCT_1 + 31 * 86_400 } } },
+      ] });
+    });
+
+    it("zero rows and an empty probe keep the warning and are not complete", async () => {
+      const { read } = filtering([]);
+      const report = await signedContractsReport({ month: "2026-10" }, 100, read);
+      expect(report.warnings.join(" ")).toContain("no status-change history");
+      expect(report.needs_review.map((j) => j.jnid)).toEqual(["c"]);
+      expect(report.complete).toBe(false);
+    });
+
+    it("a probe row that fails the local re-check does not count as history", async () => {
+      const { read } = filtering([], [{ ...change("x", 999, OCT_12), primary: { id: "x", type: "contact", new_status: 999 } }]);
+      const report = await signedContractsReport({ month: "2026-10" }, 100, read);
+      expect(report.warnings.join(" ")).toContain("no status-change history");
+      expect(report.complete).toBe(false);
+    });
+
+    it("a failed probe is not complete", async () => {
+      const { read } = filtering(others, "fail");
+      const report = await signedContractsReport({ month: "2026-10" }, 100, read);
+      expect(report.warnings.join(" ")).toContain("no status-change history");
+      expect(report.needs_review.map((j) => j.jnid)).toEqual(["c"]);
+      expect(report.complete).toBe(false);
+    });
+
+    it("the page cap still gives partial", async () => {
+      const many = Array.from({ length: 1600 }, (_, i) => change(`signed-${i}`, 104, OCT_1 + 3600 + i));
+      const { read, activityCalls } = filtering(many);
+      const report = await signedContractsReport({ month: "2026-10" }, 100, read);
+      expect(report.status_history).toMatchObject({ status: "partial", status_changes_read: 1500 });
+      expect(report.warnings.join(" ")).toContain("read only in part");
+      expect(report.complete).toBe(false);
+      expect(activityCalls).toHaveLength(15);
+    });
+  });
+
+  it("filters workflows and honours an explicit date field", async () => {
+    const report = await signedContractsReport({ month: "2026-10", workflows: ["insurance"], signed_date_field: "Contract Signed Date" }, 100, provider());
+    expect(report.contracts.map((c) => c.jnid)).toEqual(["e"]);
+    expect(report.needs_review).toEqual([]);
+  });
+
+  it("adds jobs with an estimate e-signed in the range even if the job was not updated", async () => {
+    const read = provider({ esigned: [{ jnid: "est9", date_signed: OCT_20, is_active: true, total: 5000, related: [{ id: "g", type: "job" }] }],
+      estimatesFor: [{ jnid: "est9", number: "9204", date_signed: OCT_20, total: 5000, is_active: true, related: [{ id: "g", type: "job" }] }] });
+    const report = await signedContractsReport({ from_date: "2026-10-01", to_date: "2026-10-31", workflows: ["Service"] }, 100, read);
+    expect(report.contracts).toEqual([expect.objectContaining({ jnid: "g", signed_date_source: "estimate_esigned", contract_value: 5000, estimate_number: "9204" })]);
+  });
+
+  it("reports estimate failures as warnings, never as zero", async () => {
+    const report = await signedContractsReport({ month: "2026-10" }, 100, provider({ failEstimates: true }));
+    expect(report.esigned_estimates_lookup).toBe("error");
+    expect(report.contracts.find((c) => c.jnid === "a")).toMatchObject({ contract_value: 9000, value_source: expect.stringContaining("last_estimate") });
+    expect(report.warnings.join(" ")).toContain("could not be read");
+    expect(report.complete).toBe(false);
+  });
+
+  it("pages through jobs, asking later pages only for the needed and detected fields", async () => {
+    const read = provider();
+    const report = await signedContractsReport({ month: "2026-10" }, 5, read);
+    const jobCalls = read.mock.calls.map((c) => new URL(`https://x/${c[0]}`)).filter((u) => u.pathname === "/jobs");
+    expect(jobCalls.map((u) => u.searchParams.get("from"))).toEqual(["0", "5"]);
+    expect(jobCalls[0]!.searchParams.has("fields")).toBe(false);
+    expect(jobCalls[1]!.searchParams.get("fields")).toContain("Contract Signed Date");
+    expect(report.jobs_checked).toBe(6);
+  });
+
+  it("validates the period", async () => {
+    const read = provider();
+    await expect(signedContractsReport({}, 100, read)).rejects.toThrow(/month/);
+    await expect(signedContractsReport({ month: "2026-10", from_date: "2026-10-01", to_date: "2026-10-02" }, 100, read)).rejects.toThrow(/not both/);
+    await expect(signedContractsReport({ from_date: "2026-10-05", to_date: "2026-10-01" }, 100, read)).rejects.toThrow(/after/);
+    await expect(signedContractsReport({ month: "2026-13" }, 100, read)).rejects.toThrow(/month/);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("asks only for jobs updated since the start of the period", async () => {
+    const read = provider();
+    await signedContractsReport({ month: "2026-10" }, 100, read);
+    const jobsCall = read.mock.calls.map((c) => c[0]).find((p) => p.startsWith("jobs?"))!;
+    expect(JSON.parse(new URL(`https://x/${jobsCall}`).searchParams.get("filter")!)).toEqual({ must: [{ range: { date_updated: { gte: OCT_1 } } }, { term: { is_active: true } }] });
+  });
+});

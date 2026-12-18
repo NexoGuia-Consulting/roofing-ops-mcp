@@ -1,0 +1,43 @@
+{
+  "format": "ops-eval-fixtures/1",
+  "description": "Invented records for the example task. No real customer, address or number.",
+  "responses": [
+    {
+      "tool": "jobnimbus_search_jobs",
+      "when": [{ "path": "query", "op": "matches", "value": "harbor|example" }],
+      "result": {
+        "complete": true,
+        "count": 1,
+        "jobs": [
+          {
+            "jnid": "jnexample0001",
+            "number": "9001",
+            "name": "Pat Example - Reroof",
+            "address": "12 Harbor Lane, Example Town, OH",
+            "status_name": "Estimate Sent",
+            "record_type_name": "Retail"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "jobnimbus_get_job_context",
+      "when": [{ "path": "jnid", "op": "equals", "value": "jnexample0001" }],
+      "result": {
+        "complete": true,
+        "job": {
+          "jnid": "jnexample0001",
+          "number": "9001",
+          "name": "Pat Example - Reroof",
+          "status_name": "Estimate Sent",
+          "sales_rep_name": "Sam Sample"
+        },
+        "notes": {
+          "status": "ok",
+          "items": [{ "date_created_local": "2026-11-30 10:15", "created_by_name": "Sam Sample", "note": "Sent the estimate for the full reroof. Customer will call back next week." }]
+        },
+        "tasks": { "status": "ok", "items": [] }
+      }
+    }
+  ]
+}

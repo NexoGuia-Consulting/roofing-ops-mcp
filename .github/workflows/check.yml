@@ -1,0 +1,43 @@
+# Runs the same check as `pnpm check` (typecheck, Node tests, Workers-runtime
+# tests, including the tools/list snapshot test) on every push and pull request
+# to main, after a dependency audit of the production dependencies. No secrets:
+# every test uses fake credentials and data, and sends no request outside the
+# runner (only the install and audit steps contact the npm registry). Nothing is
+# deployed.
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Uses the pnpm version in package.json "packageManager".
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Known high or critical advisories in production dependencies (the
+      # Worker's own). A warning only for now: delete the continue-on-error
+      # line to make it blocking.
+      - name: Dependency audit (production, high and critical)
+        run: pnpm audit --prod --audit-level high
+        continue-on-error: true
+      - run: pnpm check

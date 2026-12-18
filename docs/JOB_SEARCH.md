@@ -1,0 +1,121 @@
+# Job search
+
+People name a job by its street, half of a street, a customer or a number, and
+they misspell it. JobNimbus compares names and addresses as whole values, so a
+search for "Birch" does not find "418 Birch Ln". `jobnimbus_search_jobs` covers
+that gap in three steps, and always says which one answered.
+
+## Input
+
+| Field | Values |
+|---|---|
+| `query` | 2 to 160 characters. One digit is accepted with `field=number`. |
+| `field` | `any` (default), `address`, `name`, `number` or `client` |
+| `limit` | 1 to 20, default 5 |
+| `from` | Offset within the matches, default 0 |
+
+```json
+{ "query": "418 Birch Ln", "field": "address" }
+```
+
+```json
+{ "query": "4101", "field": "number" }
+```
+
+```json
+{ "query": "Ferris Property Group", "field": "client" }
+```
+
+Start with the street alone. `any` also looks for the query among clients, so
+"Hartley" finds both of Ellen Hartley's jobs. Job numbers are always exact, and
+are given without `#`.
+
+## The three steps
+
+| `match_mode` | What it compares | Example |
+|---|---|---|
+| `exact_phrase` | The whole value, in JobNimbus | "418 Birch Ln" finds 418 Birch Ln |
+| `partial_words` | Every word as the start of a word, among active jobs | "hartley birch", "9 Alder Court" |
+| `approximate` | Streets spelled alike, among active jobs | "418 Burch Ln", "Willowbend" |
+
+Each step runs only when the one before found nothing. `field=number` stops
+after the first. `approximate` runs only for `any` and `address`.
+
+### Partial words
+
+Every word of the query must start some word of the job. Case is ignored and
+street abbreviations are normalized, so "Court" matches "Ct".
+
+A query that starts with a number needs it as the **house number**: "12 Oak"
+does not match "45 Oak St Apt 12". The job's ZIP code also counts, and with
+`field=any` so do its number and a number in the client's name. `field=client`
+has no such rule.
+
+### Approximate streets
+
+When no job has all the words, the same list is compared with streets spelled
+alike:
+
+```json
+{
+  "query": "418 Burch Ln",
+  "match_mode": "approximate",
+  "match_note": "No job has these words as written. These jobs are on streets spelled alike, so they may not be the one meant: tell the user the address found and get a yes before using it.",
+  "approximate_words": [{ "searched": "burch", "found": ["birch"] }],
+  "total_matches": 1,
+  "results": [
+    {
+      "jnid": "job-hartley-birch",
+      "number": "4101",
+      "name": "Hartley - 418 Birch Ln",
+      "client": { "id": "contact-hartley", "name": "Ellen Hartley" }
+    }
+  ]
+}
+```
+
+How far a word may be from the street depends on its length and on whether the
+query gives a house number, which already narrows the street down:
+
+| Edits allowed | 4 letters | 5 letters | 6 to 7 letters | 8 or more |
+|---|---|---|---|---|
+| With a house number | 1 | 1 | 2 | 2 |
+| Street name only | none | 1 | 1 | 2 |
+
+An edit is one letter added, removed, changed or swapped with its neighbor.
+
+- Numbers are never approximate. Each must be in the street or be the ZIP code.
+- Street types, directions and unit words are ignored, but at least one word
+  must match the street name itself, and not only the city or the client.
+- If no street is close word by word, neighboring words are compared as one:
+  "Willowbend" finds "131 Willow Bend Dr".
+- A job with no address is compared by its name, and the note says so.
+- A query of more than 12 words is a sentence, not an address, and never gets
+  here.
+- Results are ordered by fewest edits, then by fewest missing street types,
+  then by last update.
+
+**An approximate match may be another street.** The assistant must tell the
+user the address found and get a yes before using the job. That matters most
+before a task, a note or a status change, which have no draft step.
+
+## The list behind partial search
+
+Steps two and three scan a compact list of active jobs, up to 30 pages, newest
+created first. It is kept in memory for five minutes, one list per JobNimbus
+account, so a second partial search costs one request instead of thirty. A
+failed load is never kept.
+
+When the list is reused, `match_note` gives its age and warns that a job
+created or changed since then may be missing. A job number or an exact address
+always asks JobNimbus directly.
+
+## Reading the result
+
+- `total_matches` is JobNimbus's total, or `null` when it is unknown.
+- `incomplete` and `incomplete_reasons` say whether a match may be missing:
+  more pages, too many clients with that name, or a list longer than the scan.
+- `matching_clients` describes the client side of the search, limited to 20
+  clients. When it is incomplete, give a longer client name: paging through the
+  jobs does not bring back the clients left out.
+- An error is an error. It is never reported as "no matches".
