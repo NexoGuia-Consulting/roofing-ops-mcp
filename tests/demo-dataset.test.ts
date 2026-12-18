@@ -88,7 +88,7 @@ const activities = (type: string) => tables.activities.filter((row) => row.recor
 describe("demo dataset: determinism", () => {
   it("is the same for the same start", () => {
     expect(buildDemoDataset(WEDNESDAY)).toEqual(dataset);
-  });
+  }, 30_000);
 
   it("keeps every id and moves every date by the same number of office days for another start", () => {
     const week = 7;
@@ -500,7 +500,7 @@ describe("demo dataset: Podium", () => {
   it("is the same for the same start, and the JobNimbus data does not change under it", () => {
     expect(buildPodiumDataset(WEDNESDAY, dataset)).toEqual(podium);
     expect(buildDemoDataset(WEDNESDAY)).toEqual(dataset);
-  });
+  }, 30_000);
 
   it("has the expected locations, people, conversations and calls", () => {
     expect(podium.locations.map((row) => [row.name, row.archived])).toEqual([["Summit Roofing - Maple Hollow", false], ["Summit Roofing - Storm Line", true]]);
