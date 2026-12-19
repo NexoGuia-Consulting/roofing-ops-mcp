@@ -26,6 +26,13 @@ pnpm build
 pnpm smoke:demo
 ```
 
+In Codex Cloud or another Bash environment with Node.js and Corepack or
+the pinned pnpm, run `./scripts/session.sh build` and
+`./scripts/session.sh smoke:demo` instead. The wrapper selects the pinned
+pnpm even in a fresh shell. It reuses installed dependencies and restores
+missing packages from the pnpm store. A cold cache needs registry access.
+Use `./scripts/session.sh check` for the full test suite.
+
 The [smoke script](scripts/demo-smoke.mjs) checks the search match and status
 as part of 15 reads. It prints a summary only.
 

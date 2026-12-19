@@ -4,6 +4,21 @@ Roofing Ops MCP is a TypeScript MCP server for JobNimbus and Podium, shown with
 a fictional company, Summit Roofing Co. Start with [README.md](README.md) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Session setup
+
+- For a new Codex session, check the branch and working tree first. Run
+  `./scripts/session.sh` from the repository root when dependencies are
+  needed. It reuses the Cloud cache and prepares missing dependencies
+  automatically. Skip setup for tasks that only read files.
+- In fresh shells use `./scripts/session.sh check`, `./scripts/session.sh build`
+  or `./scripts/session.sh exec vitest run tests/podium.test.ts` with the
+  actual test path. This selects the version of pnpm in `package.json`
+  for the entire command. Avoid global installs and repeated manual setup.
+- A dependency cache does not preserve local commits. For work that moves
+  between sessions, verify the remote branch and commit when publication
+  is authorized. Otherwise provide a verified Git bundle or complete patch
+  for the next checkout. Keep private files out of the handoff.
+
 ## Continuing portfolio work
 
 - When asked to work on the [portfolio plan](docs/PORTFOLIO_PLAN.md), read
