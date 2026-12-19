@@ -15,7 +15,7 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
   [the PR](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50368951292)
   and [main](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50369323706).
   P02 reported 2,336 Node and 86 Workers tests and all three smoke profiles passing.
-- **Reproduction** Before implementation, all five synchronized tests failed
+- **Original concurrency reproduction** Before implementation, all five synchronized tests failed
   in each of `tests/jobnimbus-confirmations.test.ts` and
   `tests/workers/jobnimbus-confirmations.test.ts`. The barrier in
   `tests/support/confirmations.ts` held a GET response until both calls had
@@ -32,7 +32,7 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
   one row for the verified email in shared D1. Both enforce a 15-minute TTL.
   Migration `0005_jobnimbus_confirmations.sql` adds a table and expiry index
   without changing the existing logs or encrypted Podium drafts.
-- **Focused checks** Passed 362 Node tests and 20 Workers tests. All ten
+- **Original focused checks** Passed 362 Node tests and 20 Workers tests. All ten
   concurrent cases now send one request per pair with no further write on
   replay. Each Worker pair has one `ok` row. D1 tests cover a fresh database
   and an upgrade from 0004 with existing rows. A failed reservation or
@@ -47,7 +47,7 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
   `tests/workers/migrations.test.ts` and the affected create, update, rename,
   rate limit and Worker tests in `tests/`. Guidance is in `README.md`,
   `SECURITY.md` and `docs/{ARCHITECTURE,ENGINEERING_NOTES,REMOTE_DEPLOY,TOOLS,PORTFOLIO_PLAN}.md`.
-- **Verification** `pnpm check` passed both type checks, 2,344 Node tests
+- **Original verification** `pnpm check` passed both type checks, 2,344 Node tests
   and 103 Workers tests. `pnpm build`, `pnpm smoke` (16 tools),
   `pnpm smoke:ops` (34) and `pnpm smoke:demo` (52 tools, 15 calls) passed.
   `pnpm snapshot:update` changed only the four JobNimbus draft ID patterns
@@ -62,10 +62,42 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
   after reservation may spend the draft without sending anything. Check the
   provider before seeking new approval. Protection is per ID and cannot
   prevent writes from separate drafts or verify human approval.
-- **Next action** Independent review of P03 is pending before integration.
-  Compare the local branch tip against the base above. The branch has one
-  focused commit with all 31 paths and no uncommitted work. It has not been
-  pushed. P04 remains pending and R01 is still scheduled after P04.
+- **Independent review** REQUEST CHANGES (15 of 16 criteria passed) on
+  `0128a0bd18b0ac24ceeef2edef852f0ffe7a36f8`. P03-01 (Medium) blocked
+  integration because a delayed D1 reservation could consume an expired draft.
+  Merged `main` at `3dacfe5a15b15c47cc3eec38222811bddc74fd54` for session setup.
+- **P03-01 reproduction** The Worker bound a comparison time before D1
+  executed the conditional deletion. The offline regression in
+  `tests/workers/jobnimbus-confirmations.test.ts` held the bound statement
+  until D1 observed expiry. The original implementation still sent one
+  `POST /api1/contacts`, returned `created` and recorded one `ok` audit row.
+- **Correction** In `src/remote/audit.ts`, the same atomic delete now
+  compares the deadline with D1's execution time in integer Unix milliseconds.
+  SQLite supplies whole seconds and three fractional digits from the same
+  step. Equality is expired. The key, owner, 15-minute lifetime and requirement
+  for exactly one changed row remain intact. Updated the D1 test double in
+  `tests/support/memory-confirmations.ts` and `docs/ARCHITECTURE.md`.
+- **Deferred observations** BASE-01 concerns ambiguous wording after a lost
+  provider response. BASE-02 concerns an empty HTTP 200 on contact creation
+  reported as created without an identifier. Both predate P03 and remain open.
+- **Remediation checks** Through `./scripts/session.sh`, 353 focused Node
+  tests and 23 Workers tests passed, including all five concurrent operations,
+  replay and migration checks. Five additional runs of the delayed reservation
+  and both boundary cases passed (15/15). Delay past expiry and exact equality
+  each produced zero writes and zero audit attempts. With 1 ms left, one
+  write and one `ok` row were recorded. A fresh draft after expiry also worked.
+  The SQL expression matched 2,000 millisecond values in SQLite 3.53.1.
+- **Full validation** `pnpm check` passed both type checks, 2,344 Node tests
+  and 106 Workers tests (2,450 total). Build and smoke checks passed for
+  readonly (16 tools), ops (34) and demo (52 tools, 15 calls). `eval:size`
+  counted 49 model-visible tools with Podium. `eval:coverage -- --check`
+  verified 40 offline tasks, 49 tools and 12 groups. No permission, catalog,
+  snapshot or migration changes since original P03. Only local D1 and
+  simulated providers were used. Issuance still uses the Worker clock.
+  Expiry is enforced at reservation, not during subsequent dispatch.
+- **Next action** Independent re-review of P03-01 is pending before
+  integration. Compare the remediation commit with its merge parent
+  `a4b9037` and verify the delayed reservation and boundary tests.
 
 **Historical evidence only.** The original v0.1.0 review on `work` at
 `16bded8` used the same tree as `origin/main` at `ca19bfe` under a different

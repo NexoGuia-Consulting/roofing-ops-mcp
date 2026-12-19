@@ -121,7 +121,10 @@ fingerprint and grants no authorization.
 - **Workers** bind keys to the normalized, verified email. Every request
   checks the current role. All instances for one account must share
   `AUDIT_DB` with [migration 0005](../migrations/0005_jobnimbus_confirmations.sql).
-  A single conditional `DELETE` matches the key, owner and unexpired deadline.
+  A single conditional `DELETE` matches the key and owner and requires
+  `expires_at` to be strictly later than D1's clock at statement execution.
+  Both values are Unix milliseconds. A draft that expires while the
+  statement is queued is rejected before write auditing.
   Only a successful result with one row changed permits the attempt. Worker
   restarts retain pending rows. Both stores expire entries after 15 minutes
   and clear expired entries when saving a new draft.

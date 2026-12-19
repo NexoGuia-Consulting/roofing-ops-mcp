@@ -33,8 +33,13 @@ function jobNimbusConfirmations(db: AuditStore, email: string, now: () => Date):
       if (!changedOne(result)) throw new Error("Draft insert failed.");
     },
     async consume(key) {
-      const result = await db.prepare("DELETE FROM jobnimbus_confirmations WHERE draft_key = ? AND email = ? AND expires_at > ?")
-        .bind(key, owner, now().getTime()).run();
+      // SQLite keeps 'now' stable within a step. Combine whole seconds and
+      // milliseconds as integers so a queued DELETE cannot use a stale Worker time.
+      const result = await db.prepare(`
+        DELETE FROM jobnimbus_confirmations
+        WHERE draft_key = ? AND email = ?
+          AND expires_at > unixepoch('now') * 1000 + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER)
+      `).bind(key, owner).run();
       return changedOne(result);
     },
   };

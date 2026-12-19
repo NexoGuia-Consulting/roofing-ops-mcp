@@ -10,7 +10,7 @@ export class MemoryConfirmations {
       changes = 1;
     } else if (query.includes("WHERE draft_key = ?")) {
       const row = this.rows.get(key);
-      if (row && row.email === email && row.expiry > Number(time) && this.rows.delete(key)) changes++;
+      if (row && row.email === email && row.expiry > Date.now() && this.rows.delete(key)) changes++;
     } else if (query.includes("WHERE expires_at <= ?")) {
       for (const [id, row] of this.rows) if (row.expiry <= Number(key) && this.rows.delete(id)) changes++;
     } else {

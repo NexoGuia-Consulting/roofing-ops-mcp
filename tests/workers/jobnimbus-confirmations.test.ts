@@ -1,6 +1,7 @@
 import { DEMO_API_KEY } from "../../src/config.js";
 import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeEach, expect, it } from "vitest";
+import type { AuditStore } from "../../src/remote/audit.js";
 import { handleMcpRequest } from "../../src/remote/mcp-handler.js";
 import { operations, provider } from "../support/confirmations.js";
 
@@ -17,14 +18,14 @@ beforeEach(async () => {
   await env.AUDIT_DB.prepare("DELETE FROM jobnimbus_confirmations").run();
 });
 
-function requests(fetchMock: typeof fetch, op: typeof operations[number] = operations[0]) {
+function requests(fetchMock: typeof fetch, op: typeof operations[number] = operations[0], db: AuditStore = env.AUDIT_DB) {
   return async (extra = {}, email = owner) => {
     const request = new Request("https://mcp.example/mcp", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: op.tool, arguments: { ...op.args, ...extra } } }),
     });
-    const response = await handleMcpRequest(request, settings(), email, fetchMock);
+    const response = await handleMcpRequest(request, { ...settings(), AUDIT_DB: db }, email, fetchMock);
     const { result } = await response.json<{ result: { isError?: boolean; content: { text: string }[] } }>();
     const text = result.content[0]!.text;
     return result.isError ? { error: text } : JSON.parse(text);
@@ -75,8 +76,77 @@ it("checks expiry on reservation without waiting for cleanup", async () => {
   expect((await call({ confirm: true, draft_id })).error).toMatch(/expired/);
   expect(p.writes).toEqual([]);
   expect(await audit()).toEqual([]);
-  expect((await call()).draft_id).not.toBe(draft_id);
+  const next = await call();
+  expect(next.draft_id).not.toBe(draft_id);
   expect(await env.AUDIT_DB.prepare("SELECT count(*) AS n FROM jobnimbus_confirmations").first()).toEqual({ n: 1 });
+  expect((await call({ confirm: true, draft_id: next.draft_id })).status).toBe("created");
+  expect(p.writes).toEqual([operations[0].write]);
+  expect(await audit()).toEqual([{ email: owner, action: "create_contact", outcome: "ok" }]);
+});
+
+it("rejects a draft that expires after binding but before D1 executes the reservation", async () => {
+  const p = provider();
+  const db = env.AUDIT_DB;
+  const { draft_id } = await requests(p.fetchMock)();
+  let remainingAtBind = 0;
+  let remainingAtRun = 0;
+  const delayed: AuditStore = {
+    prepare(sql) {
+      const statement = db.prepare(sql);
+      if (!sql.trimStart().startsWith("DELETE FROM jobnimbus_confirmations")) return statement;
+      return {
+        bind(...values) {
+          const bound = statement.bind(...values);
+          return {
+            first: () => bound.first(),
+            async run() {
+              // Shorten the still-valid fixture only after binding. Release the real
+              // statement only once D1 itself observes the deadline has passed.
+              const clock = "CAST(strftime('%s', 'now') || substr(strftime('%f', 'now'), 4, 3) AS INTEGER)";
+              const remaining = async () => (await db.prepare(
+                `SELECT expires_at - ${clock} AS ms FROM jobnimbus_confirmations`,
+              ).first<number>("ms"))!;
+              remainingAtBind = await remaining();
+              await db.prepare(`UPDATE jobnimbus_confirmations SET expires_at = ${clock} + 100`).run();
+              while ((remainingAtRun = await remaining()) >= 0) {
+                await new Promise((resolve) => setTimeout(resolve, remainingAtRun + 1));
+              }
+              return bound.run();
+            },
+          };
+        },
+      };
+    },
+  };
+  const result = await requests(p.fetchMock, operations[0], delayed)({ confirm: true, draft_id });
+  expect(remainingAtBind).toBeGreaterThan(0);
+  expect(remainingAtRun).toBeLessThan(0);
+  expect({ writes: p.writes, audit: await audit(), status: result.status }).toEqual({
+    writes: [], audit: [], status: undefined,
+  });
+  expect(result.error).toMatch(/expired/);
+});
+
+it.each([0, 1])("checks the D1 millisecond boundary with %i ms left", async (ms) => {
+  const p = provider();
+  const db = env.AUDIT_DB;
+  const { draft_id } = await requests(p.fetchMock)();
+  // Pin only SQLite's time argument to test equality without racing the clock.
+  const instant = "2026-01-01T00:00:00.999Z";
+  await db.prepare("UPDATE jobnimbus_confirmations SET expires_at = ?").bind(Date.parse(instant) + ms).run();
+  const fixed: AuditStore = {
+    prepare: (sql) => db.prepare(sql.replaceAll("'now'", `'${instant}'`)),
+  };
+  const result = await requests(p.fetchMock, operations[0], fixed)({ confirm: true, draft_id });
+  if (ms === 0) {
+    expect(result.error).toMatch(/expired/);
+    expect(p.writes).toEqual([]);
+    expect(await audit()).toEqual([]);
+  } else {
+    expect(result.status).toBe("created");
+    expect(p.writes).toEqual([operations[0].write]);
+    expect(await audit()).toEqual([{ email: owner, action: "create_contact", outcome: "ok" }]);
+  }
 });
 
 it("rejects replay on unchanged reads and permits a newly approved identical draft", async () => {
