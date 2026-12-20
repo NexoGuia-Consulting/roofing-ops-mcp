@@ -7,97 +7,36 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 
 ## Current handoff
 
-- **P03 · Ready for Review** on `fix/p03-jobnimbus-confirmations` from integrated
-  `main` at `7b8d5e0eaa9cae52c64bfa7ea7b9bf7950abc0dc`.
-- **P02 completed** Verified that [PR #4](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/4)
-  merged `be81527a62a505ea65d76a00445ac94f7da21c1c` as the second parent
-  of that revision. GitHub Actions confirmed successful checks on
-  [the PR](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50368951292)
-  and [main](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50369323706).
-  P02 reported 2,336 Node and 86 Workers tests and all three smoke profiles passing.
-- **Original concurrency reproduction** Before implementation, all five synchronized tests failed
-  in each of `tests/jobnimbus-confirmations.test.ts` and
-  `tests/workers/jobnimbus-confirmations.test.ts`. The barrier in
-  `tests/support/confirmations.ts` held a GET response until both calls had
-  read the same state. Each pair sent two requests to the demo provider
-  for each of three POSTs (contact, job, work order) and two PUTs (job
-  changes and contact rename through `jobnimbus_update_job`).
-- **Cause** Both calls rebuilt the same deterministic content hash.
-  No owner, expiry or single-use state existed. Each Worker attempt got an
-  independent audit UUID, so the log admitted both.
-- **Implementation** Each new ID combines the existing fingerprint with a
-  random UUID suffix. A SHA-256 key binds the whole ID, action and inputs.
-  The server consumes the key after validation and before audit and write.
-  One local client removes it synchronously. Workers conditionally delete
-  one row for the verified email in shared D1. Both enforce a 15-minute TTL.
-  Migration `0005_jobnimbus_confirmations.sql` adds a table and expiry index
-  without changing the existing logs or encrypted Podium drafts.
-- **Original focused checks** Passed 362 Node tests and 20 Workers tests. All ten
-  concurrent cases now send one request per pair with no further write on
-  replay. Each Worker pair has one `ok` row. D1 tests cover a fresh database
-  and an upgrade from 0004 with existing rows. A failed reservation or
-  initial audit insert sends zero writes. A failed audit update leaves one
-  `pending` row. Timeout and invalid JSON each leave one `unconfirmed` row.
-  A rejection leaves one `failed` row. A newly approved identical draft
-  allows a second write even when provider reads still show the old data.
-- **Paths** The local commit covers `src/draft-id.ts`, `src/remote/audit.ts`,
-  `src/jobnimbus/{client,confirmations,contact-create,contact-rename,job-create,job-update,work-order-create}.ts`
-  and `migrations/0005_jobnimbus_confirmations.sql`. Besides the regression
-  files above, see `tests/support/memory-confirmations.ts`,
-  `tests/workers/migrations.test.ts` and the affected create, update, rename,
-  rate limit and Worker tests in `tests/`. Guidance is in `README.md`,
-  `SECURITY.md` and `docs/{ARCHITECTURE,ENGINEERING_NOTES,REMOTE_DEPLOY,TOOLS,PORTFOLIO_PLAN}.md`.
-- **Original verification** `pnpm check` passed both type checks, 2,344 Node tests
-  and 103 Workers tests. `pnpm build`, `pnpm smoke` (16 tools),
-  `pnpm smoke:ops` (34) and `pnpm smoke:demo` (52 tools, 15 calls) passed.
-  `pnpm snapshot:update` changed only the four JobNimbus draft ID patterns
-  in each of the two write profiles in `evals/catalog/snapshot.json`.
-  `pnpm eval:size` measured 49 model-visible tools with Podium.
-  `pnpm eval:coverage -- --check` verified 40 tasks, 49 tools and 12 groups.
-  Checked 99 local links including 55 anchors, both full diffs,
-  `git diff --check` and `git diff --cached --check`. All providers were
-  simulated. Migrations ran on local D1 only.
-- **Limits** Old hash-only IDs and drafts from a previous local process
-  cannot authorize writes. Worker restarts retain shared D1 state. A crash
-  after reservation may spend the draft without sending anything. Check the
-  provider before seeking new approval. Protection is per ID and cannot
-  prevent writes from separate drafts or verify human approval.
-- **Independent review** REQUEST CHANGES (15 of 16 criteria passed) on
-  `0128a0bd18b0ac24ceeef2edef852f0ffe7a36f8`. P03-01 (Medium) blocked
-  integration because a delayed D1 reservation could consume an expired draft.
-  Merged `main` at `3dacfe5a15b15c47cc3eec38222811bddc74fd54` for session setup.
-- **P03-01 reproduction** The Worker bound a comparison time before D1
-  executed the conditional deletion. The offline regression in
-  `tests/workers/jobnimbus-confirmations.test.ts` held the bound statement
-  until D1 observed expiry. The original implementation still sent one
-  `POST /api1/contacts`, returned `created` and recorded one `ok` audit row.
-- **Correction** In `src/remote/audit.ts`, the same atomic delete now
-  compares the deadline with D1's execution time in integer Unix milliseconds.
-  SQLite supplies whole seconds and three fractional digits from the same
-  step. Equality is expired. The key, owner, 15-minute lifetime and requirement
-  for exactly one changed row remain intact. Updated the D1 test double in
-  `tests/support/memory-confirmations.ts` and `docs/ARCHITECTURE.md`.
-- **Deferred observations** BASE-01 concerns ambiguous wording after a lost
-  provider response. BASE-02 concerns an empty HTTP 200 on contact creation
-  reported as created without an identifier. Both predate P03 and remain open.
-- **Remediation checks** Through `./scripts/session.sh`, 353 focused Node
-  tests and 23 Workers tests passed, including all five concurrent operations,
-  replay and migration checks. Five additional runs of the delayed reservation
-  and both boundary cases passed (15/15). Delay past expiry and exact equality
-  each produced zero writes and zero audit attempts. With 1 ms left, one
-  write and one `ok` row were recorded. A fresh draft after expiry also worked.
-  The SQL expression matched 2,000 millisecond values in SQLite 3.53.1.
-- **Full validation** `pnpm check` passed both type checks, 2,344 Node tests
-  and 106 Workers tests (2,450 total). Build and smoke checks passed for
-  readonly (16 tools), ops (34) and demo (52 tools, 15 calls). `eval:size`
-  counted 49 model-visible tools with Podium. `eval:coverage -- --check`
-  verified 40 offline tasks, 49 tools and 12 groups. No permission, catalog,
-  snapshot or migration changes since original P03. Only local D1 and
-  simulated providers were used. Issuance still uses the Worker clock.
-  Expiry is enforced at reservation, not during subsequent dispatch.
-- **Next action** Independent re-review of P03-01 is pending before
-  integration. Compare the remediation commit with its merge parent
-  `a4b9037` and verify the delayed reservation and boundary tests.
+- **P03 · Completed** [PR #6](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/6)
+  merged `fix/p03-jobnimbus-confirmations` at `8cc245e` into `main` as
+  `d09abf67dbb19edb940d3c931a01df98f24032c3`. The branch started at
+  `7b8d5e0` and incorporated `3dacfe5`. Both the
+  [PR check](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50560034596)
+  and [main check](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50560276807)
+  passed. The integrated tree matched the reviewed tree.
+- **Concurrency** Two confirmations could reuse the same content hash.
+  `src/jobnimbus/confirmations.ts` now separates integrity from a single-use
+  authorization. A local client consumes it synchronously. Workers share
+  D1 and require migration `0005_jobnimbus_confirmations.sql`. Three concurrent
+  confirmations followed by a replay yielded one write total per draft for
+  each of five operations in both runtimes. See the JobNimbus confirmation
+  tests in `tests/` and `tests/workers/`.
+- **P03-01 resolved** At `0128a0b`, delaying D1 after binding the Worker
+  timestamp allowed an expired draft to send a POST in three of three runs.
+  The atomic delete in `src/remote/audit.ts` now checks the owner and expiry
+  at D1 execution to the millisecond. Repeating the delay produced zero
+  writes and zero audit attempts. Fresh drafts worked. See
+  `tests/workers/jobnimbus-confirmations.test.ts` for expiry and boundary tests.
+- **Verification** Both type checks, 2,344 Node and 106 Workers tests passed.
+  Build and smoke profiles passed (readonly 16 tools, ops 34, demo 52 with
+  15 calls). Offline coverage checked 40 tasks, 49 tools and 12 groups.
+  Providers were simulated and D1 tests ran locally.
+- **Limits** The 15-minute deadline starts on the issuer's clock and is
+  checked at reservation. A crash can consume a draft without delivery.
+  Reconcile unknown outcomes before approving another draft. BASE-01
+  (ambiguous wording after a lost response) and BASE-02 (empty HTTP 200
+  accepted on contact creation) predate P03 and remain open.
+- **Next** P04 is ready and has not started. R01 follows P04.
 
 **Historical evidence only.** The original v0.1.0 review on `work` at
 `16bded8` used the same tree as `origin/main` at `ca19bfe` under a different
@@ -112,8 +51,8 @@ that review and need offline regression tests. No model score was measured.
 | P00 | Portfolio foundation | None | Completed |
 | P01 | Public story and runnable first example | P00 | Completed |
 | P02 | Reliable Podium list reads | P01 | Completed |
-| P03 | Single-use JobNimbus confirmations | P02 | Ready for Review |
-| P04 | Concurrent Podium send protection | P03 | Pending |
+| P03 | Single-use JobNimbus confirmations | P02 | Completed |
+| P04 | Concurrent Podium send protection | P03 | Ready |
 | R01 | Independent review of duplicate prevention | P04 | Pending |
 | P05 | Explicit approval for Podium contact changes | R01, P02 | Pending |
 | P06 | Field privacy and permission boundaries | P05 | Pending |
@@ -139,9 +78,8 @@ P09 is optional and never blocks P10, even if authorization is pending.
 | Ready for Review | Acceptance checks and `pnpm check` passed. Integration is pending. |
 | Completed | Integrated into `main` with passing checks and recorded evidence. |
 
-For large tasks, checkpoint after each independently testable part. For
-example, P03 can start with contact creation before covering the other writes.
-Keep it In Progress until all acceptance criteria pass.
+Keep partial work In Progress. When the last PR has merged, verify its
+checks on `main` before updating the queue on the next task branch.
 
 ## Task briefs
 
@@ -406,8 +344,8 @@ which cases were checked and what risk remains. Keep fixes out of the review.
 
 ## Handoff template
 
-Replace the current handoff and update the queue at each checkpoint. Retain
-an evidence link or test path for completed work. Git holds earlier versions.
+Use the relevant fields when pausing or preparing a PR. Retain an evidence
+link or test path for completed work. Git holds earlier versions.
 
     Task and state | ID, branch, base revision and integration status
     Changes        | Affected paths, uncommitted work and decisions
@@ -418,12 +356,9 @@ an evidence link or test path for completed work. Git holds earlier versions.
 
 ## Prompt for a fresh session
 
-> Read AGENTS.md and docs/PORTFOLIO_PLAN.md. Reconcile the handoff with the
-> branch, base, recent commits and both staged and unstaged changes. Preserve
-> unrelated work. Verify integration and passing checks before closing a task.
-> Resume active work or take the first eligible task in order. Handle one
-> task only, starting reviews read-only and leaving fixes separate. Run focused
-> checks, pnpm check and relevant smoke tests. Update the queue and handoff,
-> report evidence and remaining work, then stop. Use only fictional data.
-> Never publish, deploy, change secrets or use live providers. P09 requires
-> separate explicit authorization for external model use and never blocks P10.
+Replace `[ID]` with one implementation task. Include the second sentence
+only when authorizing GitHub publication and integration for that task.
+
+> Complete [ID] following AGENTS.md and this plan, then stop.
+> You may push its branch, open a PR and merge after review and passing
+> checks, then verify main.
