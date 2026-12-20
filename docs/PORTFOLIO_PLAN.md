@@ -7,20 +7,13 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 
 ## Current handoff
 
-- **R01 · Ready for Review** on `review/r01-write-reliability` from
-  `ea9c61cc9b66202d0560fb1d9ef020199f2b26ca`. Integration pending.
-- **P04 completed** in [PR #8](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/8).
-  [Main passed](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50562881141).
+- **R01-02 · Ready for Review** on `fix/r01-02-opt-outs` from `b4dd87e`. Integration pending.
+- **R01 completed** in [PR #9](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/9). [Main passed](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50567019455).
+- **Evidence** [Independent report](R01.md), [original probes](R01_PROBES.md) and
+  `tests/workers/podium-reservation.test.ts`. Regression reproduced on the base with simulated providers.
+- **Checks** Run `./scripts/session.sh verify` and confirm PR CI and merged main CI before advancing.
+- **Next** Reconcile this merge in the next authorized branch. Continue with R01-01.
   BASE-01 and BASE-02 remain open.
-- **Evidence** [R01 report](R01.md) and [offline probes](R01_PROBES.md).
-  All 17 additional observations reproduced on the reviewed tree.
-  Four high, two medium and one low finding. Documentation only.
-- **Checks** `./scripts/session.sh verify` passed with both type checks,
-  2,348 Node and 113 Workers tests, build, all smoke profiles and Git
-  whitespace checks. Only this handoff and queue changed afterwards.
-- **Next** Verify the report PR and main CI. Before P05, review R01-01
-  through R01-04 with the maintainer, including how to handle retries ahead of P07.
-  Keep fixes separate. No further task started.
 
 **Historical evidence only.** The original v0.1.0 review on `work` at
 `16bded8` used the same tree as `origin/main` at `ca19bfe` under a different
@@ -37,10 +30,17 @@ that review and need offline regression tests. No model score was measured.
 | P02 | Reliable Podium list reads | P01 | Completed |
 | P03 | Single-use JobNimbus confirmations | P02 | Completed |
 | P04 | Concurrent Podium send protection | P03 | Completed |
-| R01 | Independent review of duplicate prevention | P04 | Ready for Review |
-| P05 | Explicit approval for Podium contact changes | R01, P02 | Pending |
+| R01 | Independent review of duplicate prevention | P04 | Completed |
+| R01-02 | Check all opt-outs before sending | R01 | Ready for Review |
+| R01-01 | Block equivalent messages across inbox settings | R01-02 | Pending |
+| R01-03 | Prevent write retries after HTTP 401 | R01-01 | Pending |
+| R01-04 | Keep provider text out of errors and audit rows | R01-03 | Pending |
+| R01-05 | Enforce draft expiry at D1 execution | R01-04 | Pending |
+| R01-06 | Report unverified JobNimbus creates | R01-05 | Pending |
+| R01-07 | Detect missing draft and cancellation rows | R01-06 | Pending |
+| P05 | Explicit approval for Podium contact changes | R01-07, P02 | Pending |
 | P06 | Field privacy and permission boundaries | P05 | Pending |
-| P07 | Write retry contract | P06 | Pending |
+| P07 | Verify remaining write retry coverage | P06, R01-03 | Pending |
 | R02 | Independent review of trust boundaries | P07 | Pending |
 | P08 | Offline AI evaluation cases | R02, P02, P04, P05, P06, P07 | Pending |
 | P09 | Optional measured model baseline | P08, separate authorization | Deferred |
@@ -176,9 +176,40 @@ tests force overlap, count outbound attempts and verify audit outcomes and
 masking. Record gaps in duplicate protection, recovery or test coverage
 using the [review format](#review-format).
 
+The seven fixes below gate P05. Use the corresponding [R01 finding](R01.md)
+as the acceptance criteria and invert its [offline probe](R01_PROBES.md).
+
+### R01-02. Check all opt-outs before sending
+
+**Suggested branch** `fix/r01-02-opt-outs` · **Depends on** R01
+
+### R01-01. Block equivalent messages across inbox settings
+
+**Suggested branch** `fix/r01-01-equivalence` · **Depends on** R01-02
+
+### R01-03. Prevent write retries after HTTP 401
+
+**Suggested branch** `fix/r01-03-write-retries` · **Depends on** R01-01
+
+### R01-04. Keep provider text out of errors and audit rows
+
+**Suggested branch** `fix/r01-04-safe-errors` · **Depends on** R01-03
+
+### R01-05. Enforce draft expiry at D1 execution
+
+**Suggested branch** `fix/r01-05-expiry` · **Depends on** R01-04
+
+### R01-06. Report unverified JobNimbus creates
+
+**Suggested branch** `fix/r01-06-verification` · **Depends on** R01-05
+
+### R01-07. Detect missing draft and cancellation rows
+
+**Suggested branch** `fix/r01-07-persistence` · **Depends on** R01-06
+
 ### P05. Make contact creation safe when the provider updates a match
 
-**Suggested branch** `fix/p05-contact-approval` · **Depends on** R01, P02
+**Suggested branch** `fix/p05-contact-approval` · **Depends on** R01-07, P02
 
 In the demo, `podium_create_contact` changed an existing name on a matching
 phone without a draft. Review `src/podium/tools.ts` and the existing stored
@@ -212,13 +243,12 @@ system is outside this task.
 
 ### P07. Verify the write retry rule
 
-**Suggested branch** `fix/p07-write-retries` · **Depends on** P06
+**Suggested branch** `fix/p07-write-retries` · **Depends on** P06, R01-03
 
-The 401 refresh branch in `src/podium/client.ts` can resend a POST or PATCH.
-A fake 401 followed by 202 during contact creation produced two POSTs.
-Count resource requests separately from OAuth refreshes in a regression test.
-Align the implementation with the no-write-retry rule in AGENTS.md and keep
-read recovery bounded. Update [PODIUM.md](PODIUM.md) and affected tests.
+R01-03 moves the shared HTTP retry fix and message send coverage before P05.
+After the contact changes, verify the full matrix below for contact creation,
+updates and internal notes. Count OAuth calls separately from resource writes.
+Recheck [PODIUM.md](PODIUM.md) against the resulting flows.
 
 **Acceptance criteria**
 
