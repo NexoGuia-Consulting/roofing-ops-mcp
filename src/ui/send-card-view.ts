@@ -324,6 +324,11 @@ button:disabled { opacity: 0.5; cursor: default; }
   /** Shows where the server says the draft stands. An answer from before the last press, or with a press on its way, counts only when it is final. */
   function showState(data, since) {
     if (finished) return;
+    if (data.state === "cancelled" && data.history_recorded === false) {
+      finished = true;
+      note("cancelled");
+      return close("Cancelled", "Nothing was sent. Cancellation history is unconfirmed. Check the conversation in Podium before drafting again.");
+    }
     if (has(FINAL, data.state)) return finish(data.state, data.at);
     if (pending || since !== presses) return;
     if (data.state === "waiting") {

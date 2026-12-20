@@ -94,6 +94,13 @@ so it has the most checks:
 7. **The audit row comes first.** If it cannot be written, nothing is sent. It
    keeps a masked recipient and a hash of the content, never the text.
 
+D1 must confirm one inserted draft before the caller receives an ID. A
+cancellation spends the draft first, then records one audit row. If that
+insert fails or changes no rows, the response still confirms cancellation
+but includes `history_recorded: false` and recovery guidance. The card warns
+the operator. Later status may be unknown or expired after cleanup. Check
+the conversation before drafting again. Cancellation never contacts Podium.
+
 Both the card and text paths use the same company-wide check. The audit
 target combines the location, masked address and a hash of the location,
 channel, normalized recipient, body, subject, names and inbox setting.

@@ -240,6 +240,15 @@ describe("the Podium message card", () => {
     expect(card.sends()).toEqual([]);
   });
 
+  it("closes the spent draft and warns about missing cancellation history", () => {
+    const card = readyCard();
+    card.press("cancel");
+    card.answer(CANCEL_TOOL, { result: { structuredContent: { state: "cancelled", at: NOW, history_recorded: false, next_step: "PLANTED" } } });
+    expect(card.says()).toEqual(["Cancelled", "Nothing was sent. Cancellation history is unconfirmed. Check the conversation in Podium before drafting again."]);
+    expectClosed(card);
+    expect(card.sends()).toEqual([]);
+  });
+
   it("says that it was sent when Cancel came too late, and stays cancelled when the draft had expired", () => {
     const late = readyCard();
     late.press("cancel");

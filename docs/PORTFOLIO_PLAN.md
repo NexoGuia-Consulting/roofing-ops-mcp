@@ -7,12 +7,18 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 
 ## Current handoff
 
-- **R01-06 · Ready for Review** on `fix/r01-06-verification` from `50fb726`. Integration pending.
-- **R01-05 completed** in [PR #14](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/14). [Main passed](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50623632951).
+- **R01-07 · Ready for Review** on `fix/r01-07-persistence` from `04ff6d0`. Integration pending.
+- **R01-06 completed** in [PR #15](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/15). [Main passed](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50624287525).
 - **Evidence** [Independent report](R01.md), [original probes](R01_PROBES.md) and
-  `tests/workers/jobnimbus-confirmations.test.ts`. Regression reproduced on the base with simulated providers.
-- **Checks** Run `./scripts/session.sh verify` and confirm PR CI and merged main CI before advancing.
-- **Next** Reconcile this merge in the next authorized branch. Continue with R01-07.
+  `tests/workers/podium-reservation.test.ts`. Regression reproduced on the base with simulated providers.
+- **Checks** Require `./scripts/session.sh verify`, PR CI and merged main CI.
+  Check [the integration history](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/commits/main/)
+  for the final merge before reconciling the queue.
+- **Earlier fixes** R01-02, R01-01, R01-03, R01-04, R01-05 and R01-06
+  passed local verification and main CI in PRs #10 through #15 respectively.
+  See also `tests/workers/jobnimbus-confirmations.test.ts` and
+  `tests/podium-reservation.test.ts`. P07 retains the contact and note matrix.
+- **Next** Reconcile this merge in the next authorized branch. Stop before P05.
   BASE-01 and BASE-02 remain open.
 
 **Historical evidence only.** The original v0.1.0 review on `work` at
@@ -36,8 +42,8 @@ that review and need offline regression tests. No model score was measured.
 | R01-03 | Prevent write retries after HTTP 401 | R01-01 | Completed |
 | R01-04 | Keep provider text out of errors and audit rows | R01-03 | Completed |
 | R01-05 | Enforce draft expiry at D1 execution | R01-04 | Completed |
-| R01-06 | Report unverified JobNimbus creates | R01-05 | Ready for Review |
-| R01-07 | Detect missing draft and cancellation rows | R01-06 | Pending |
+| R01-06 | Report unverified JobNimbus creates | R01-05 | Completed |
+| R01-07 | Detect missing draft and cancellation rows | R01-06 | Ready for Review |
 | P05 | Explicit approval for Podium contact changes | R01-07, P02 | Pending |
 | P06 | Field privacy and permission boundaries | P05 | Pending |
 | P07 | Verify remaining write retry coverage | P06, R01-03 | Pending |

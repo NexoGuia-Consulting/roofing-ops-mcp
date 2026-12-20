@@ -74,6 +74,7 @@ class MemoryAudit implements AuditStore {
             const { table, row } = insertedRow(query, values);
             expect(table).toBe("audit_log");
             this.rows.set(String(row.id), { target_id: null, detail: null, ...row });
+            return { success: true, meta: { changes: 1 } };
           } else {
             const [finished_at, outcome, detail, id] = values;
             Object.assign(this.rows.get(String(id)) ?? {}, { finished_at, outcome, detail });
@@ -1068,7 +1069,9 @@ describe("Podium tools over the remote MCP handler", () => {
     const env = await handlerEnv();
     const draftId = (await previewed(env)).structuredContent.draft_id as string;
     env.AUDIT_DB.failInsert = true;
-    expect((await cancelDraft(env, draftId)).structuredContent.state).toBe("cancelled");
+    expect((await cancelDraft(env, draftId)).structuredContent).toMatchObject({
+      state: "cancelled", history_recorded: false, next_step: expect.stringMatching(/Check the conversation/),
+    });
     env.AUDIT_DB.failInsert = false;
     expect(env.AUDIT_DB.rows.size).toBe(0);
     const send = vi.fn<typeof fetch>();
