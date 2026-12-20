@@ -53,16 +53,17 @@ export class MemoryDraftDb implements DraftDb {
       this.rows.set(id!, { id: id!, email: email!, tool: tool!, payload: payload!, created_at: created_at!, expires_at: expires_at!, used_at: null });
       return { meta: { changes: 1 } };
     }
-    if (query === "UPDATE pending_drafts SET used_at = ?, payload = '' WHERE id = ? AND email = ? AND tool = ? AND used_at IS NULL AND expires_at > ?") {
+    if (query === "UPDATE pending_drafts SET used_at = strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(?1, 'now')), payload = '' WHERE id = ?2 AND email = ?3 AND tool = ?4 AND used_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(?1, 'now'))") {
       if (this.updateResult !== undefined) {
         const result = this.updateResult;
         this.updateResult = undefined;
         return result;
       }
-      const [usedAt, id, email, tool, now] = values as string[];
+      const [at, id, email, tool] = values as string[];
+      const now = at ?? new Date().toISOString();
       const row = this.rows.get(id!);
-      if (!row || row.email !== email || row.tool !== tool || row.used_at !== null || !(row.expires_at > now!)) return { meta: { changes: 0 } };
-      row.used_at = usedAt!;
+      if (!row || row.email !== email || row.tool !== tool || row.used_at !== null || !(row.expires_at > now)) return { meta: { changes: 0 } };
+      row.used_at = now;
       row.payload = "";
       return { meta: { changes: 1 } };
     }
