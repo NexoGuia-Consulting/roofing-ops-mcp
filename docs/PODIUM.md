@@ -79,7 +79,10 @@ so it has the most checks:
 3. **The confirm sends exactly the stored text.** A field that differs returns a
    new draft and sends nothing.
 4. **Opted-out customers are never messaged.** The opt-out is read before the
-   draft and again before the send.
+   draft and again before the send. Confirmation checks all matching channels,
+   including those beyond the display limit. A missing or unreadable match
+   on HTTP 200 blocks sending before consumption or audit. A contact lookup
+   returning 404 still permits recipients without a Podium record.
 5. **The same text is not sent twice** to the same person within 15 minutes,
    even from another draft. An attempt with an unknown outcome counts as sent.
 6. **The draft is spent before the send**, in one atomic update. A send that

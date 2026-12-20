@@ -138,3 +138,25 @@ it("keeps the pending reservation if the final audit update fails", async () => 
     await env.AUDIT_DB.prepare("DROP TRIGGER keep_pending").run();
   }
 });
+
+for (const tool of [approve, send]) {
+  it.each(["partial", "missing", "malformed", "late", "duplicate"])("blocks %s opt-out data on " + tool, async (mode) => {
+    const { p, call } = office();
+    const { draft_id } = await call(tool === approve ? preview : send, message);
+    const original = p.fetch;
+    const match = { type: "phone", identifier: message.to };
+    const stop = { ...match, transactionalOptedOutAt: "2026-01-01T00:00:00Z" };
+    const others = Array(20).fill({ type: "email", identifier: "other@example.com" });
+    const channels = mode === "partial" ? undefined : mode === "missing" ? others
+      : mode === "malformed" ? [{ ...match, transactionalOptedOutAt: true }]
+      : mode === "late" ? [...others, stop] : [match, stop];
+    p.fetch = async (url, init) => init?.method === "GET"
+      ? Response.json({ data: { uid: "pc1", channels } }) : original(url, init);
+    const result = await call(tool, tool === approve ? { draft_id } : { draft_id, confirm: true });
+    expect(p.posts).toHaveLength(0);
+    expect(await audit()).toEqual([]);
+    if (mode === "late" || mode === "duplicate") expect(result.status).toBe("not_sent_opted_out");
+    else expect(result.error).toMatch(/opt-out/);
+    expect((await call("podium_message_draft_status", { draft_id })).state).toBe("waiting");
+  });
+}

@@ -361,6 +361,25 @@ function sameIdentifier(type: "phone" | "email", candidate: unknown, identifier:
   }
 }
 
+/** Authorization must inspect every channel, even those omitted from display. */
+function contactOptOut(data: unknown, type: "phone" | "email", identifier: string): string | null | undefined {
+  const unread = () => new PodiumApiError("No message was sent: the customer's opt-out could not be checked in Podium.");
+  if (!isRecord(data) || !Array.isArray(data.channels)) throw unread();
+  let result: string | null | undefined;
+  for (const channel of data.channels) {
+    if (!isRecord(channel) || typeof channel.identifier !== "string" || !channel.identifier.trim()) throw unread();
+    if (!sameIdentifier(type, channel.identifier, identifier)) continue;
+    if (channel.type !== type) throw unread();
+    const at = channel.transactionalOptedOutAt;
+    if (at != null) {
+      if (typeof at !== "string" || !at.trim() || at.length > 64) throw unread();
+      return at;
+    }
+    result = null;
+  }
+  return result;
+}
+
 /** The fields of a draft other than its recipient: each given in the input over the same field of `base`. */
 function messageFields(input: SendMessageInput, base: MessageDraft | undefined, location: string, channel: MessageDraft["channel"], recipient: Recipient): MessageDraft {
   const body = input.body ?? base?.body;
@@ -1054,12 +1073,12 @@ export class PodiumClient {
     }
     const contact = sanitizeContact(envelope.data);
     // Podium found a contact by this identifier; it counts only when one of its channels is that phone or email.
-    const match = contact.channels.find((entry) => sameIdentifier(channel.type, entry.identifier, channel.identifier));
-    if (!match) throw new PodiumApiError(unknownRecipient(channel.type));
+    const optOut = contactOptOut(envelope.data, channel.type, channel.identifier);
+    if (optOut === undefined) throw new PodiumApiError(unknownRecipient(channel.type));
     return {
       ...base,
       recipient: { source: "podium_contact", name: contact.name, conversation_uid: null, jobnimbus_contact_id: null },
-      optOut: match.transactional_opted_out_at ?? null,
+      optOut,
     };
   }
 
@@ -1368,10 +1387,9 @@ export class PodiumClient {
   private async findOptOut(identifier: string, _locationUid: string): Promise<string | null> {
     try {
       const envelope = await this.request("GET", `/contacts/${encodeURIComponent(identifier)}`);
-      const contact = sanitizeContact(envelope.data);
-      const type = identifier.includes("@") ? "email" : "phone";
-      const channel = contact.channels.find((entry) => sameIdentifier(type, entry.identifier, identifier));
-      return channel?.transactional_opted_out_at ?? null;
+      const optOut = contactOptOut(envelope.data, identifier.includes("@") ? "email" : "phone", identifier);
+      if (optOut === undefined) throw new PodiumApiError("No message was sent: no matching channel for the opt-out check.");
+      return optOut;
     } catch (error) {
       if (error instanceof PodiumApiError && error.status === 404) return null;
       throw error;
