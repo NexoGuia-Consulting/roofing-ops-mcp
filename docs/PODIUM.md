@@ -59,7 +59,10 @@ Podium uses OAuth 2. One administrator connects it once, for the whole company:
 3. They approve the app on Podium's page, which returns to `/podium/callback`.
 
 The tokens are stored encrypted with AES-GCM. The access token is refreshed
-five minutes before it expires, and once after a 401. When Podium refuses a
+five minutes before it expires and once after a read returns 401. A POST or
+PATCH rejected with 401 is audited as failed and never replayed. A timeout,
+408, 429 or server error leaves the write unconfirmed. Check Podium before
+considering another write. When Podium refuses a
 refresh, the server first checks whether another request has just saved a newer
 token, and only then asks for a new connection.
 
