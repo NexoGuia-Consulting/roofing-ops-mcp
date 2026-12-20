@@ -93,6 +93,9 @@ so it has the most checks:
 Both the card and text paths use the same company-wide check. The audit
 target combines the location, masked address and a hash of the location,
 channel, normalized recipient, body, subject, names and inbox setting.
+Approval includes the inbox setting. Both the early lookup and atomic
+reservation match either setting, including rows written before this fix.
+Drain old Workers during rollout since they check only one key.
 Workers sharing D1 check for a matching attempt and insert the pending audit
 row in one SQL statement. Existing rows count without a migration. The demo
 does this synchronously in memory for one instance and resets on restart.

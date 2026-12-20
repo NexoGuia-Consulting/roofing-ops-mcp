@@ -42,10 +42,10 @@ function office() {
   return { p, call, owner, other };
 }
 
-it("shares one reservation across operators and separate card and text requests", async () => {
+it.each([[false, false], [true, false], [false, true]])("shares one reservation across operators and separate card and text requests (%s, %s)", async (cardFlag, textFlag) => {
   const { p, call, other } = office();
-  const card = await call(preview, message);
-  const text = await call(send, message, other);
+  const card = await call(preview, { ...message, open_in_inbox: cardFlag });
+  const text = await call(send, { ...message, open_in_inbox: textFlag }, other);
   expect(card.draft_id, JSON.stringify(card)).toBeTruthy();
   expect(text.draft_id).not.toBe(card.draft_id);
   p.overlap();
@@ -160,3 +160,13 @@ for (const tool of [approve, send]) {
     expect((await call("podium_message_draft_status", { draft_id })).state).toBe("waiting");
   });
 }
+
+it.each([true, false])("recognizes an earlier inbox setting of %s across operators", async (flag) => {
+  const { p, call, other } = office();
+  const first = await call(preview, { ...message, open_in_inbox: flag });
+  await call(approve, { draft_id: first.draft_id });
+  const next = await call(send, { ...message, open_in_inbox: !flag }, other);
+  expect((await call(send, { draft_id: next.draft_id, confirm: true }, other)).status).toBe("blocked_already_sent");
+  expect(p.posts).toHaveLength(1);
+  expect(await audit()).toHaveLength(1);
+});

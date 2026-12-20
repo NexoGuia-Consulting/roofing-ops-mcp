@@ -45,14 +45,14 @@ class MemoryAudit implements AuditStore {
     }
     return {
       bind: (...values: unknown[]) => ({
-        /** The recent-write lookup of src/remote/audit.ts: action, target and start bound in that order. */
+        /** The recent-write lookup of src/remote/audit.ts: action, both targets and start bound in that order. */
         first: async () => {
           if (this.failLookup) throw new Error("d1 down");
           if (query === "SELECT email, action, outcome, started_at, finished_at FROM audit_log WHERE id = ?") return this.rows.get(String(values[0])) ?? null;
-          expect(query).toMatch(/^SELECT started_at, outcome FROM audit_log WHERE action = \? AND target_id = \? AND started_at >= \? AND outcome IN \('pending', 'ok', 'unconfirmed'\) ORDER BY started_at DESC LIMIT 1$/);
-          const [action, target, since] = values as string[];
+          expect(query).toMatch(/^SELECT started_at, outcome FROM audit_log WHERE action = \? AND target_id IN \(\?, \?\) AND started_at >= \? AND outcome IN \('pending', 'ok', 'unconfirmed'\) ORDER BY started_at DESC LIMIT 1$/);
+          const [action, target, alternate, since] = values as string[];
           const found = [...this.rows.values()]
-            .filter((row) => row.action === action && row.target_id === target && String(row.started_at) >= since! && ["pending", "ok", "unconfirmed"].includes(String(row.outcome)))
+            .filter((row) => row.action === action && (row.target_id === target || row.target_id === alternate) && String(row.started_at) >= since! && ["pending", "ok", "unconfirmed"].includes(String(row.outcome)))
             .sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)));
           return found[0] ? { started_at: found[0].started_at, outcome: found[0].outcome } : null;
         },
@@ -62,11 +62,11 @@ class MemoryAudit implements AuditStore {
             // `id` is the primary key.
             if (this.rows.has(String(values[0]))) throw new Error("UNIQUE constraint failed: audit_log.id");
             if (query.includes("WHERE NOT EXISTS")) {
-              const [id, at, email, action, target_id, detail, trace_id, window] = values;
+              const [id, at, email, action, target_id, detail, trace_id, window, alternate] = values;
               expect(window).toBe("-900 seconds");
               const started_at = String(at ?? new Date().toISOString());
               const since = new Date(Date.parse(started_at) - 900_000).toISOString();
-              const blocked = [...this.rows.values()].some((row) => row.action === action && row.target_id === target_id
+              const blocked = [...this.rows.values()].some((row) => row.action === action && (row.target_id === target_id || row.target_id === alternate)
                 && String(row.started_at) >= since && ["pending", "ok", "unconfirmed"].includes(String(row.outcome)));
               if (!blocked) this.rows.set(String(id), { started_at, email, action, target_id, outcome: "pending", detail, trace_id });
               return { success: true, meta: { changes: blocked ? 0 : 1 } };
@@ -1327,7 +1327,11 @@ describe("recent write lookup (audit log)", () => {
     const seen: unknown[][] = [];
     const lookup = recentWriteLookup(storeReturning({ started_at: "2026-12-07T14:50:00.000Z", outcome: "unconfirmed" }, seen), now);
     expect(await lookup("podium_send_message", "loc:***0100:d12345678", 15 * 60_000)).toEqual({ started_at: "2026-12-07T14:50:00.000Z", outcome: "unconfirmed" });
-    expect(seen).toEqual([["podium_send_message", "loc:***0100:d12345678", "2026-12-07T14:45:00.000Z"]]);
+    await lookup("podium_send_message", "loc:***0100:d12345678", 15 * 60_000, "loc:***0100:d87654321");
+    expect(seen).toEqual([
+      ["podium_send_message", "loc:***0100:d12345678", "loc:***0100:d12345678", "2026-12-07T14:45:00.000Z"],
+      ["podium_send_message", "loc:***0100:d12345678", "loc:***0100:d87654321", "2026-12-07T14:45:00.000Z"],
+    ]);
     expect(await recentWriteLookup(storeReturning(null), now)("podium_send_message", "t", 1)).toBeNull();
   });
 

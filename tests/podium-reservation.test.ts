@@ -3,11 +3,11 @@ import { PodiumClient, REPEAT_SEND_WINDOW_MS } from "../src/podium/client.js";
 import { createDemoPodiumClient, memoryAudit, memoryDraftStore } from "../src/demo/podium-wiring.js";
 import { message, podiumProvider } from "./support/podium-sends.js";
 
-it("reserves equivalent demo sends across card and text drafts", async () => {
+it.each([[false, false], [true, false], [false, true]])("reserves equivalent demo sends across card and text drafts (%s, %s)", async (cardFlag, textFlag) => {
   const p = podiumProvider();
   const client = createDemoPodiumClient(p.fetch, 1000);
-  const card = await client.previewMessage(message);
-  const text = await client.sendMessage(message);
+  const card = await client.previewMessage({ ...message, open_in_inbox: cardFlag });
+  const text = await client.sendMessage({ ...message, open_in_inbox: textFlag });
   if (!("draft_id" in text) || !text.draft_id || !card.draft_id) throw new Error("Missing draft.");
   expect(card.draft_id).not.toBe(text.draft_id);
   p.overlap();
