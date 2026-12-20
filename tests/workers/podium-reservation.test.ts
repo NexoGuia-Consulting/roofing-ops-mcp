@@ -294,6 +294,30 @@ for (const table of ["pending_drafts", "audit_log"]) {
   });
 }
 
+it("keeps the approval pending when a token 404 interrupts the second contact lookup", async () => {
+  const { p, call } = contacts();
+  const email = "nora@example.com";
+  const { draft_id } = await call(create, { ...proposal, email });
+  const row = () => env.AUDIT_DB.prepare("SELECT payload, used_at FROM pending_drafts WHERE id=?").bind(draft_id).first();
+  const pending = await row();
+  expect(pending).toMatchObject({ payload: expect.any(String), used_at: null });
+  const original = p.fetch;
+  const paths: string[] = [];
+  p.fetch = async (url, init) => {
+    const path = decodeURIComponent(new URL(String(url)).pathname);
+    paths.push(path);
+    if (path === "/oauth/token") return Response.json({ code: "resource_not_found" }, { status: 404 });
+    if (path.endsWith(email)) return new Response(null, { status: 401 });
+    return original(url, init);
+  };
+  const result = await call(create, { draft_id, confirm: true });
+  expect(result.error).toMatch(/lookup/i);
+  expect(paths).toEqual([`/v4/contacts/${proposal.phone}`, `/v4/contacts/${email}`, "/oauth/token"]);
+  expect(await row()).toEqual(pending);
+  expect(p.posts).toEqual([]);
+  expect(await audit()).toEqual([]);
+});
+
 it("persists a sealed contact draft for its owner and spends it once across overlapping requests", async () => {
   const { p, call, owner, other } = contacts();
   const { draft_id } = await call(create, proposal);

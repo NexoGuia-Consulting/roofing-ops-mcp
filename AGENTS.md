@@ -19,6 +19,42 @@ a fictional company, Summit Roofing Co. Start with [README.md](README.md) and
   is authorized. Otherwise provide a verified Git bundle or complete patch
   for the next checkout. Keep private files out of the handoff.
 
+## Codex CLI and Cloud handoff
+
+1. From the repository root, run `git status --short --branch`,
+   `git branch -avv`, `git log -5 --oneline`, `git diff` and
+   `git diff --cached`. Check untracked files and `git worktree list`
+   before switching branches. Read the [current handoff](docs/PORTFOLIO_PLAN.md#current-handoff)
+   and the requested brief. Local paths and unpublished commits can be
+   specific to one machine or Cloud session.
+2. Run `git fetch origin` and `git rev-parse origin/main`. Match that SHA
+   against `gh run list --branch main --event push --workflow check --limit 5 --json headSha,conclusion,url`.
+   Check `gh pr list --state all --head <branch>` and inspect any matching
+   PR with `gh pr view <number> --json state,headRefOid,mergeCommit,url`.
+   If a handoff is stale, verify the merged diff and tests before resuming.
+   Record any missing patch or unverified check. Never reapply merged work.
+3. For new work use `git switch --no-track -c <branch> origin/main`.
+   Resume an open task on its existing branch, checking both local and
+   remote commits. If unrelated edits would interfere, use a separate
+   worktree. Check a supplied patch with `git apply --check` before applying
+   it. Keep the original checkout and unpublished work intact.
+4. Use Node 22 (CI) or 24 and the session wrapper. Local Workers tests
+   require Miniflare to listen on loopback. If sandbox permissions block
+   local sockets, the package cache or Git metadata, request access for
+   the specific command. Use fictional test bindings throughout.
+5. Review `git diff origin/main...HEAD` alongside any pending edits.
+   When authorized, use `git push -u origin <branch>` and open or update
+   the task PR against `main`. Record the tested SHA and checks in the PR.
+   Watch `gh pr checks <number> --watch`, recheck the base and head, then
+   use `gh pr merge <number> --merge --match-head-commit <reviewed-sha>`
+   only under the integration rules below. Fetch again, verify the merge
+   is on `origin/main` and check its exact push run. Fast-forward a clean
+   local main with `git merge --ff-only origin/main` after switching to it.
+6. At a pause, use the [handoff template](docs/PORTFOLIO_PLAN.md#handoff-template).
+   Include the branch, base, latest published SHA or verified transfer
+   artifact, PR, pending checks and next action. After integration, give
+   the maintainer the merge SHA and CI link for the next session.
+
 ## Continuing portfolio work
 
 - Use one session, branch and PR per implementation task by default. Read the

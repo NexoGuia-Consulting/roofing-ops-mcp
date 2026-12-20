@@ -49,7 +49,7 @@ const record = z.object({
   address: z.object({
     addressLine1: text(512), addressLine2: text(512), city: text(128),
     state: text(64), postalCode: text(32), country: text(64),
-  }).nullish(),
+  }).refine(value => Object.keys(value).length > 0).nullish(),
 });
 
 export function checkedMatch(data: unknown, changingAddress: boolean) {

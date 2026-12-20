@@ -1,4 +1,4 @@
-import { PodiumApiError, PodiumNotConnectedError, podiumDiagnostic } from "./errors.js";
+import { PodiumApiError, PodiumNotConnectedError, podiumFailure } from "./errors.js";
 import { countUpstreamRequest } from "../request-count.js";
 
 /**
@@ -143,7 +143,7 @@ export async function requestToken(
     throw new PodiumApiError(
       `Podium token request failed (HTTP ${response.status}).`,
       response.status,
-      podiumDiagnostic(text),
+      podiumFailure(text).diagnostic,
     );
   }
   let parsed: Partial<TokenResponse>;

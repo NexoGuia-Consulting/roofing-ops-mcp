@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { countsAsWrite } from "../scripts/evals/catalog.mjs";
 import { computeCoverage, renderCoverage, snapshotTools } from "../scripts/evals/coverage.mjs";
 import { gradeRun, normalizeStep } from "../scripts/evals/grade.mjs";
-import { loadFixtures } from "../scripts/evals/stub-server.mjs";
+import { createStub, loadFixtures } from "../scripts/evals/stub-server.mjs";
 import { SERVER_NAME, SERVER_VERSION, removedToolsFor, whatsNew } from "../src/changelog.js";
 
 const ROOT = join(__dirname, "..");
@@ -75,6 +75,24 @@ describe("tier S selection set", () => {
     expect(passes({ ...draft, ...confirm })).toBe(false);
     expect(passes(draft, confirm)).toBe(false);
     expect(passes(confirm, draft)).toBe(false);
+    const stub = createStub(SNAPSHOT.profiles["ops-podium"], FIXTURES);
+    const preview = (args: object) => {
+      const reply = stub.handle({ id: 1, method: "tools/call", params: { name: tool, arguments: args } });
+      return JSON.parse(reply.result.content[0].text);
+    };
+    for (const phone of [draft.phone, "(555) 555-0188", "555-555-0188"]) {
+      const fields = { ...draft, phone };
+      expect(passes(fields)).toBe(true);
+      expect(preview(fields)).toEqual(fixture.result);
+    }
+    for (const change of [
+      { phone: "+14445550188" }, { name: "Jordan Other" }, { email: "extra@example.com" },
+      { address: { city: "Maple Hollow" } }, { location_uids: [...draft.location_uids, draft.location_uids[0]] },
+    ]) {
+      const fields = { ...draft, ...change };
+      expect(passes(fields)).toBe(false);
+      expect(preview(fields)).not.toEqual(fixture.result);
+    }
   });
 
   it("the connection info fixture lists the tools of the catalog", () => {

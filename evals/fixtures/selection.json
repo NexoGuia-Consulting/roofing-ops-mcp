@@ -6479,7 +6479,15 @@
     },
     {
       "tool": "podium_create_contact",
-      "when": [{ "path": "confirm", "op": "absent" }, { "path": "draft_id", "op": "absent" }],
+      "when": [
+        { "path": "confirm", "op": "absent" },
+        { "path": "draft_id", "op": "absent" },
+        { "path": "email", "op": "absent" },
+        { "path": "address", "op": "absent" },
+        { "path": "location_uids", "op": "equals", "value": ["1a2b3c4d-0000-4000-8000-00000000a001"] },
+        { "path": "phone", "op": "matches", "value": "^ *(?:\\+?1[ .-]*)?(?:\\(555\\)|555)[ .-]*555[ .-]*0188 *$" },
+        { "path": "name", "op": "equals", "value": "Jordan Sample" }
+      ],
       "result": {
         "status": "draft_not_sent",
         "matched_by": [],

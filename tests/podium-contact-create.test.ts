@@ -64,6 +64,31 @@ it.each(["phone", "email"])("shows the one %s match and the channel to be added"
   expect(writes).toEqual([]);
 });
 
+const noAddress = () => found({ ...contact, address: null });
+it.each([
+  ["partial HTTP response", () => found(), () => Response.json({ data: contact }, { status: 206 })],
+  ["unrecognized address", noAddress, () => found({ ...contact, address: { street: "Fictional Lane" } })],
+  ["empty address", noAddress, () => found({ ...contact, address: {} })],
+] as const)("rejects %s even when both lookups agree", async (_, initial, answer) => {
+  const { client, provider, draft, writes } = fixture();
+  provider.lookup = initial;
+  const { approve } = await draft();
+  provider.lookup = answer;
+  await expect(client.createContact(approve)).rejects.toThrow(/incomplete/i);
+  await expect(draft()).rejects.toThrow(/incomplete/i);
+  expect(writes).toEqual([]);
+});
+
+it.each([{ data: contact }, contact])("rejects a not-found response carrying contact data at preview and confirmation %#", async record => {
+  const { client, provider, draft, writes } = fixture();
+  provider.lookup = missing;
+  const { approve } = await draft();
+  provider.lookup = () => Response.json({ code: "resource_not_found", ...record }, { status: 404 });
+  await expect(client.createContact(approve)).rejects.toThrow(/lookup failed/i);
+  await expect(draft()).rejects.toThrow(/lookup failed/i);
+  expect(writes).toEqual([]);
+});
+
 it.each([
   ["conflict", () => found({ ...contact, uid: "pc2" })],
   ["inconsistent", () => found({ ...contact, name: "Different" })],
