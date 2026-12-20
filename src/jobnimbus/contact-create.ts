@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DRAFT_ID_PATTERN } from "../draft-id.js";
+import { JOBNIMBUS_DRAFT_ID_PATTERN } from "../draft-id.js";
 import { JobNimbusApiError } from "./errors.js";
 import { findJobNimbusCustomer, usDigits } from "./customer-lookup.js";
 import { contactWorkflows, type ContactWorkflow } from "./settings.js";
@@ -12,7 +12,7 @@ export { contactWorkflows, type ContactWorkflow };
  * draft's draft_id), like the Podium writes. The draft step only reads: it
  * validates the contact workflow and status against /account/settings and
  * looks for likely duplicates by phone, email and name. Nothing is written
- * until confirm=true with the draft_id rebuilt from the same body and
+ * until confirm=true with a single-use draft_id matching the same body and
  * duplicates.
  */
 
@@ -47,7 +47,7 @@ export const createContactSchema = z.object({
   status_name: text(128).optional().describe(`Status within that workflow (default "${DEFAULT_CONTACT_STATUS}")`),
   source_name: text(128).optional().describe("Lead source name configured in JobNimbus (optional)"),
   confirm: z.boolean().default(false).describe("false/omitted: return the draft only. true: create it, only after the user approved this exact draft"),
-  draft_id: z.string().regex(DRAFT_ID_PATTERN).optional().describe("Required with confirm=true: the draft_id of the draft the user approved"),
+  draft_id: z.string().regex(JOBNIMBUS_DRAFT_ID_PATTERN).optional().describe("Required with confirm=true: the draft_id of the draft the user approved"),
   allow_duplicate: z.boolean().default(false).describe("true only if the user saw the possible duplicates and still wants a new contact"),
 }).strict().superRefine((input, context) => {
   if (!input.first_name && !input.last_name && !input.company) {

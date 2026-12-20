@@ -3,6 +3,7 @@ import {
   JobNimbusClient,
   type CreateNoteInput,
 } from "../jobnimbus/client.js";
+import { CONFIRMATION_ACTIONS, CONFIRMATION_TTL_MS, type ConfirmationStore } from "../jobnimbus/confirmations.js";
 import { JobNimbusApiError, safeJobNimbusErrorMessage } from "../jobnimbus/errors.js";
 import { PodiumApiError, safePodiumErrorMessage } from "../podium/errors.js";
 import type { DraftLog, DraftRecord, RecentWrite, RecentWriteLookup, WriteAuditor } from "../podium/client.js";
@@ -20,6 +21,35 @@ export interface AuditStore {
   };
 }
 
+/** D1 serializes the conditional delete. Only its winner may start an audit attempt. */
+function jobNimbusConfirmations(db: AuditStore, email: string, now: () => Date): ConfirmationStore {
+  const owner = email.trim().toLowerCase();
+  return {
+    async save(key) {
+      const at = now().getTime();
+      await db.prepare("DELETE FROM jobnimbus_confirmations WHERE expires_at <= ?").bind(at).run();
+      const result = await db.prepare("INSERT INTO jobnimbus_confirmations (draft_key, email, expires_at) VALUES (?, ?, ?)")
+        .bind(key, owner, at + CONFIRMATION_TTL_MS).run();
+      if (!changedOne(result)) throw new Error("Draft insert failed.");
+    },
+    async consume(key) {
+      // SQLite keeps 'now' stable within a step. Combine whole seconds and
+      // milliseconds as integers so a queued DELETE cannot use a stale Worker time.
+      const result = await db.prepare(`
+        DELETE FROM jobnimbus_confirmations
+        WHERE draft_key = ? AND email = ?
+          AND expires_at > unixepoch('now') * 1000 + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER)
+      `).bind(key, owner).run();
+      return changedOne(result);
+    },
+  };
+}
+
+function changedOne(result: unknown): boolean {
+  const row = result as { success?: boolean; meta?: { changes?: number } } | null;
+  return row?.success === true && row.meta?.changes === 1;
+}
+
 type Outcome = "ok" | "failed" | "unconfirmed";
 
 /**
@@ -35,7 +65,7 @@ export class AuditingJobNimbusClient extends JobNimbusClient {
     private readonly email: string,
     private readonly now: () => Date = () => new Date(),
   ) {
-    super(config, fetchImplementation);
+    super(config, fetchImplementation, {}, jobNimbusConfirmations(store, email, now));
   }
 
   /** Only the validated POST is audited; date and owner checks before it never write. */
@@ -105,10 +135,13 @@ export class AuditingJobNimbusClient extends JobNimbusClient {
   ): Promise<T> {
     const id = crypto.randomUUID();
     try {
-      await this.store
+      const attempt = await this.store
         .prepare("INSERT INTO audit_log (id, started_at, email, action, target_id, outcome, trace_id) VALUES (?, ?, ?, ?, ?, 'pending', ?)")
         .bind(id, this.now().toISOString(), this.email, action, targetId, currentTraceId())
         .run();
+      if (CONFIRMATION_ACTIONS.some((name) => name === action) && !changedOne(attempt)) {
+        throw new Error("Missing audit attempt.");
+      }
     } catch {
       throw new JobNimbusApiError(blocked);
     }

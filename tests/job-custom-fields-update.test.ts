@@ -1,3 +1,4 @@
+import { MemoryConfirmations } from "./support/memory-confirmations.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
@@ -115,7 +116,7 @@ describe("custom field draft", () => {
     const draft = await draftOf(p, { [name]: value });
     expect(draft.status).toBe("draft_not_sent");
     expect(draft.changes).toEqual([{ field: "custom_field", label, from, to: value }]);
-    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
     expect(p.writes()).toHaveLength(0);
   });
 
@@ -400,7 +401,7 @@ describe("an update without custom fields", () => {
     expect(p.calls.map((c) => [c.method, c.path, c.search.startsWith("?fields=")])).toEqual([["GET", "jobs/job-1", true]]);
     // The draft_id of an update without custom fields does not mention them.
     const current = { sales_rep: "rep-old", owners: ["rep-old"], source: 1, source_name: "Website", description: "Old text" };
-    expect(draft.draft_id).toBe(draftHash(["job-1", current, { description: "New text" }]));
+    expect(draft.draft_id.slice(0, 9)).toBe(draftHash(["job-1", current, { description: "New text" }]));
   });
 
   it("custom_fields with every key undefined counts as nothing to change", () => {
@@ -411,6 +412,7 @@ describe("an update without custom fields", () => {
 describe("audit and usage logs", () => {
   type Bound = { query: string; values: unknown[] };
   class CaptureDb {
+    private confirmations = new MemoryConfirmations();
     bound: Bound[] = [];
     audit: Row[] = [];
     prepare(query: string) {
@@ -419,9 +421,10 @@ describe("audit and usage logs", () => {
           first: async () => null,
           run: async () => {
             this.bound.push({ query, values });
+            if (query.includes("jobnimbus_confirmations")) return this.confirmations.run(query, values);
             if (query.startsWith("INSERT INTO audit_log")) this.audit.push({ id: values[0], action: values[3], target_id: values[4], outcome: "pending" });
             else if (query.startsWith("UPDATE audit_log")) Object.assign(this.audit.find((row) => row.id === values[3]) ?? {}, { outcome: values[1] });
-            return {};
+            return { success: true, meta: { changes: 1 } };
           },
         }),
       };

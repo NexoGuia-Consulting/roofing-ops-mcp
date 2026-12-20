@@ -112,7 +112,15 @@ npx wrangler d1 migrations apply roofing-ops-mcp-audit --remote -c wrangler.loca
 |---|---|---|
 | `audit_log` | One row per write or file download | The write is not sent |
 | `tool_usage` | One row per tool call, without arguments | Nothing stops |
-| `pending_drafts` | Podium drafts, encrypted, for 15 minutes | No draft can be made |
+| `pending_drafts` | Podium drafts, encrypted, for 15 minutes | Podium drafts are unavailable |
+| `jobnimbus_confirmations` | Digest, verified email and expiry for pending JobNimbus drafts | Draft creation and confirmation fail closed |
+
+Existing installations also need [migration 0005](../migrations/0005_jobnimbus_confirmations.sql)
+before switching Workers. It adds a table and expiry index and leaves
+existing logs and Podium drafts intact. Keep one D1 database per account
+across Worker requests and restarts. Retire old Worker versions that still
+accept fingerprint-only confirmations. Refresh tool schemas and request new
+JobNimbus drafts. See [failure behavior](ARCHITECTURE.md#draft-and-confirm).
 
 ### 5. Store the secrets
 

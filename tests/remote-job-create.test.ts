@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import { localConfirmations } from "../src/jobnimbus/confirmations.js";
+import { MemoryConfirmations } from "./support/memory-confirmations.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/config.js";
 import { JobNimbusClient } from "../src/jobnimbus/client.js";
 import { handleMcpRequest, type McpHandlerEnv } from "../src/remote/mcp-handler.js";
 import type { AuditStore } from "../src/remote/audit.js";
 import { insertedRow } from "./support/audit-insert.js";
 
+// These fixtures swap the fake HTTP provider between calls on one local server.
+let confirmations: ReturnType<typeof localConfirmations>;
+beforeEach(() => { confirmations = localConfirmations(); });
 const config = loadConfig({ JOBNIMBUS_API_KEY: "private-test-key", OPS_MCP_PROFILE: "ops" });
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
@@ -38,7 +43,7 @@ function provider(options: { jobs?: unknown[]; created?: Record<string, unknown>
   });
 }
 /** The read retry does not wait here (a 503 is read twice). */
-const create = (fetchMock: typeof fetch, input: Record<string, unknown>) => new JobNimbusClient(config, fetchMock, { sleep: async () => undefined }).createJob(input as never) as Promise<Outcome>;
+const create = (fetchMock: typeof fetch, input: Record<string, unknown>) => new JobNimbusClient(config, fetchMock, { sleep: async () => undefined }, confirmations).createJob(input as never) as Promise<Outcome>;
 /** Drafts, then confirms with the draft's draft_id (and any extra confirm fields). */
 const draftThenConfirm = async (fetchMock: typeof fetch, input: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
   const draft = await create(fetchMock, input);
@@ -56,7 +61,7 @@ describe("jobnimbus create job", () => {
       address_line1: "7 Juniper Place", city: "Cedar Ridge", state_text: "OH", zip: "00128",
     });
     expect(draft.warnings.join(" ")).toContain("copied from the contact");
-    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
     expect(draft.next_step).toContain("draft_id");
     expect(fetchMock.mock.calls.every((call) => (call[1]?.method ?? "GET") === "GET")).toBe(true);
   });
@@ -98,7 +103,7 @@ describe("jobnimbus create job", () => {
     const changed = await create(fetchMock, { contact_id: "c1", workflow: "Insurance", confirm: true, draft_id: draft.draft_id });
     expect(changed.status).toBe("blocked_changed_since_draft");
     expect(changed.job).toMatchObject({ record_type_name: "Insurance" });
-    expect(changed.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(changed.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
     expect(changed.draft_id).not.toBe(draft.draft_id);
     expect(changed.next_step).toContain("Nothing was created");
     expect(POSTS(fetchMock)).toHaveLength(0);
@@ -179,6 +184,7 @@ describe("jobnimbus create job", () => {
 });
 
 class MemoryAudit implements AuditStore {
+  private confirmations = new MemoryConfirmations();
   rows: Record<string, unknown>[] = [];
   /** tool_usage rows (the usage log), kept apart from the write audit rows. */
   usage: unknown[][] = [];
@@ -190,9 +196,10 @@ class MemoryAudit implements AuditStore {
       bind: (...values: unknown[]) => ({
         first: async () => null,
         run: async () => {
+          if (query.includes("jobnimbus_confirmations")) return this.confirmations.run(query, values);
           if (query.startsWith("INSERT")) this.rows.push({ target_id: null, ...insertedRow(query, values).row });
           else Object.assign(this.rows.find((row) => row.id === values[3]) ?? {}, { outcome: values[1] });
-          return {};
+          return { success: true, meta: { changes: 1 } };
         },
       }),
     };
@@ -213,7 +220,7 @@ describe("remote create job audit", () => {
     const fetchMock = provider();
     const draftResponse = await handleMcpRequest(rpc({ contact_id: "c1", workflow: "Retail" }), env(audit), "ops@summit-roofing.example", fetchMock);
     const draft = JSON.parse(((await draftResponse.json()) as RpcBody).result.content[0]!.text) as Outcome;
-    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
     expect(audit.rows).toHaveLength(0);
     const response = await handleMcpRequest(rpc({ contact_id: "c1", workflow: "Retail", confirm: true, draft_id: draft.draft_id }), env(audit), "ops@summit-roofing.example", fetchMock);
     const body = (await response.json()) as RpcBody;
@@ -229,7 +236,7 @@ describe("remote create job audit", () => {
     const limited = { ...env(audit), WRITE_LIMITER: write };
     const fetchMock = provider();
     const draft = JSON.parse(((await (await handleMcpRequest(rpc({ contact_id: "c1", workflow: "Retail" }), limited, "ops@summit-roofing.example", fetchMock)).json()) as RpcBody).result.content[0]!.text) as Outcome;
-    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}$/);
+    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
     // The draft is a read: the write limit was not asked.
     expect(write.keys).toEqual([]);
     const before = fetchMock.mock.calls.length;

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DRAFT_ID_PATTERN, draftHash } from "../draft-id.js";
+import { JOBNIMBUS_DRAFT_ID_PATTERN } from "../draft-id.js";
 import { CONTACT_NAME_MAX, CONTACT_RENAME_FIELDS, notAJob, oneLineText, sameName, type ContactRenameField } from "./contact-rename.js";
 import { HIDDEN_CUSTOM_FIELDS } from "./custom-fields.js";
 import { JobNimbusApiError } from "./errors.js";
@@ -84,7 +84,7 @@ export const updateJobSchema = z.object({
   last_name: oneLineText(CONTACT_NAME_MAX).optional(),
   company: oneLineText(JOB_NAME_MAX).optional(),
   confirm: z.boolean().default(false).describe("false/omitted: return the draft only. true: send it, only after the user approved this exact draft"),
-  draft_id: z.string().regex(DRAFT_ID_PATTERN).optional().describe("Required with confirm=true: the draft_id of the draft the user approved"),
+  draft_id: z.string().regex(JOBNIMBUS_DRAFT_ID_PATTERN).optional().describe("Required with confirm=true: the draft_id of the draft the user approved"),
 }).strict();
 
 export type UpdateJobInput = z.input<typeof updateJobSchema>;
@@ -122,7 +122,7 @@ export interface PreparedJobUpdate {
   custom: CustomFieldWrite[];
   /** True when the job was read in full (custom fields asked for). */
   full_read: boolean;
-  draft_id: string;
+  draftParts: unknown[];
   warnings: string[];
 }
 
@@ -464,14 +464,14 @@ export async function prepareJobUpdate(parsed: ParsedUpdateJob, read: Read, read
     status: str(job.status_name, 128),
   };
   const current = {
-    // Only with a new name: the draft_id of any other update does not depend on the job's name.
+    // Only with a new name: the fingerprint of any other update does not depend on the job's name.
     ...(parsed.name !== undefined ? { name: job.name ?? null } : {}),
     sales_rep: job.sales_rep ?? null,
     owners: ownerIds(job.owners),
     source: job.source ?? null,
     source_name: job.source_name ?? null,
     description: job.description ?? null,
-    // Only with custom fields: the draft_id of any other update does not depend on them.
+    // Only with custom fields: the fingerprint of any other update does not depend on them.
     ...(customRequested.length > 0 ? { custom_fields: customCurrent } : {}),
   };
   return {
@@ -481,7 +481,7 @@ export async function prepareJobUpdate(parsed: ParsedUpdateJob, read: Read, read
     body,
     custom,
     full_read: fullRead,
-    draft_id: draftHash([parsed.jnid, current, body]),
+    draftParts: [parsed.jnid, current, body],
     warnings,
   };
 }

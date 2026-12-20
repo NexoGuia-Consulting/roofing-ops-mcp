@@ -70,8 +70,8 @@ Other rules shared by every tool:
 
 ## Drafts and confirmation
 
-Writes that create a record, change several fields or reach a customer take two
-calls. The first returns a draft and writes nothing:
+The [JobNimbus tools marked Draft](#jobnimbus-writes) use two calls.
+The first returns a preview without changing JobNimbus.
 
 ```json
 {
@@ -80,7 +80,7 @@ calls. The first returns a draft and writes nothing:
   "changes": [
     { "field": "custom_field", "label": "Shingle Color", "from": "Charcoal", "to": "Slate" }
   ],
-  "draft_id": "d704d6c59",
+  "draft_id": "d704d6c59_3e01138e1fbc421d9015f339b78efca1",
   "warnings": [],
   "next_step": "Show the job and each change (from and to) to the user. Call again with the same fields, confirm=true and this draft_id only after they approve it."
 }
@@ -101,10 +101,12 @@ The second call repeats the fields with `confirm=true` and that `draft_id`:
 
 There are two kinds of `draft_id`:
 
-- **JobNimbus drafts** (`d` and 8 hex digits) are a fingerprint of the request
-  and of what was read to build it. Nothing is stored. A confirm reads
-  everything again, rebuilds the draft and compares: if the record changed in
-  between, the fingerprint differs and nothing is written.
+- **JobNimbus drafts** have a short fingerprint and a random suffix.
+  Copy the full ID. The server rechecks the change and reserves the ID
+  once for the same local session or signed-in user. It expires in 15
+  minutes. After an upgrade, request fresh drafts for old IDs without a
+  suffix. Check JobNimbus for any previous attempt before asking for a
+  new approval. See [storage and recovery](ARCHITECTURE.md#draft-and-confirm).
 - **Podium drafts** (`pd_` and 22 random characters) are stored, encrypted and
   bound to the signed-in person. They expire after 15 minutes and can be used
   once.
@@ -439,7 +441,7 @@ project manager's work order has no signed estimate, the tool first returns
     }
   ],
   "note": "SERVICE VISIT 12/17/2026\n\nARRIVED:\n\nLEFT:\n\nWORK DONE:\n\nNOTES: Call Megan on arrival",
-  "draft_id": "db556ac44"
+  "draft_id": "db556ac44_fced9dc68dd447339045a891a4e0dd4b"
 }
 ```
 

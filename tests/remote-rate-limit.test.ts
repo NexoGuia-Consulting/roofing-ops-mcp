@@ -1,3 +1,4 @@
+import { MemoryConfirmations } from "./support/memory-confirmations.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { describe, expect, it, vi } from "vitest";
 import type { AppConfig } from "../src/config.js";
@@ -59,6 +60,7 @@ type Row = Record<string, unknown>;
 
 /** In-memory D1 for audit_log and tool_usage; INSERT columns read by name. */
 class MemoryDb implements AuditStore {
+  private confirmations = new MemoryConfirmations();
   audit: Row[] = [];
   usage: Row[] = [];
   failAudit = false;
@@ -67,6 +69,7 @@ class MemoryDb implements AuditStore {
       bind: (...values: unknown[]) => ({
         first: async () => null,
         run: async () => {
+          if (query.includes("jobnimbus_confirmations")) return this.confirmations.run(query, values);
           if (query.startsWith("INSERT")) {
             const { table, row } = insertedRow(query, values);
             if (table === "tool_usage") this.usage.push(row);
@@ -77,7 +80,7 @@ class MemoryDb implements AuditStore {
           } else {
             Object.assign(this.audit.find((row) => row.id === values[3]) ?? {}, { finished_at: values[0], outcome: values[1] });
           }
-          return {};
+          return { success: true, meta: { changes: 1 } };
         },
       }),
     };

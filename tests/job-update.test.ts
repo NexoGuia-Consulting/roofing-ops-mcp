@@ -1,3 +1,4 @@
+import { MemoryConfirmations } from "./support/memory-confirmations.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
@@ -79,15 +80,17 @@ function provider(options: Options = {}) {
 }
 
 class MemoryAudit implements AuditStore {
+  private confirmations = new MemoryConfirmations();
   rows: Record<string, unknown>[] = [];
   prepare(query: string) {
     return {
       bind: (...values: unknown[]) => ({
         first: async () => null,
         run: async () => {
+          if (query.includes("jobnimbus_confirmations")) return this.confirmations.run(query, values);
           if (query.startsWith("INSERT")) this.rows.push({ id: values[0], action: values[3], target_id: values[4], outcome: "pending" });
           else Object.assign(this.rows.find((row) => row.id === values[3]) ?? {}, { outcome: values[1] });
-          return {};
+          return { success: true, meta: { changes: 1 } };
         },
       }),
     };
@@ -114,9 +117,9 @@ describe("jobnimbus_update_job draft", () => {
       owners_before: [{ id: "rep-old", name: "Olga Old" }, { id: "pm-1", name: "Pat Manager" }],
       owners_after: [{ id: "pm-1", name: "Pat Manager" }, { id: "rep-new", name: "Nina New" }],
     });
-    expect((result as { draft_id: string }).draft_id).toMatch(/^d[0-9a-f]{8}$/);
-    // Pinned: the draft id of this draft must not change.
-    expect((result as { draft_id: string }).draft_id).toBe("d91da906e");
+    expect((result as { draft_id: string }).draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
+    // Pinned: the content fingerprint of this draft must not change.
+    expect((result as { draft_id: string }).draft_id.slice(0, 9)).toBe("d91da906e");
   });
 
   it("adds the new rep to owners when the old rep was not an owner, and does not duplicate one already there", async () => {

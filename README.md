@@ -54,9 +54,10 @@ Charcoal to Slate. In the [demo test](tests/demo-tools.test.ts),
 
 1. **The host** must show the change to the user and wait for approval
    before repeating the call with the same fields, `confirm=true` and the ID.
-2. **The server** reads the job again and recomputes the draft fingerprint.
-   It blocks a mismatch. A matching ID cannot prove that a person approved
-   the change or guarantee that a confirmation runs only once.
+2. **The server** reads the job again, checks the proposed change and
+   atomically consumes the single-use ID before sending a write. The ID
+   expires after 15 minutes. Two simultaneous confirmations of that ID
+   can send at most one write. The host still handles human approval.
 
 Some tools, including `jobnimbus_create_note`, write directly. Choose a
 read-only profile for lookups. See the [draft flow](docs/ARCHITECTURE.md#draft-and-confirm)

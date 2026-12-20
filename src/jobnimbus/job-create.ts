@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DRAFT_ID_PATTERN } from "../draft-id.js";
+import { JOBNIMBUS_DRAFT_ID_PATTERN } from "../draft-id.js";
 import { JobNimbusApiError } from "./errors.js";
 import { parseUserDirectory } from "./user-directory.js";
 
@@ -8,7 +8,7 @@ import { parseUserDirectory } from "./user-directory.js";
  * confirm with the draft's draft_id). The draft only reads: the contact, the
  * job workflow and its first status (/account/settings), the sales rep
  * (/account/users) and active jobs at the same address or with the same name.
- * Nothing is written until confirm=true with the draft_id rebuilt from the
+ * Nothing is written until confirm=true with a single-use draft_id matching the
  * same body and duplicates.
  */
 
@@ -36,7 +36,7 @@ export const createJobSchema = z.object({
   sales_rep_id: idSchema.optional().describe("Account user id of the sales rep (from jobnimbus_get_users), when known"),
   source_name: text(128).optional().describe("Lead source configured in JobNimbus (optional)"),
   confirm: z.boolean().default(false).describe("false/omitted: return the draft only. true: create it, only after the user approved this exact draft"),
-  draft_id: z.string().regex(DRAFT_ID_PATTERN).optional().describe("Required with confirm=true: the draft_id of the draft the user approved"),
+  draft_id: z.string().regex(JOBNIMBUS_DRAFT_ID_PATTERN).optional().describe("Required with confirm=true: the draft_id of the draft the user approved"),
   allow_duplicate: z.boolean().default(false).describe("true only if the user saw the possible duplicate jobs and still wants a new job"),
 }).strict();
 

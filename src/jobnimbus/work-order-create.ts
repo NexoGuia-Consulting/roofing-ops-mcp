@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DRAFT_ID_PATTERN, draftHash } from "../draft-id.js";
+import { JOBNIMBUS_DRAFT_ID_PATTERN } from "../draft-id.js";
 import { BUSINESS_PROFILE } from "../business/profile.js";
 import { JobNimbusApiError } from "./errors.js";
 import { jobAppUrl } from "./job-context.js";
@@ -86,7 +86,7 @@ export const createWorkOrderSchema = z.object({
   acknowledge: z.array(z.enum(WORK_ORDER_ACKNOWLEDGE)).max(2).optional()
     .describe("Only after the user answered a question this tool asked: same_day_work_order, no_signed_estimate"),
   confirm: z.boolean().default(false).describe("false/omitted: return the draft only. true: create it, only after the user approved this exact draft"),
-  draft_id: z.string().regex(DRAFT_ID_PATTERN).optional().describe("Required with confirm=true: the draft_id of the draft the user approved"),
+  draft_id: z.string().regex(JOBNIMBUS_DRAFT_ID_PATTERN).optional().describe("Required with confirm=true: the draft_id of the draft the user approved"),
 }).strict();
 
 export type CreateWorkOrderInput = z.input<typeof createWorkOrderSchema>;
@@ -225,7 +225,7 @@ export interface PreparedWorkOrder {
   /** Questions the user has not answered yet (their acknowledge value is absent). */
   questions: WorkOrderQuestion[];
   body: Row;
-  draft_id: string;
+  draftParts: unknown[];
   warnings: string[];
 }
 
@@ -385,7 +385,7 @@ export async function prepareWorkOrder(
     signed_estimates: signed,
     questions,
     body,
-    draft_id: draftHash([body, [...acknowledged].sort(), sameDay.map((w) => w.jnid)]),
+    draftParts: [body, [...acknowledged].sort(), sameDay.map((w) => w.jnid)],
     warnings,
   };
 }
