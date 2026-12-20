@@ -6,7 +6,7 @@ import {
 import { CONFIRMATION_ACTIONS, CONFIRMATION_TTL_MS, type ConfirmationStore } from "../jobnimbus/confirmations.js";
 import { JobNimbusApiError, safeJobNimbusErrorMessage } from "../jobnimbus/errors.js";
 import { PodiumApiError, safePodiumErrorMessage } from "../podium/errors.js";
-import type { DraftLog, DraftRecord, RecentWrite, RecentWriteLookup, WriteAuditor } from "../podium/client.js";
+import { REPEAT_SEND_WINDOW_MS, RepeatSendError, type DraftLog, type DraftRecord, type RecentWrite, type RecentWriteLookup, type WriteAuditor } from "../podium/client.js";
 import type { ToolUsageRecorder } from "../tool-usage.js";
 import { currentTraceId } from "../trace-id.js";
 
@@ -171,18 +171,41 @@ export class AuditingJobNimbusClient extends JobNimbusClient {
  * Audit wrapper for Podium writes, same table and rules as JobNimbus writes:
  * the attempt is recorded before the request and the write is blocked if that fails.
  */
-export function podiumAuditor(store: AuditStore, email: string, now: () => Date = () => new Date()): WriteAuditor {
+export function podiumAuditor(store: AuditStore, email: string, now?: () => Date): WriteAuditor {
   return async <T>(action: string, targetId: string | null, write: () => Promise<T>, flag?: string, rowId?: string): Promise<T> => {
     // A message sent from a stored draft names its row after the draft; the primary key refuses a second one.
     const id = rowId ?? crypto.randomUUID();
     // `flag` is a short fixed marker (e.g. new_recipient), never record text; it goes in `detail`, ahead of any error.
     const marker = flag ?? null;
     try {
-      await store
-        .prepare("INSERT INTO audit_log (id, started_at, email, action, target_id, outcome, detail, trace_id) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)")
-        .bind(id, now().toISOString(), email, action, targetId, marker, currentTraceId())
-        .run();
-    } catch {
+      if (action === SEND_ACTION) {
+        if (!targetId) throw new Error("Missing send target.");
+        // D1 serializes this one statement across operators. Use the same D1
+        // execution time for the cutoff and pending row, even after queueing.
+        // Only tests inject a fixed clock. Keep the existing inclusive window.
+        const result = await store.prepare(
+          `INSERT INTO audit_log (id, started_at, email, action, target_id, outcome, detail, trace_id)
+           SELECT ?1, strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(?2, 'now')), ?3, ?4, ?5, 'pending', ?6, ?7
+           WHERE NOT EXISTS (
+             SELECT 1 FROM audit_log WHERE action = ?4 AND target_id = ?5
+               AND started_at >= strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(?2, 'now'), ?8)
+               AND outcome IN ('pending', 'ok', 'unconfirmed')
+           )`
+        ).bind(id, now?.().toISOString() ?? null, email, action, targetId, marker, currentTraceId(), `-${REPEAT_SEND_WINDOW_MS / 1000} seconds`).run();
+        if (!changedOne(result)) {
+          // A second read can explain a refusal, never authorize a send.
+          const earlier = await recentWriteLookup(store, now)(action, targetId, REPEAT_SEND_WINDOW_MS);
+          if (earlier) throw new RepeatSendError(earlier);
+          throw new Error("Missing send reservation.");
+        }
+      } else {
+        await store
+          .prepare("INSERT INTO audit_log (id, started_at, email, action, target_id, outcome, detail, trace_id) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)")
+          .bind(id, (now?.() ?? new Date()).toISOString(), email, action, targetId, marker, currentTraceId())
+          .run();
+      }
+    } catch (error) {
+      if (error instanceof RepeatSendError) throw error;
       throw new PodiumApiError("The write was not sent because the audit log is unavailable.");
     }
     let outcome: Outcome = "ok";
@@ -197,7 +220,7 @@ export function podiumAuditor(store: AuditStore, email: string, now: () => Date 
       try {
         await store
           .prepare("UPDATE audit_log SET finished_at = ?, outcome = ?, detail = ? WHERE id = ?")
-          .bind(now().toISOString(), outcome, detail, id)
+          .bind((now?.() ?? new Date()).toISOString(), outcome, detail, id)
           .run();
       } catch {
         // The 'pending' row already records the attempt.

@@ -24,9 +24,18 @@ const DEFAULT_PAGE = 10;
  * block the write. `flag` is a short fixed marker kept with the row (for
  * example new_recipient), never record text. `id` names the row (the draft_id
  * of a message sent from a stored draft); without it the id is random.
+ * For sends the auditor must reserve the target atomically before write(),
+ * throwing RepeatSendError when a recent attempt holds the reservation.
  */
 export type WriteAuditor = <T>(action: string, targetId: string | null, write: () => Promise<T>, flag?: string, id?: string) => Promise<T>;
 const NO_AUDIT: WriteAuditor = (_action, _target, write) => write();
+
+/** The draft was consumed but another send won the company-wide audit reservation. */
+export class RepeatSendError extends PodiumApiError {
+  constructor(readonly earlier: RecentWrite) {
+    super("The message was not sent because another attempt reserved it.");
+  }
+}
 
 /** An earlier write attempt found in the audit log: its start (ISO) and outcome. */
 export interface RecentWrite {
@@ -102,7 +111,8 @@ export interface PodiumClientOptions {
   /**
    * Audit log lookup of an earlier send of the same draft (D1 on the remote
    * Worker). When set, podium_send_message refuses a draft already sent or
-   * attempted within REPEAT_SEND_WINDOW_MS. Without it nothing is checked.
+   * attempted within REPEAT_SEND_WINDOW_MS before consuming the draft.
+   * The auditor enforces the same window at insert even if this read races.
    */
   findRecentWrite?: RecentWriteLookup;
   /**
@@ -1166,6 +1176,22 @@ export class PodiumClient {
     return { answer, optOut: optOutRead ? "none_recorded" : "not_checked", expiresAt: saved.expires_at };
   }
 
+  private blockedMessage(stored: MessageDraft, id: string, earlier: RecentWrite, consumed: boolean) {
+    const at = officeTimeOf(earlier.started_at, "floor");
+    // Rounded up to the next whole minute: the time is shown without seconds, and an earlier one would still be blocked.
+    const until = officeTimeOf(earlier.started_at, "ceil", REPEAT_SEND_WINDOW_MS, "later");
+    return {
+      status: "blocked_already_sent",
+      draft: stored,
+      draft_id: id,
+      earlier_send: { started_at: at, outcome: earlier.outcome },
+      blocked_until: until,
+      next_step: consumed
+        ? `This draft was used but did not send. Another attempt started at ${at}. Check the conversation in Podium before preparing a new draft after ${until}.`
+        : `This exact message was already sent or attempted at ${at}. Check the conversation in Podium. To send it again, wait until ${until} (drafting it again if this draft has expired by then) or change the text, which makes a new draft.`,
+    };
+  }
+
   private async confirmMessage(drafts: PendingDraftStore, input: SendMessageInput, options: SendMessageOptions | undefined) {
     const id = input.draft_id;
     if (!id) throw new PodiumApiError("confirm=true needs the draft_id that a draft call (without confirm) returns. No message was sent.");
@@ -1218,19 +1244,7 @@ export class PodiumClient {
       } catch {
         throw new PodiumApiError("No message was sent: the audit log could not be checked for an earlier send.");
       }
-      if (earlier) {
-        const at = officeTimeOf(earlier.started_at, "floor");
-        // Rounded up to the next whole minute: the time is shown without seconds, and an earlier one would still be blocked.
-        const until = officeTimeOf(earlier.started_at, "ceil", REPEAT_SEND_WINDOW_MS, "later");
-        return {
-          status: "blocked_already_sent",
-          draft: stored,
-          draft_id: id,
-          earlier_send: { started_at: at, outcome: earlier.outcome },
-          blocked_until: until,
-          next_step: `This exact message was already sent or attempted at ${at}. Check the conversation in Podium. To send it again, wait until ${until} (drafting it again if this draft has expired by then) or change the text, which makes a new draft.`,
-        };
-      }
+      if (earlier) return this.blockedMessage(stored, id, earlier, false);
     }
 
     // Respect opt-outs Podium records on the contact (e.g. after the customer replied STOP).
@@ -1262,21 +1276,28 @@ export class PodiumClient {
       throw new PodiumApiError("No message was sent: this draft was used or expired a moment ago; each draft can be sent once. Check the conversation in Podium before drafting this text again.");
     }
 
-    const response = await this.audit(SEND_TOOL, target, () =>
-      this.request("POST", "/messages", {}, {
-        body: stored.body,
-        channel: { type: stored.channel.type, identifier: stored.channel.identifier },
-        locationUid: stored.location_uid,
-        contactName: stored.contact_name ?? undefined,
-        senderName: stored.sender_name ?? undefined,
-        subject: stored.subject ?? undefined,
-        setOpenInbox: stored.open_in_inbox,
-      }),
-      // The audit row records that the recipient was not checked against a record (the flag, never the text).
-      stored.recipient.source === "new_recipient" ? "new_recipient" : undefined,
-      // The row is named after the draft, so its outcome can be read once the draft is deleted, and a second row for it is refused.
-      id,
-    );
+    // The early lookup saves work, but only the audit insert can exclude concurrent sends.
+    let response: Envelope;
+    try {
+      response = await this.audit(SEND_TOOL, target, () =>
+        this.request("POST", "/messages", {}, {
+          body: stored.body,
+          channel: { type: stored.channel.type, identifier: stored.channel.identifier },
+          locationUid: stored.location_uid,
+          contactName: stored.contact_name ?? undefined,
+          senderName: stored.sender_name ?? undefined,
+          subject: stored.subject ?? undefined,
+          setOpenInbox: stored.open_in_inbox,
+        }),
+        // The audit row records that the recipient was not checked against a record (the flag, never the text).
+        stored.recipient.source === "new_recipient" ? "new_recipient" : undefined,
+        // The row is named after the draft, so its outcome can be read once the draft is deleted, and a second row for it is refused.
+        id,
+      );
+    } catch (error) {
+      if (error instanceof RepeatSendError) return this.blockedMessage(stored, id, error.earlier, true);
+      throw error;
+    }
     const data = response.data && typeof response.data === "object" ? (response.data as Record<string, unknown>) : {};
     return {
       status: "sent_to_podium",

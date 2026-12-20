@@ -7,36 +7,23 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 
 ## Current handoff
 
-- **P03 · Completed** [PR #6](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/6)
-  merged `fix/p03-jobnimbus-confirmations` at `8cc245e` into `main` as
-  `d09abf67dbb19edb940d3c931a01df98f24032c3`. The branch started at
-  `7b8d5e0` and incorporated `3dacfe5`. Both the
-  [PR check](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50560034596)
-  and [main check](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50560276807)
-  passed. The integrated tree matched the reviewed tree.
-- **Concurrency** Two confirmations could reuse the same content hash.
-  `src/jobnimbus/confirmations.ts` now separates integrity from a single-use
-  authorization. A local client consumes it synchronously. Workers share
-  D1 and require migration `0005_jobnimbus_confirmations.sql`. Three concurrent
-  confirmations followed by a replay yielded one write total per draft for
-  each of five operations in both runtimes. See the JobNimbus confirmation
-  tests in `tests/` and `tests/workers/`.
-- **P03-01 resolved** At `0128a0b`, delaying D1 after binding the Worker
-  timestamp allowed an expired draft to send a POST in three of three runs.
-  The atomic delete in `src/remote/audit.ts` now checks the owner and expiry
-  at D1 execution to the millisecond. Repeating the delay produced zero
-  writes and zero audit attempts. Fresh drafts worked. See
-  `tests/workers/jobnimbus-confirmations.test.ts` for expiry and boundary tests.
-- **Verification** Both type checks, 2,344 Node and 106 Workers tests passed.
-  Build and smoke profiles passed (readonly 16 tools, ops 34, demo 52 with
-  15 calls). Offline coverage checked 40 tasks, 49 tools and 12 groups.
-  Providers were simulated and D1 tests ran locally.
-- **Limits** The 15-minute deadline starts on the issuer's clock and is
-  checked at reservation. A crash can consume a draft without delivery.
-  Reconcile unknown outcomes before approving another draft. BASE-01
-  (ambiguous wording after a lost response) and BASE-02 (empty HTTP 200
-  accepted on contact creation) predate P03 and remain open.
-- **Next** P04 is ready and has not started. R01 follows P04.
+- **P04 · In Progress** on `fix/p04-podium-send-reservation` from
+  `52c06e130b88d89238d39352dba79446609e6f2f`. Integration pending.
+- **Prior evidence** P03 merged in [PR #6](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/6).
+  [Main passed](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50560720218)
+  after the workflow update in PR #7. BASE-01 and BASE-02 remain open.
+- **P04 evidence** The synchronized tests in `tests/podium-reservation.test.ts`
+  and `tests/workers/podium-reservation.test.ts` each reproduced two message
+  POSTs. Both now count one across card and text drafts. The Worker test
+  uses separate operators and local D1. All provider responses are simulated.
+- **Decision** `src/remote/audit.ts` reserves the masked target with a
+  conditional audit insert. `src/demo/podium-wiring.ts` checks and inserts
+  synchronously. `src/podium/client.ts` reports the conflict. See
+  [sending rules](PODIUM.md#rules-for-sending) for spent drafts, unknown
+  outcomes and the inclusive window. No migration or catalog change.
+- **Checks** Focused tests passed. Full verification pending.
+- **Next** Verify the reviewed PR and main checks before closing P04.
+  R01 remains a separate review.
 
 **Historical evidence only.** The original v0.1.0 review on `work` at
 `16bded8` used the same tree as `origin/main` at `ca19bfe` under a different
@@ -52,7 +39,7 @@ that review and need offline regression tests. No model score was measured.
 | P01 | Public story and runnable first example | P00 | Completed |
 | P02 | Reliable Podium list reads | P01 | Completed |
 | P03 | Single-use JobNimbus confirmations | P02 | Completed |
-| P04 | Concurrent Podium send protection | P03 | Ready |
+| P04 | Concurrent Podium send protection | P03 | In Progress |
 | R01 | Independent review of duplicate prevention | P04 | Pending |
 | P05 | Explicit approval for Podium contact changes | R01, P02 | Pending |
 | P06 | Field privacy and permission boundaries | P05 | Pending |

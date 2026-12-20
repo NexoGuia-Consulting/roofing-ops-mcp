@@ -87,8 +87,22 @@ so it has the most checks:
 7. **The audit row comes first.** If it cannot be written, nothing is sent. It
    keeps a masked recipient and a hash of the content, never the text.
 
-The known limit: two different drafts of the same text, confirmed at the same
-instant, can both pass rule 5.
+Both the card and text paths use the same company-wide check. The audit
+target combines the location, masked address and a hash of the location,
+channel, normalized recipient, body, subject, names and inbox setting.
+Workers sharing D1 check for a matching attempt and insert the pending audit
+row in one SQL statement. Existing rows count without a migration. The demo
+does this synchronously in memory for one instance and resets on restart.
+
+A pending, accepted or unconfirmed attempt blocks a match through exactly
+15 minutes from its start. A cancellation or definite rejection does not.
+Two simultaneous approvals can spend both drafts, but only the winner of
+the reservation sends. The other receives `blocked_already_sent` if the
+earlier attempt can be read. A storage failure before reservation stops
+the send. A spent draft without an audit row can later show an unknown
+state on the card. A failed final audit update leaves a pending row.
+After a timeout or unknown result, check the conversation in Podium before
+approving another draft. The window limits repeats and cannot prove delivery.
 
 ### With a card
 

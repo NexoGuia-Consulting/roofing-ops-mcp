@@ -1,4 +1,4 @@
-import { PodiumClient, type DraftLog, type DraftRecord, type RecentWriteLookup, type WriteAuditor } from "../podium/client.js";
+import { PodiumClient, REPEAT_SEND_WINDOW_MS, RepeatSendError, type DraftLog, type DraftRecord, type RecentWriteLookup, type WriteAuditor } from "../podium/client.js";
 import { DRAFT_TTL_MS, newDraftId, type PendingDraftStore } from "../podium/draft-store.js";
 import { PodiumApiError } from "../podium/errors.js";
 import { DEFAULT_PODIUM_SCOPES } from "../podium/scopes.js";
@@ -83,11 +83,26 @@ export function memoryAudit(now: () => number = Date.now): { audit: WriteAuditor
     return row;
   };
 
+  function recent(action: string, targetId: string, since: number) {
+    let latest: LoggedWrite | undefined;
+    for (const row of rows.values()) {
+      if (row.action === action && row.target === targetId && row.started >= since && row.outcome !== "failed" && (!latest || row.started >= latest.started)) latest = row;
+    }
+    return latest && latest.outcome !== "failed" ? { started_at: iso(latest.started), outcome: latest.outcome } : null;
+  }
+
   return {
     async audit(action, target, write, _flag, id) {
+      // No await between the check and insert in this demo instance.
+      const started = now();
+      if (action === SEND_ACTION) {
+        if (!target) throw new PodiumApiError("The message was not sent because its audit target is missing.");
+        const earlier = recent(action, target, started - REPEAT_SEND_WINDOW_MS);
+        if (earlier) throw new RepeatSendError(earlier);
+      }
       let row: LoggedWrite;
       try {
-        row = insert(id ?? crypto.randomUUID(), { action, target, started: now(), finished: null, outcome: "pending" });
+        row = insert(id ?? crypto.randomUUID(), { action, target, started, finished: null, outcome: "pending" });
       } catch {
         throw new PodiumApiError("The write was not sent because its draft was already sent or cancelled.");
       }
@@ -104,12 +119,7 @@ export function memoryAudit(now: () => number = Date.now): { audit: WriteAuditor
     },
 
     async findRecentWrite(action, targetId, windowMs) {
-      const since = now() - windowMs;
-      let latest: LoggedWrite | undefined;
-      for (const row of rows.values()) {
-        if (row.action === action && row.target === targetId && row.started >= since && row.outcome !== "failed" && row.started >= (latest?.started ?? 0)) latest = row;
-      }
-      return latest ? { started_at: iso(latest.started), outcome: latest.outcome as "pending" | "ok" | "unconfirmed" } : null;
+      return recent(action, targetId, now() - windowMs);
     },
 
     draftLog: {
