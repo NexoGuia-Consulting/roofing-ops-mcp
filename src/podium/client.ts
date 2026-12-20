@@ -27,7 +27,7 @@ const DEFAULT_PAGE = 10;
  * For sends the auditor must reserve the target atomically before write(),
  * throwing RepeatSendError when a recent attempt holds the reservation.
  */
-export type WriteAuditor = <T>(action: string, targetId: string | null, write: () => Promise<T>, flag?: string, id?: string) => Promise<T>;
+export type WriteAuditor = <T>(action: string, targetId: string | null, write: () => Promise<T>, flag?: string, id?: string, alternate?: string) => Promise<T>;
 const NO_AUDIT: WriteAuditor = (_action, _target, write) => write();
 
 /** The draft was consumed but another send won the company-wide audit reservation. */
@@ -48,7 +48,7 @@ export interface RecentWrite {
  * `windowMs` whose outcome is pending, ok or unconfirmed (a failed one sent
  * nothing); null when there is none. Must throw when the log cannot be read.
  */
-export type RecentWriteLookup = (action: string, targetId: string, windowMs: number) => Promise<RecentWrite | null>;
+export type RecentWriteLookup = (action: string, targetId: string, windowMs: number, alternate?: string) => Promise<RecentWrite | null>;
 
 /** The audit row a message draft left: its send, or its cancel. `at`: when it finished, or else started (ISO UTC). */
 export type DraftRecord =
@@ -1255,11 +1255,14 @@ export class PodiumClient {
 
     // The same text is sent once per window: the audit target carries a hash of the stored content (never the text),
     // the same for every draft of that text, so a new draft_id does not reopen the window.
-    const target = `${stored.location_uid}:${mask(stored.channel.identifier)}:${messageContentKey(stored)}`;
+    // Match both existing audit keys without changing what the operator approved.
+    const prefix = `${stored.location_uid}:${mask(stored.channel.identifier)}:`;
+    const target = prefix + messageContentKey(stored);
+    const alternate = prefix + messageContentKey({ ...stored, open_in_inbox: !stored.open_in_inbox });
     if (this.options.findRecentWrite) {
       let earlier: RecentWrite | null;
       try {
-        earlier = await this.options.findRecentWrite(SEND_TOOL, target, REPEAT_SEND_WINDOW_MS);
+        earlier = await this.options.findRecentWrite(SEND_TOOL, target, REPEAT_SEND_WINDOW_MS, alternate);
       } catch {
         throw new PodiumApiError("No message was sent: the audit log could not be checked for an earlier send.");
       }
@@ -1311,7 +1314,7 @@ export class PodiumClient {
         // The audit row records that the recipient was not checked against a record (the flag, never the text).
         stored.recipient.source === "new_recipient" ? "new_recipient" : undefined,
         // The row is named after the draft, so its outcome can be read once the draft is deleted, and a second row for it is refused.
-        id,
+        id, alternate,
       );
     } catch (error) {
       if (error instanceof RepeatSendError) return this.blockedMessage(stored, id, error.earlier, true);

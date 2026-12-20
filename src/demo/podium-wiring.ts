@@ -83,21 +83,21 @@ export function memoryAudit(now: () => number = Date.now): { audit: WriteAuditor
     return row;
   };
 
-  function recent(action: string, targetId: string, since: number) {
+  function recent(action: string, targetId: string, since: number, alternate?: string) {
     let latest: LoggedWrite | undefined;
     for (const row of rows.values()) {
-      if (row.action === action && row.target === targetId && row.started >= since && row.outcome !== "failed" && (!latest || row.started >= latest.started)) latest = row;
+      if (row.action === action && (row.target === targetId || row.target === alternate) && row.started >= since && row.outcome !== "failed" && (!latest || row.started >= latest.started)) latest = row;
     }
     return latest && latest.outcome !== "failed" ? { started_at: iso(latest.started), outcome: latest.outcome } : null;
   }
 
   return {
-    async audit(action, target, write, _flag, id) {
+    async audit(action, target, write, _flag, id, alternate) {
       // No await between the check and insert in this demo instance.
       const started = now();
       if (action === SEND_ACTION) {
         if (!target) throw new PodiumApiError("The message was not sent because its audit target is missing.");
-        const earlier = recent(action, target, started - REPEAT_SEND_WINDOW_MS);
+        const earlier = recent(action, target, started - REPEAT_SEND_WINDOW_MS, alternate);
         if (earlier) throw new RepeatSendError(earlier);
       }
       let row: LoggedWrite;
@@ -118,8 +118,8 @@ export function memoryAudit(now: () => number = Date.now): { audit: WriteAuditor
       }
     },
 
-    async findRecentWrite(action, targetId, windowMs) {
-      return recent(action, targetId, now() - windowMs);
+    async findRecentWrite(action, targetId, windowMs, alternate) {
+      return recent(action, targetId, now() - windowMs, alternate);
     },
 
     draftLog: {

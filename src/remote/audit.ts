@@ -172,7 +172,7 @@ export class AuditingJobNimbusClient extends JobNimbusClient {
  * the attempt is recorded before the request and the write is blocked if that fails.
  */
 export function podiumAuditor(store: AuditStore, email: string, now?: () => Date): WriteAuditor {
-  return async <T>(action: string, targetId: string | null, write: () => Promise<T>, flag?: string, rowId?: string): Promise<T> => {
+  return async <T>(action: string, targetId: string | null, write: () => Promise<T>, flag?: string, rowId?: string, alternate?: string): Promise<T> => {
     // A message sent from a stored draft names its row after the draft; the primary key refuses a second one.
     const id = rowId ?? crypto.randomUUID();
     // `flag` is a short fixed marker (e.g. new_recipient), never record text; it goes in `detail`, ahead of any error.
@@ -187,14 +187,14 @@ export function podiumAuditor(store: AuditStore, email: string, now?: () => Date
           `INSERT INTO audit_log (id, started_at, email, action, target_id, outcome, detail, trace_id)
            SELECT ?1, strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(?2, 'now')), ?3, ?4, ?5, 'pending', ?6, ?7
            WHERE NOT EXISTS (
-             SELECT 1 FROM audit_log WHERE action = ?4 AND target_id = ?5
+             SELECT 1 FROM audit_log WHERE action = ?4 AND target_id IN (?5, ?9)
                AND started_at >= strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(?2, 'now'), ?8)
                AND outcome IN ('pending', 'ok', 'unconfirmed')
            )`
-        ).bind(id, now?.().toISOString() ?? null, email, action, targetId, marker, currentTraceId(), `-${REPEAT_SEND_WINDOW_MS / 1000} seconds`).run();
+        ).bind(id, now?.().toISOString() ?? null, email, action, targetId, marker, currentTraceId(), `-${REPEAT_SEND_WINDOW_MS / 1000} seconds`, alternate ?? targetId).run();
         if (!changedOne(result)) {
           // A second read can explain a refusal, never authorize a send.
-          const earlier = await recentWriteLookup(store, now)(action, targetId, REPEAT_SEND_WINDOW_MS);
+          const earlier = await recentWriteLookup(store, now)(action, targetId, REPEAT_SEND_WINDOW_MS, alternate);
           if (earlier) throw new RepeatSendError(earlier);
           throw new Error("Missing send reservation.");
         }
@@ -238,11 +238,11 @@ const BLOCKING_OUTCOMES: ReadonlySet<string> = new Set(["pending", "ok", "unconf
  * so the caller fails closed. Rows store ISO UTC times, so text order is time order.
  */
 export function recentWriteLookup(store: AuditStore, now: () => Date = () => new Date()): RecentWriteLookup {
-  return async (action: string, targetId: string, windowMs: number): Promise<RecentWrite | null> => {
+  return async (action: string, targetId: string, windowMs: number, alternate?: string): Promise<RecentWrite | null> => {
     const since = new Date(now().getTime() - windowMs).toISOString();
     const row = await store
-      .prepare("SELECT started_at, outcome FROM audit_log WHERE action = ? AND target_id = ? AND started_at >= ? AND outcome IN ('pending', 'ok', 'unconfirmed') ORDER BY started_at DESC LIMIT 1")
-      .bind(action, targetId, since)
+      .prepare("SELECT started_at, outcome FROM audit_log WHERE action = ? AND target_id IN (?, ?) AND started_at >= ? AND outcome IN ('pending', 'ok', 'unconfirmed') ORDER BY started_at DESC LIMIT 1")
+      .bind(action, targetId, alternate ?? targetId, since)
       .first();
     if (row === null || row === undefined) return null;
     const { started_at: startedAt, outcome } = row as { started_at?: unknown; outcome?: unknown };
