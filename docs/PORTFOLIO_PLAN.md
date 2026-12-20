@@ -7,26 +7,20 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 
 ## Current handoff
 
-- **P04 · Ready for Review** on `fix/p04-podium-send-reservation` from
-  `52c06e130b88d89238d39352dba79446609e6f2f`. Integration pending.
-- **Prior evidence** P03 merged in [PR #6](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/6).
-  [Main passed](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50560720218)
-  after the workflow update in PR #7. BASE-01 and BASE-02 remain open.
-- **P04 evidence** The synchronized tests in `tests/podium-reservation.test.ts`
-  and `tests/workers/podium-reservation.test.ts` each reproduced two message
-  POSTs. Both now count one across card and text drafts. The Worker test
-  uses separate operators and local D1. All provider responses are simulated.
-- **Decision** `src/remote/audit.ts` reserves the masked target with a
-  conditional audit insert. `src/demo/podium-wiring.ts` checks and inserts
-  synchronously. `src/podium/client.ts` reports the conflict. See
-  [sending rules](PODIUM.md#rules-for-sending) for spent drafts, unknown
-  outcomes and the inclusive window. No migration or catalog change.
-- **Checks** `./scripts/session.sh verify` passed on `65e62be` with both
-  type checks, 2,348 Node and 113 Workers tests, build, smoke (readonly 16,
-  ops 34, demo 52 tools and 15 calls) and whitespace checks. Only this
-  handoff and queue changed afterwards. No local blocker or pending edits.
-- **Next** Verify the reviewed PR and main checks before closing P04.
-  R01 remains a separate review.
+- **R01 · Ready for Review** on `review/r01-write-reliability` from
+  `ea9c61cc9b66202d0560fb1d9ef020199f2b26ca`. Integration pending.
+- **P04 completed** in [PR #8](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/8).
+  [Main passed](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50562881141).
+  BASE-01 and BASE-02 remain open.
+- **Evidence** [R01 report](R01.md) and [offline probes](R01_PROBES.md).
+  All 17 additional observations reproduced on the reviewed tree.
+  Four high, two medium and one low finding. Documentation only.
+- **Checks** `./scripts/session.sh verify` passed with both type checks,
+  2,348 Node and 113 Workers tests, build, all smoke profiles and Git
+  whitespace checks. Only this handoff and queue changed afterwards.
+- **Next** Verify the report PR and main CI. Before P05, review R01-01
+  through R01-04 with the maintainer, including how to handle retries ahead of P07.
+  Keep fixes separate. No further task started.
 
 **Historical evidence only.** The original v0.1.0 review on `work` at
 `16bded8` used the same tree as `origin/main` at `ca19bfe` under a different
@@ -42,8 +36,8 @@ that review and need offline regression tests. No model score was measured.
 | P01 | Public story and runnable first example | P00 | Completed |
 | P02 | Reliable Podium list reads | P01 | Completed |
 | P03 | Single-use JobNimbus confirmations | P02 | Completed |
-| P04 | Concurrent Podium send protection | P03 | Ready for Review |
-| R01 | Independent review of duplicate prevention | P04 | Pending |
+| P04 | Concurrent Podium send protection | P03 | Completed |
+| R01 | Independent review of duplicate prevention | P04 | Ready for Review |
 | P05 | Explicit approval for Podium contact changes | R01, P02 | Pending |
 | P06 | Field privacy and permission boundaries | P05 | Pending |
 | P07 | Write retry contract | P06 | Pending |
