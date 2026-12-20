@@ -84,7 +84,8 @@ interface SealedDraft {
 const isIsoTime = (value: unknown): value is string => typeof value === "string" && Number.isFinite(Date.parse(value));
 
 /** The draft store on D1 (AUDIT_DB) for one coworker. Every failure throws, so callers fail closed. */
-export function d1DraftStore(db: DraftDb, secret: string, email: string, now: () => Date = () => new Date()): PendingDraftStore {
+export function d1DraftStore(db: DraftDb, secret: string, email: string, clock?: () => Date): PendingDraftStore {
+  const now = clock ?? (() => new Date());
   const owner = email.trim().toLowerCase();
   return {
     async create(tool, draft) {
@@ -131,10 +132,11 @@ export function d1DraftStore(db: DraftDb, secret: string, email: string, now: ()
     },
 
     async consume(tool, id) {
-      const at = now().toISOString();
+      // D1 evaluates both timestamps at execution. Only tests inject a clock.
+      const at = clock?.().toISOString() ?? null;
       const result = await db
-        .prepare("UPDATE pending_drafts SET used_at = ?, payload = '' WHERE id = ? AND email = ? AND tool = ? AND used_at IS NULL AND expires_at > ?")
-        .bind(at, id, owner, tool, at)
+        .prepare("UPDATE pending_drafts SET used_at = strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(?1, 'now')), payload = '' WHERE id = ?2 AND email = ?3 AND tool = ?4 AND used_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(?1, 'now'))")
+        .bind(at, id, owner, tool)
         .run();
       const changes = (result as { meta?: { changes?: unknown } } | null | undefined)?.meta?.changes;
       if (changes === 1) return true;

@@ -89,7 +89,8 @@ so it has the most checks:
 5. **The same text is not sent twice** to the same person within 15 minutes,
    even from another draft. An attempt with an unknown outcome counts as sent.
 6. **The draft is spent before the send**, in one atomic update. A send that
-   fails does not free it.
+   fails does not free it. Send and cancel both require expiry strictly after
+   the D1 execution time, including time spent waiting for the update.
 7. **The audit row comes first.** If it cannot be written, nothing is sent. It
    keeps a masked recipient and a hash of the content, never the text.
 

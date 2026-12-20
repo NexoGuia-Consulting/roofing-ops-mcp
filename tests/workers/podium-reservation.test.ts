@@ -21,12 +21,12 @@ beforeEach(async () => {
   });
 });
 
-function office() {
+function office(db = env.AUDIT_DB) {
   const p = podiumProvider();
   const owner = crypto.randomUUID() + "@summit-roofing.example";
   const other = crypto.randomUUID() + "@summit-roofing.example";
   const settings = {
-    ...env, JOBNIMBUS_API_KEY: "fictional", PODIUM_CLIENT_ID: "client", PODIUM_CLIENT_SECRET: "secret",
+    ...env, AUDIT_DB: db, JOBNIMBUS_API_KEY: "fictional", PODIUM_CLIENT_ID: "client", PODIUM_CLIENT_SECRET: "secret",
     PODIUM_TOKEN_KEY: key, USER_ROLES: JSON.stringify({ [owner]: "ops", [other]: "ops" }),
   };
   async function call(name: string, args: object, user = owner) {
@@ -209,4 +209,42 @@ it.each([422, 503])("keeps Podium echoes out of tool and audit on %i", async (st
   expect(result.error).toContain(String(status));
   expect(rows).toEqual([expect.objectContaining({ outcome: status === 422 ? "failed" : "unconfirmed" })]);
   for (const value of privateValues) expect(JSON.stringify([result, rows])).not.toContain(value);
+});
+
+it.each([approve, "podium_cancel_message_draft"])("rejects %s when expiry passes after binding", async (tool) => {
+  const db = env.AUDIT_DB;
+  let expiredAtRun = false;
+  const delayed = {
+    prepare(sql: string) {
+      const statement = db.prepare(sql);
+      if (!sql.startsWith("UPDATE pending_drafts SET used_at")) return statement;
+      return {
+        bind(...args: unknown[]) {
+          const bound = statement.bind(...args);
+          return {
+            async run() {
+              const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+              const changed = await db.prepare(`UPDATE pending_drafts
+                SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','+0.1 seconds')
+                WHERE id = ? AND expires_at > ${now}`).bind(args[1]).run();
+              if (changed.meta.changes !== 1) throw new Error("Expected a valid draft at bind time.");
+              await new Promise((resolve) => setTimeout(resolve, 180));
+              expiredAtRun = await db.prepare(`SELECT expires_at <= ${now} AS expired FROM pending_drafts WHERE id = ?`)
+                .bind(args[1]).first("expired") === 1;
+              return bound.run();
+            },
+          };
+        },
+      };
+    },
+  } as D1Database;
+  const { p, call } = office(delayed);
+  const { draft_id } = await call(preview, message);
+  const result = await call(tool, { draft_id });
+  expect(expiredAtRun).toBe(true);
+  expect(await db.prepare("SELECT used_at FROM pending_drafts WHERE id = ?").bind(draft_id).first()).toEqual({ used_at: null });
+  expect(p.posts).toHaveLength(0);
+  expect(await audit()).toEqual([]);
+  if (tool === approve) expect(result.error).toMatch(/expired/);
+  else expect(result.state).toBe("expired");
 });
