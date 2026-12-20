@@ -73,13 +73,16 @@ describe("demo write log", () => {
   it("looks back only over the window, and at the latest write of that action and target", async () => {
     const { audit, findRecentWrite, wait } = log();
     await audit(SEND, "target-1", async () => 1);
-    wait(1_000);
+    // Both sends fit the lookup window, with the second past the repeat block.
+    const window = 20 * 60_000;
+    const gap = 16 * 60_000;
+    wait(gap);
     await audit(SEND, "target-1", async () => 2);
-    expect(await findRecentWrite(SEND, "target-1", 60_000)).toEqual({ started_at: iso(START + 1_000), outcome: "ok" });
-    expect(await findRecentWrite(SEND, "target-2", 60_000)).toBeNull();
-    expect(await findRecentWrite("podium_create_contact", "target-1", 60_000)).toBeNull();
-    wait(60_001);
-    expect(await findRecentWrite(SEND, "target-1", 60_000)).toBeNull();
+    expect(await findRecentWrite(SEND, "target-1", window)).toEqual({ started_at: iso(START + gap), outcome: "ok" });
+    expect(await findRecentWrite(SEND, "target-2", window)).toBeNull();
+    expect(await findRecentWrite("podium_create_contact", "target-1", window)).toBeNull();
+    wait(window + 1);
+    expect(await findRecentWrite(SEND, "target-1", window)).toBeNull();
   });
 
   it("does not count a failed write, but does count one whose outcome is unknown", async () => {

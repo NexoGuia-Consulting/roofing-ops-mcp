@@ -1,0 +1,140 @@
+import { applyD1Migrations, env } from "cloudflare:test";
+import { beforeEach, expect, it } from "vitest";
+import { podiumAuditor } from "../../src/remote/audit.js";
+import { REPEAT_SEND_WINDOW_MS } from "../../src/podium/client.js";
+import { handleMcpRequest } from "../../src/remote/mcp-handler.js";
+import { PodiumTokenStore } from "../../src/podium/tokens.js";
+import { message, podiumProvider } from "../support/podium-sends.js";
+
+const key = "invented-podium-test-key-0123456789abcdef";
+const send = "podium_send_message";
+const approve = "podium_send_approved_message";
+const preview = "podium_preview_message";
+const audit = async () => (await env.AUDIT_DB.prepare("SELECT * FROM audit_log").all()).results;
+
+beforeEach(async () => {
+  await applyD1Migrations(env.AUDIT_DB, env.TEST_MIGRATIONS);
+  await env.AUDIT_DB.prepare("DELETE FROM audit_log").run();
+  await new PodiumTokenStore(env.OAUTH_KV, key).save({
+    access_token: "fictional", refresh_token: "refresh", expires_at: Date.now() + 3600_000,
+    connected_by: "admin@summit-roofing.example", connected_at: new Date().toISOString(),
+  });
+});
+
+function office() {
+  const p = podiumProvider();
+  const owner = crypto.randomUUID() + "@summit-roofing.example";
+  const other = crypto.randomUUID() + "@summit-roofing.example";
+  const settings = {
+    ...env, JOBNIMBUS_API_KEY: "fictional", PODIUM_CLIENT_ID: "client", PODIUM_CLIENT_SECRET: "secret",
+    PODIUM_TOKEN_KEY: key, USER_ROLES: JSON.stringify({ [owner]: "ops", [other]: "ops" }),
+  };
+  async function call(name: string, args: object, user = owner) {
+    const request = new Request("https://mcp.example/mcp", {
+      method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+    });
+    const response = await handleMcpRequest(request, settings, user, p.fetch);
+    const { result } = await response.json<{ result: { isError?: boolean; content: { text: string }[] } }>();
+    const text = result.content[0]!.text;
+    return result.isError ? { error: text } : JSON.parse(text);
+  }
+  return { p, call, owner, other };
+}
+
+it("shares one reservation across operators and separate card and text requests", async () => {
+  const { p, call, other } = office();
+  const card = await call(preview, message);
+  const text = await call(send, message, other);
+  expect(card.draft_id, JSON.stringify(card)).toBeTruthy();
+  expect(text.draft_id).not.toBe(card.draft_id);
+  p.overlap();
+  const results = await Promise.all([
+    call(approve, { draft_id: card.draft_id }),
+    call(send, { confirm: true, draft_id: text.draft_id }, other),
+  ]);
+  expect(p.arrivals).toBe(2);
+  expect(p.posts).toEqual(["/v4/messages"]);
+  expect(results.map((r) => r.status).sort()).toEqual(["blocked_already_sent", "sent_to_podium"]);
+  const rows = await audit();
+  expect(rows).toEqual([expect.objectContaining({ action: send, outcome: "ok", target_id: expect.stringMatching(/:\*\*\*0100:d[0-9a-f]{8}$/) })]);
+  expect(JSON.stringify(rows)).not.toContain(message.body);
+  expect(JSON.stringify(rows)).not.toContain(message.to);
+});
+
+it("keeps draft ownership and cancellation separate from the company repeat window", async () => {
+  const { p, call, other } = office();
+  const { draft_id } = await call(preview, message);
+  expect((await call(approve, { draft_id }, other)).error).toMatch(/no draft/);
+  expect(await call("podium_cancel_message_draft", { draft_id })).toMatchObject({ state: "cancelled" });
+  expect((await call(approve, { draft_id })).error).toMatch(/already used/);
+  expect(p.posts).toEqual([]);
+  const a = await call(preview, message);
+  const b = await call(preview, { ...message, to: "+15555550101" }, other);
+  p.overlap();
+  const results = await Promise.all([call(approve, { draft_id: a.draft_id }), call(approve, { draft_id: b.draft_id }, other)]);
+  expect(results.map((r) => r.status)).toEqual(["sent_to_podium", "sent_to_podium"]);
+  expect(p.posts).toHaveLength(2);
+  const rows = await audit();
+  expect(rows.filter((r) => r.action === send)).toHaveLength(2);
+  expect(rows).toContainEqual(expect.objectContaining({ id: draft_id, action: "podium_cancel_message_draft", target_id: null }));
+});
+
+it("blocks a new operator after an unknown send", async () => {
+  const { p, call, other } = office();
+  const { draft_id } = await call(preview, message);
+  p.loseResponse = true;
+  expect((await call(approve, { draft_id })).error).toMatch(/unconfirmed/);
+  const fresh = await call(send, message, other);
+  expect(await call(send, { confirm: true, draft_id: fresh.draft_id }, other)).toMatchObject({
+    status: "blocked_already_sent", earlier_send: { outcome: "unconfirmed" },
+  });
+  expect(p.posts).toHaveLength(1);
+  expect(await audit()).toEqual([expect.objectContaining({ id: draft_id, outcome: "unconfirmed" })]);
+});
+
+it("checks the inclusive millisecond boundary at the conditional insert itself", async () => {
+  const { owner, other } = office();
+  let now = Date.parse("2026-12-10T15:00:00.123Z");
+  const reserve = (email: string) => podiumAuditor(env.AUDIT_DB, email, () => new Date(now));
+  let attempts = 0;
+  const write = async () => ++attempts;
+  await reserve(owner)(send, "masked", write);
+  now += REPEAT_SEND_WINDOW_MS;
+  await expect(reserve(other)(send, "masked", write)).rejects.toMatchObject({ earlier: { outcome: "ok" } });
+  expect(attempts).toBe(1);
+  now += 1;
+  expect(await reserve(other)(send, "masked", write)).toBe(2);
+});
+
+it.each(["IGNORE", "ABORT, 'unavailable'"])("requires one inserted row even on D1 RAISE(%s)", async (failure) => {
+  const { p, call } = office();
+  const { draft_id } = await call(preview, message);
+  await env.AUDIT_DB.prepare(`CREATE TRIGGER refuse_send BEFORE INSERT ON audit_log
+    WHEN NEW.action = 'podium_send_message' BEGIN SELECT RAISE(${failure}); END`).run();
+  try {
+    expect((await call(approve, { draft_id })).error).toMatch(/audit log is unavailable/);
+    expect(p.posts).toEqual([]);
+    expect(await audit()).toEqual([]);
+  } finally {
+    await env.AUDIT_DB.prepare("DROP TRIGGER refuse_send").run();
+  }
+});
+
+it("keeps the pending reservation if the final audit update fails", async () => {
+  const { p, call, other } = office();
+  const { draft_id } = await call(preview, message);
+  await env.AUDIT_DB.prepare(`CREATE TRIGGER keep_pending BEFORE UPDATE ON audit_log
+    WHEN OLD.action = 'podium_send_message' BEGIN SELECT RAISE(ABORT, 'unavailable'); END`).run();
+  try {
+    expect(await call(approve, { draft_id })).toMatchObject({ status: "sent_to_podium" });
+    const fresh = await call(send, message, other);
+    expect(await call(send, { confirm: true, draft_id: fresh.draft_id }, other)).toMatchObject({
+      status: "blocked_already_sent", earlier_send: { outcome: "pending" },
+    });
+    expect(p.posts).toHaveLength(1);
+    expect(await audit()).toEqual([expect.objectContaining({ id: draft_id, outcome: "pending" })]);
+  } finally {
+    await env.AUDIT_DB.prepare("DROP TRIGGER keep_pending").run();
+  }
+});

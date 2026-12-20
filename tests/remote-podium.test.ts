@@ -61,6 +61,16 @@ class MemoryAudit implements AuditStore {
             if (this.failInsert) throw new Error("d1 down");
             // `id` is the primary key.
             if (this.rows.has(String(values[0]))) throw new Error("UNIQUE constraint failed: audit_log.id");
+            if (query.includes("WHERE NOT EXISTS")) {
+              const [id, at, email, action, target_id, detail, trace_id, window] = values;
+              expect(window).toBe("-900 seconds");
+              const started_at = String(at ?? new Date().toISOString());
+              const since = new Date(Date.parse(started_at) - 900_000).toISOString();
+              const blocked = [...this.rows.values()].some((row) => row.action === action && row.target_id === target_id
+                && String(row.started_at) >= since && ["pending", "ok", "unconfirmed"].includes(String(row.outcome)));
+              if (!blocked) this.rows.set(String(id), { started_at, email, action, target_id, outcome: "pending", detail, trace_id });
+              return { success: true, meta: { changes: blocked ? 0 : 1 } };
+            }
             const { table, row } = insertedRow(query, values);
             expect(table).toBe("audit_log");
             this.rows.set(String(row.id), { target_id: null, detail: null, ...row });
