@@ -521,7 +521,7 @@ it cannot be recorded, it is not sent.
 | `podium_preview_message` | Saves a draft of a text or email and shows it in a card, in apps that draw MCP Apps cards. |
 | `podium_send_message` | In every other app: saves the draft, then sends it with `confirm=true` and its `draft_id`. |
 | `podium_update_contact` | Changes a contact, with a draft that shows the current and the new value of each field. |
-| `podium_create_contact` | Creates a contact. Podium updates an existing one with the same phone or email. |
+| `podium_create_contact` | Drafts a possible upsert. Show the match and proposed fields, then [confirm after approval](PODIUM.md#contact-approval) with only `confirm=true` and `draft_id`. Acceptance is unverified. |
 | `podium_create_conversation_note` | Adds an internal note that the customer does not see. |
 | `podium_create_appointment` | Not offered by default: it needs the extra scope `write_appointments`. |
 

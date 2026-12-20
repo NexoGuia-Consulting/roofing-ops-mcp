@@ -1,3 +1,4 @@
+import { checkedMatch, CREATE_TOOL, contactProposal, type CreateContactInput } from "./contact-create.js";
 import { PodiumApiError, podiumDiagnostic, safePodiumErrorMessage } from "./errors.js";
 import { COMPANY } from "../business/profile.js";
 import { JobNimbusApiError, safeJobNimbusErrorMessage } from "../jobnimbus/errors.js";
@@ -118,9 +119,9 @@ export interface PodiumClientOptions {
    */
   findRecentWrite?: RecentWriteLookup;
   /**
-   * Stored drafts of podium_send_message and podium_update_contact, bound to
-   * the signed-in coworker (D1 on the remote Worker). Without it neither tool
-   * saves, sends or changes anything.
+   * Stored drafts of message sends and contact writes, bound to
+   * the signed-in coworker (D1 on the remote Worker). Without it these tools
+   * cannot save drafts or write to Podium.
    */
   drafts?: PendingDraftStore;
   /** The audit log's memory of message drafts (D1 on the remote Worker). Without it the state of a draft cannot be read. */
@@ -513,7 +514,8 @@ function officeTimeOf(iso: string, rounding: "floor" | "ceil", offsetMs = 0, fal
 }
 export interface ConversationNoteInput { conversation_uid: string; body: string; sender_name?: string }
 export interface ContactAddressInput { line1?: string; line2?: string; city?: string; state?: string; postal_code?: string; country?: string }
-export interface CreateContactInput { name: string; location_uids: string[]; phone?: string; email?: string; address?: ContactAddressInput }
+export type { CreateContactInput } from "./contact-create.js";
+
 /**
  * podium_update_contact: a draft needs identifier and at least one
  * field; with confirm=true only draft_id is needed, and any field given must
@@ -646,6 +648,13 @@ function contactFieldValue(contact: PodiumContact, field: ContactField): unknown
     case "address": return contact.address;
     case "location_uids": return [...contact.location_uids].sort();
   }
+}
+
+function contactSnapshot(contact: PodiumContact) {
+  return {
+    uid: contact.uid, name: contact.name, phone: contactChannels(contact, "phone"), email: contactChannels(contact, "email"),
+    address: contact.address, location_uids: [...contact.location_uids].sort(),
+  };
 }
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -1413,20 +1422,83 @@ export class PodiumClient {
     return { status: "note_added", conversation_uid: input.conversation_uid, sender_name: senderName, note: "Internal note: visible to the team's Podium users, not sent to the customer." };
   }
 
+  /** Check both identifiers independently, including which one found the contact. */
+  private async upsertPreview(after: ContactChanges) {
+    let before: ReturnType<typeof contactSnapshot> | null = null;
+    const matched_by: string[] = [];
+    for (const field of ["phone", "email"] as const) {
+      const identifier = after[field];
+      if (!identifier) continue;
+      let response: Envelope;
+      try {
+        response = await this.request("GET", `/contacts/${encodeURIComponent(identifier)}`);
+      } catch (error) {
+        // A missing route or unreadable error is not evidence of a new contact.
+        if (error instanceof PodiumApiError && error.status === 404 && error.diagnostic === "Podium error code=resource_not_found.") continue;
+        throw error;
+      }
+      const raw = checkedMatch(response.data, !!after.address);
+      const current = contactSnapshot(sanitizeContact(raw));
+      if (!current[field].includes(identifier)) throw new PodiumApiError("Podium returned a different contact. Nothing was changed.");
+      if (before && before.uid !== current.uid) {
+        throw new PodiumApiError("Phone and email match different Podium contacts. Resolve the conflict before drafting. Nothing was changed.");
+      }
+      if (before && !sameJson(before, current)) throw new PodiumApiError("Inconsistent Podium contact reads. Nothing was changed.");
+      before = current;
+      matched_by.push(field);
+    }
+    // A 404 must agree with the other lookup's list of channels.
+    for (const field of ["phone", "email"] as const) {
+      const identifier = after[field];
+      if (identifier && before?.[field].includes(identifier) && !matched_by.includes(field)) {
+        throw new PodiumApiError("Inconsistent Podium contact reads. Nothing was changed.");
+      }
+    }
+    return { matched_by, before, after };
+  }
+
   async createContact(input: CreateContactInput) {
-    if (!input.phone && !input.email) throw new PodiumApiError("Give a phone or an email so Podium can reach the contact.");
-    const phone = input.phone ? normalizePhone(input.phone) : undefined;
-    const email = input.email?.trim().toLowerCase();
-    if (email && !EMAIL.test(email)) throw new PodiumApiError("Invalid email address.");
-    await this.audit("podium_create_contact", phone ? mask(phone) : mask(email ?? ""), () =>
-      this.request("POST", "/contacts", {}, { name: input.name, locations: input.location_uids, phoneNumber: phone, email, address: addressBody(input.address) }),
-    );
+    const drafts = this.options.drafts;
+    if (!drafts || !this.hasScope("read_contacts") || !this.hasScope("write_contacts")) {
+      throw new PodiumApiError("Contact creation requires a draft store and both contact scopes. Nothing was changed.");
+    }
+    const { confirm, draft_id, ...fields } = input;
+    if (confirm === true) {
+      if (Object.keys(fields).length) throw new PodiumApiError("Confirm with only confirm=true and draft_id. Draft changed fields separately.");
+      const { id, draft } = await this.loadContactDraft(drafts, CREATE_TOOL, draft_id);
+      const parsed = contactProposal.safeParse(isRecord(draft) ? draft.after : null);
+      if (!parsed.success) throw new PodiumApiError("Unreadable contact draft. Nothing was changed.");
+      const after = contactChanges(parsed.data);
+      const current = await this.upsertPreview(after);
+      if (!sameJson(current, draft)) {
+        return { status: "blocked_changed_since_draft", next_step: "Contact matches or values changed. Nothing was sent. Request and approve a new draft." };
+      }
+      await this.consumeContactDraft(drafts, CREATE_TOOL, id);
+      await this.audit(CREATE_TOOL, mask(after.phone ?? after.email!), () =>
+        this.request("POST", "/contacts", {}, {
+          name: after.name, locations: after.location_uids, phoneNumber: after.phone, email: after.email, address: addressBody(after.address),
+        }),
+      );
+      return {
+        status: "accepted", verified: false,
+        note: "Podium accepted an asynchronous upsert. Creation or modification is unverified. Check all identifiers and fields with podium_get_contact before reporting success or drafting again.",
+      };
+    }
+
+    const parsed = contactProposal.safeParse(fields);
+    if (draft_id !== undefined || !parsed.success) {
+      throw new PodiumApiError("A new draft needs name, location_uids and a phone or email. Omit draft_id.");
+    }
+    const preview = await this.upsertPreview(contactChanges(parsed.data));
+    let saved;
+    try {
+      saved = await drafts.create(CREATE_TOOL, preview);
+    } catch {
+      throw new PodiumApiError("The contact draft could not be saved. Nothing was changed.");
+    }
     return {
-      status: "accepted",
-      name: input.name,
-      phone: phone ?? null,
-      email: email ?? null,
-      note: "Podium processes contacts asynchronously (202). If a contact with the same phone or email already exists, Podium updates it instead of creating a duplicate. Read it back with podium_get_contact.",
+      status: "draft_not_sent", ...preview, draft_id: saved.id, expires_at_local: officeTimeOf(saved.expires_at, "floor"),
+      next_step: "Nothing was sent. Show the match, current values and proposed fields. Podium may overwrite a matching contact even if none was found now. Wait for explicit approval in a later message before confirming this single-use draft.",
     };
   }
 
@@ -1508,13 +1580,12 @@ export class PodiumClient {
     };
   }
 
-  private async confirmContactUpdate(drafts: PendingDraftStore, input: UpdateContactInput) {
-    const id = input.draft_id;
+  private async loadContactDraft(drafts: PendingDraftStore, tool: string, id?: string) {
     if (!id) throw new PodiumApiError("confirm=true needs the draft_id that a draft call (without confirm) returns. Nothing was changed.");
     if (!STORED_DRAFT_ID_PATTERN.test(id)) throw new PodiumApiError("Unknown draft_id form. Nothing was changed.");
     let loaded: LoadedDraft;
     try {
-      loaded = await drafts.load(UPDATE_TOOL, id);
+      loaded = await drafts.load(tool, id);
     } catch {
       throw new PodiumApiError("Nothing was changed: the stored draft could not be read. A new draft is needed.");
     }
@@ -1527,7 +1598,24 @@ export class PodiumClient {
     if (loaded.state === "expired") {
       throw new PodiumApiError(`Nothing was changed: this draft expired at ${officeTimeOf(loaded.expires_at, "floor")}. A new draft is needed.`);
     }
-    const stored = storedContactDraft(loaded.draft);
+    return { id, draft: loaded.draft };
+  }
+
+  private async consumeContactDraft(drafts: PendingDraftStore, tool: string, id: string) {
+    let consumed: boolean;
+    try {
+      consumed = await drafts.consume(tool, id);
+    } catch {
+      throw new PodiumApiError("Nothing was changed: the draft could not be marked as used.");
+    }
+    if (!consumed) {
+      throw new PodiumApiError("Nothing was changed: this draft was used or expired a moment ago; each draft can be used once. Read the contact with podium_get_contact before drafting the change again.");
+    }
+  }
+
+  private async confirmContactUpdate(drafts: PendingDraftStore, input: UpdateContactInput) {
+    const { id, draft } = await this.loadContactDraft(drafts, UPDATE_TOOL, input.draft_id);
+    const stored = storedContactDraft(draft);
 
     // Fields given with the confirm must equal the stored ones; a difference makes a new stored draft and changes nothing.
     const given = contactChanges(input);
@@ -1545,15 +1633,7 @@ export class PodiumClient {
     if (inPodium.length > 0) return this.saveContactDraft(drafts, stored.identifier, stored.changes, contact, { in_podium: inPodium });
 
     // Single use: the draft is marked used before the write, and a failed write does not free it.
-    let consumed: boolean;
-    try {
-      consumed = await drafts.consume(UPDATE_TOOL, id);
-    } catch {
-      throw new PodiumApiError("Nothing was changed: the draft could not be marked as used.");
-    }
-    if (!consumed) {
-      throw new PodiumApiError("Nothing was changed: this draft was used or expired a moment ago; each draft can be used once. Read the contact with podium_get_contact before drafting the change again.");
-    }
+    await this.consumeContactDraft(drafts, UPDATE_TOOL, id);
 
     const { changes } = stored;
     const body = { name: changes.name, phoneNumber: changes.phone, email: changes.email, address: addressBody(changes.address), locations: changes.location_uids };

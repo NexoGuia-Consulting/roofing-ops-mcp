@@ -211,7 +211,21 @@ it.each([422, 503])("keeps Podium echoes out of tool and audit on %i", async (st
   for (const value of privateValues) expect(JSON.stringify([result, rows])).not.toContain(value);
 });
 
-it.each([approve, "podium_cancel_message_draft"])("rejects %s when expiry passes after binding", async (tool) => {
+const create = "podium_create_contact";
+const proposal = { name: "Nora Sample", phone: message.to, location_uids: [message.location_uid] };
+
+function contacts(db = env.AUDIT_DB) {
+  const officeTools = office(db);
+  const { p } = officeTools;
+  const original = p.fetch;
+  p.fetch = async (url, init) => {
+    const response = await original(url, init);
+    return init?.method === "GET" ? Response.json({ code: "resource_not_found" }, { status: 404 }) : response;
+  };
+  return officeTools;
+}
+
+it.each([approve, "podium_cancel_message_draft", create])("rejects %s when expiry passes after binding", async (tool) => {
   const db = env.AUDIT_DB;
   let expiredAtRun = false;
   const delayed = {
@@ -238,14 +252,14 @@ it.each([approve, "podium_cancel_message_draft"])("rejects %s when expiry passes
       };
     },
   } as D1Database;
-  const { p, call } = office(delayed);
-  const { draft_id } = await call(preview, message);
-  const result = await call(tool, { draft_id });
+  const { p, call } = tool === create ? contacts(delayed) : office(delayed);
+  const { draft_id } = tool === create ? await call(create, proposal) : await call(preview, message);
+  const result = await call(tool, tool === create ? { draft_id, confirm: true } : { draft_id });
   expect(expiredAtRun).toBe(true);
   expect(await db.prepare("SELECT used_at FROM pending_drafts WHERE id = ?").bind(draft_id).first()).toEqual({ used_at: null });
   expect(p.posts).toHaveLength(0);
   expect(await audit()).toEqual([]);
-  if (tool === approve) expect(result.error).toMatch(/expired/);
+  if (tool === approve || tool === create) expect(result.error).toMatch(/expired/);
   else expect(result.state).toBe("expired");
 });
 
@@ -279,3 +293,75 @@ for (const table of ["pending_drafts", "audit_log"]) {
     }
   });
 }
+
+it("persists a sealed contact draft for its owner and spends it once across overlapping requests", async () => {
+  const { p, call, owner, other } = contacts();
+  const { draft_id } = await call(create, proposal);
+  const row = () => env.AUDIT_DB.prepare("SELECT email, tool, payload, used_at FROM pending_drafts WHERE id=?").bind(draft_id).first();
+  const pending = await row();
+  expect(pending).toMatchObject({ email: owner, tool: create, used_at: null, payload: expect.any(String) });
+  expect(JSON.stringify(pending)).not.toContain(proposal.name);
+  expect(JSON.stringify(pending)).not.toContain(proposal.phone);
+  const args = { draft_id, confirm: true };
+  expect((await call(create, args, other)).error).toMatch(/no draft/);
+  expect((await call(create, { ...args, extra: true })).error).toBeTruthy();
+  expect(await audit()).toEqual([]);
+  p.overlap();
+  const results = await Promise.all([call(create, args), call(create, args)]);
+  expect(p.arrivals).toBe(2);
+  expect(results).toContainEqual(expect.objectContaining({ status: "accepted", verified: false }));
+  expect(results).toContainEqual(expect.objectContaining({ error: expect.stringMatching(/used or expired/) }));
+  expect(await row()).toMatchObject({ payload: "", used_at: expect.any(String) });
+  expect((await call(create, args)).error).toMatch(/already used/);
+  expect(p.posts).toEqual(["/v4/contacts"]);
+  const rows = await audit();
+  expect(rows).toEqual([expect.objectContaining({ email: owner, action: create, outcome: "ok", target_id: "***0100" })]);
+  expect(JSON.stringify(rows)).not.toContain(proposal.name);
+  expect(JSON.stringify(rows)).not.toContain(proposal.phone);
+});
+
+it.each(["expired", "corrupt", "ignored audit", "ignored consume", "ignored draft"])("blocks contact POST on %s", async mode => {
+  const { p, call } = contacts();
+  const db = env.AUDIT_DB;
+  const ignore = (event: string) => db.prepare(`CREATE TRIGGER refuse_contact BEFORE ${event} BEGIN SELECT RAISE(IGNORE); END`).run();
+  try {
+    if (mode === "ignored draft") await ignore("INSERT ON pending_drafts");
+    const draft = await call(create, proposal);
+    if (mode === "ignored draft") {
+      expect(draft.error).toMatch(/could not be saved/);
+      expect(draft.draft_id).toBeUndefined();
+    } else {
+      const args = { draft_id: draft.draft_id, confirm: true };
+      if (mode === "expired") await db.prepare("UPDATE pending_drafts SET expires_at=created_at WHERE id=?").bind(args.draft_id).run();
+      if (mode === "corrupt") await db.prepare("UPDATE pending_drafts SET payload='' WHERE id=?").bind(args.draft_id).run();
+      if (mode === "ignored consume") await ignore("UPDATE ON pending_drafts");
+      if (mode === "ignored audit") await ignore("INSERT ON audit_log");
+      expect((await call(create, args)).error).toMatch(/expired|could not be read|audit log/);
+      if (mode === "ignored audit") expect((await call(create, args)).error).toMatch(/already used/);
+    }
+    expect(p.posts).toEqual([]);
+    expect(await audit()).toEqual([]);
+  } finally {
+    await db.prepare("DROP TRIGGER IF EXISTS refuse_contact").run();
+  }
+});
+
+it.each([422, 401, "timeout"] as const)("spends the contact draft on %s without replay or provider text", async status => {
+  const { p, call } = contacts();
+  const { draft_id } = await call(create, proposal);
+  const original = p.fetch;
+  p.fetch = async (url, init) => {
+    const response = await original(url, init);
+    if (init?.method !== "POST") return response;
+    if (status === "timeout") throw new DOMException("Timeout", "TimeoutError");
+    return Response.json({ message: proposal.name + proposal.phone }, { status });
+  };
+  const args = { draft_id, confirm: true };
+  const result = await call(create, args);
+  expect(result.error).toBeTruthy();
+  expect((await call(create, args)).error).toMatch(/already used/);
+  expect(p.posts).toEqual(["/v4/contacts"]);
+  const rows = await audit();
+  expect(rows).toEqual([expect.objectContaining({ outcome: status === "timeout" ? "unconfirmed" : "failed" })]);
+  for (const value of [proposal.phone, proposal.name]) expect(JSON.stringify({ result, rows })).not.toContain(value);
+});

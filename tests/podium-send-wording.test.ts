@@ -100,6 +100,8 @@ describe("Podium send wording", () => {
     expect(instructions).toContain("podium_send_message first returns a draft with a draft_id and sends nothing; with confirm=true and that draft_id it sends exactly that draft, which cannot be recalled.");
     // Without a card (voice), the model reads the text aloud and waits.
     expect(instructions).toContain("tell the user the recipient and the exact text (aloud in voice) and wait for a yes in a later message: the request itself is not that yes.");
+    expect(instructions).toContain("Podium contact drafts also require fresh approval. The initial request cannot approve a later draft.");
+    expect(instructions).toContain("podium_create_contact can overwrite a match. Show the draft and wait for explicit approval in a later message before confirming.");
     // The contact update is two-step too.
     expect(instructions).toContain("podium_update_contact also first returns a draft (each field's current and new value) and changes nothing until confirm=true with its draft_id, after the user approves that draft.");
     // The server has no review tool: the instructions name no review reply.

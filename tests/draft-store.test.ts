@@ -121,9 +121,9 @@ describe("stored drafts on the D1 draft store", () => {
     const saved = await store.create(TOOL, DRAFT);
     const row = db.rows.get(saved.id)!;
 
-    db.updateResult = { meta: {} };
+    db.updateResult = { success: true, meta: {} };
     await expect(store.consume(TOOL, saved.id)).rejects.toThrow(/Unexpected answer/);
-    db.updateResult = { meta: { changes: 2 } };
+    db.updateResult = { success: true, meta: { changes: 2 } };
     await expect(store.consume(TOOL, saved.id)).rejects.toThrow(/Unexpected answer/);
 
     const payload = row.payload;

@@ -193,7 +193,7 @@ export const TOOL_LIMIT_RULES: Readonly<Record<KnownToolName, LimitRule>> = {
   podium_cancel_message_draft: "read",
   podium_message_draft_status: "read",
   podium_create_conversation_note: "write",
-  podium_create_contact: "write",
+  podium_create_contact: "write_on_confirm",
   podium_update_contact: "write_on_confirm",
   // Offered only when PODIUM_SCOPES adds write_appointments (off by default); a Podium write all the same.
   podium_create_appointment: "write",

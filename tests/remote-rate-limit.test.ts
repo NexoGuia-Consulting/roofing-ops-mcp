@@ -151,7 +151,7 @@ describe("per-person limits: the bucket of each tool", () => {
       "jobnimbus_update_note:write",
       "jobnimbus_update_task:write",
       "podium_create_appointment:write",
-      "podium_create_contact:write",
+      "podium_create_contact:write_on_confirm",
       "podium_create_conversation_note:write",
       "podium_send_approved_message:text",
       "podium_send_message:text_on_confirm",
@@ -160,7 +160,7 @@ describe("per-person limits: the bucket of each tool", () => {
   });
 
   it("counts a draft as a read and its confirm as a write or a text; previews and the card's status and cancel are reads", () => {
-    for (const tool of ["jobnimbus_create_contact", "jobnimbus_create_job", "jobnimbus_update_job", "jobnimbus_create_work_order", "podium_update_contact"]) {
+    for (const tool of ["jobnimbus_create_contact", "jobnimbus_create_job", "jobnimbus_update_job", "jobnimbus_create_work_order", "podium_create_contact", "podium_update_contact"]) {
       expect(limitBucket(tool, {}), tool).toBe("read");
       expect(limitBucket(tool, { confirm: false }), tool).toBe("read");
       expect(limitBucket(tool, { confirm: "true" }), tool).toBe("read");

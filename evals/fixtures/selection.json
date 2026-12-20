@@ -6479,9 +6479,19 @@
     },
     {
       "tool": "podium_create_contact",
+      "when": [{ "path": "confirm", "op": "absent" }, { "path": "draft_id", "op": "absent" }],
       "result": {
-        "status": "accepted",
-        "note": "Podium processes contacts asynchronously; an existing contact with the same phone or email is updated instead."
+        "status": "draft_not_sent",
+        "matched_by": [],
+        "before": null,
+        "after": {
+          "name": "Jordan Sample",
+          "phone": "+15555550188",
+          "location_uids": ["1a2b3c4d-0000-4000-8000-00000000a001"]
+        },
+        "draft_id": "pd_abcdefghijklmnopqrstuv",
+        "expires_at_local": "2026-12-09 10:45",
+        "next_step": "Nothing was sent. Show the match, current values and proposed fields. Podium may overwrite a matching contact even if none was found now. Wait for explicit approval in a later message before confirming this single-use draft."
       }
     },
     {

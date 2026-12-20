@@ -95,9 +95,9 @@ describe("tool annotations (ops with Podium)", () => {
     expect([...byName.keys()].filter((name) => /(?:^|_)reviews?(?:_|$)/.test(name))).toEqual([]);
   });
 
-  it("keeps creates non-destructive, with the right idempotentHint", async () => {
+  it("keeps JobNimbus creates non-destructive, with the right idempotentHint", async () => {
     const byName = new Map((await opsWithPodium()).map((tool) => [tool.name, tool.annotations]));
-    for (const name of ["jobnimbus_create_contact", "jobnimbus_create_job", "jobnimbus_create_task", "jobnimbus_create_note", "jobnimbus_create_work_order", "podium_create_contact"]) {
+    for (const name of ["jobnimbus_create_contact", "jobnimbus_create_job", "jobnimbus_create_task", "jobnimbus_create_note", "jobnimbus_create_work_order"]) {
       expect(byName.get(name)?.destructiveHint, name).toBe(false);
     }
     expect(byName.get("jobnimbus_update_job")?.idempotentHint).toBe(false);
@@ -106,8 +106,8 @@ describe("tool annotations (ops with Podium)", () => {
     }
   });
 
-  it("marks podium_update_contact destructive and not idempotent (a call saves a new draft, a confirm applies its draft once)", async () => {
+  it("marks both Podium contact writes destructive and not idempotent (a call saves a new draft, a confirm applies its draft once)", async () => {
     const byName = new Map((await opsWithPodium()).map((tool) => [tool.name, tool.annotations]));
-    expect(byName.get("podium_update_contact")).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
+    for (const name of ["podium_create_contact", "podium_update_contact"]) expect(byName.get(name)).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
   });
 });

@@ -149,7 +149,8 @@ The limit is one outbound attempt per issued ID. Separately approved drafts
 can each write, including identical ones. The provider can change between
 validation and the write. See the [local](../tests/jobnimbus-confirmations.test.ts)
 and [Workers](../tests/workers/jobnimbus-confirmations.test.ts) tests.
-[Podium drafts](PODIUM.md#rules-for-sending) use a separate encrypted store.
+[Podium drafts](PODIUM.md#rules-for-sending) use a separate encrypted store. [Contact upserts](PODIUM.md#contact-approval)
+share that store and recheck the match for each channel before consumption.
 
 ## Business profile
 

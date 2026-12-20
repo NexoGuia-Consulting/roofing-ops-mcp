@@ -300,11 +300,27 @@ describe("demo Podium", () => {
     expect(details.map((row) => row.voicemail.transcript).filter(Boolean)).toEqual([expect.stringContaining("Peter Quade")]);
   });
 
+  it.each([{ phone: "555-555-0110" }, { email: "ellen.hartley@example.com" }])(
+    "does not rename a matching contact on the first create call (%j)", async (channel) => {
+      const [office] = (await demo.call("podium_list_locations")).results;
+      const draft = await demo.call("podium_create_contact", { name: "Nora Whitcomb", ...channel, location_uids: [office.uid] });
+      const current = await demo.call("podium_get_contact", { identifier: "+15555550110" });
+      expect(current.contact.name).toBe("Ellen Hartley");
+      expect(draft).toMatchObject({ status: "draft_not_sent", before: { name: "Ellen Hartley" }, after: { name: "Nora Whitcomb" } });
+      const accepted = await demo.call("podium_create_contact", { confirm: true, draft_id: draft.draft_id });
+      expect(accepted).toMatchObject({ status: "accepted", verified: false });
+      const verified = await demo.call("podium_get_contact", { identifier: "+15555550110" });
+      expect(verified.contact).toMatchObject({ uid: current.contact.uid, name: "Nora Whitcomb" });
+    },
+  );
+
   it("notes a conversation, and creates and updates a contact", async () => {
     await demo.call("podium_create_conversation_note", { conversation_uid: WEBB, body: "Compares quotes; call before 5." });
     expect([...demo.backend.podium.notes.values()]).toMatchObject([{ conversationUid: WEBB, senderName: "demo.user@summit-roofing.example" }]);
     const [office] = (await demo.call("podium_list_locations")).results;
-    await demo.call("podium_create_contact", { name: "Nora Whitcomb", phone: "555-555-0139", location_uids: [office.uid] });
+    const draft = await demo.call("podium_create_contact", { name: "Nora Whitcomb", phone: "555-555-0139", location_uids: [office.uid] });
+    expect(draft).toMatchObject({ before: null, matched_by: [] });
+    expect(await demo.call("podium_create_contact", { confirm: true, draft_id: draft.draft_id })).toMatchObject({ status: "accepted", verified: false });
     const { result } = await confirmed("podium_update_contact", { identifier: "+15555550139", email: "nora.whitcomb@example.com" });
     expect(result.status).toBe("accepted");
     const contact = await demo.call("podium_get_contact", { identifier: "nora.whitcomb@example.com" });

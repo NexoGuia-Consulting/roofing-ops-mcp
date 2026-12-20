@@ -1429,25 +1429,44 @@ describe("Podium writes", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("refuses an unsuccessful D1 contact consume even with a misleading change count", async () => {
+    const { store } = await connected();
+    const db = new MemoryDraftDb();
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => json({ code: "resource_not_found" }, 404));
+    const podium = podiumWith(fetchMock, store, undefined, undefined, undefined, undefined, draftsFor(db));
+    const draft = await podium.createContact({ name: "Ana", location_uids: [LOCATION], phone: "5555550100" });
+    if (!("draft_id" in draft)) throw new Error("Missing draft.");
+    db.updateResult = { success: false, meta: { changes: 1 } };
+    await expect(podium.createContact({ confirm: true, draft_id: draft.draft_id })).rejects.toThrow(/could not be marked/);
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET"]);
+  });
+
   it("accepts an empty HTTP 202 body on contact creation", async () => {
     const { store } = await connected();
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 202 }));
-    const result = await podiumWith(fetchMock, store).createContact({ name: "Ana", location_uids: [LOCATION], phone: "5555550100" });
-    expect(result.status).toBe("accepted");
-    expect(fetchMock).toHaveBeenCalledOnce();
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (_, init) => init?.method === "GET"
+      ? json({ code: "resource_not_found" }, 404) : new Response(null, { status: 202 }));
+    const podium = podiumWith(fetchMock, store, undefined, undefined, undefined, undefined, draftsFor());
+    const draft = await podium.createContact({ name: "Ana", location_uids: [LOCATION], phone: "5555550100" });
+    if (!("draft_id" in draft)) throw new Error("Missing draft.");
+    const result = await podium.createContact({ confirm: true, draft_id: draft.draft_id });
+    expect(result).toMatchObject({ status: "accepted", verified: false });
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET", "POST"]);
   });
 
   it("creates notes, contacts and appointments with Podium's field names", async () => {
     const { store } = await connected();
-    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => json({ data: {}, metadata: {} }, 202));
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (_, init) => init?.method === "GET"
+      ? json({ code: "resource_not_found" }, 404) : json({ data: {}, metadata: {} }, 202));
     const { calls, audit } = recordingAudit();
-    const podium = podiumWith(fetchMock, store, audit);
+    const podium = podiumWith(fetchMock, store, audit, undefined, undefined, undefined, draftsFor());
     await podium.createConversationNote({ conversation_uid: CONVERSATION, body: "Called back" });
     expect(call(fetchMock, 0).body).toEqual({ body: "Called back", senderName: "ops@summit-roofing.example" });
-    await podium.createContact({ name: "Ana", location_uids: [LOCATION], phone: "5555550100" });
-    expect(call(fetchMock, 1).body).toMatchObject({ name: "Ana", locations: [LOCATION], phoneNumber: "+15555550100" });
+    const draft = await podium.createContact({ name: "Ana", location_uids: [LOCATION], phone: "5555550100" });
+    if (!("draft_id" in draft)) throw new Error("Missing draft.");
+    await podium.createContact({ confirm: true, draft_id: draft.draft_id });
+    expect(call(fetchMock, 3).body).toMatchObject({ name: "Ana", locations: [LOCATION], phoneNumber: "+15555550100" });
     await podium.createAppointment({ location_uid: LOCATION, contact_name: "Ana", contact_phone: "555 555 0100", datetime: "2026-11-10T14:00:00-05:00", duration_min: 60 });
-    expect(call(fetchMock, 2).body).toMatchObject({ contactPhoneNumber: "+15555550100", datetime: "2026-11-10T19:00:00.000Z", locationUid: LOCATION, durationMin: 60 });
+    expect(call(fetchMock, 4).body).toMatchObject({ contactPhoneNumber: "+15555550100", datetime: "2026-11-10T19:00:00.000Z", locationUid: LOCATION, durationMin: 60 });
     expect(calls.map((entry) => entry.action)).toEqual(["podium_create_conversation_note", "podium_create_contact", "podium_create_appointment"]);
   });
 
