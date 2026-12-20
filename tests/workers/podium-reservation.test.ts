@@ -195,3 +195,18 @@ it.each([401, 408, 429, 503, "timeout"] as const)("attempts one send after appro
   expect((await call(approve, { draft_id })).error).toMatch(/already used/);
   expect(writes).toBe(1);
 });
+
+it.each([422, 503])("keeps Podium echoes out of tool and audit on %i", async (status) => {
+  const { p, call } = office();
+  const { draft_id } = await call(preview, message);
+  const original = p.fetch;
+  const privateValues = [message.body, message.to, "42 Test Lane", "https://files.example/permit", "fake-token-123", "private@example.com"];
+  const echo = privateValues.join(" ");
+  p.fetch = async (url, init) => init?.method === "POST"
+    ? Response.json({ code: "invalid_request_values", message: echo, error: echo }, { status }) : original(url, init);
+  const result = await call(approve, { draft_id });
+  const rows = await audit();
+  expect(result.error).toContain(String(status));
+  expect(rows).toEqual([expect.objectContaining({ outcome: status === 422 ? "failed" : "unconfirmed" })]);
+  for (const value of privateValues) expect(JSON.stringify([result, rows])).not.toContain(value);
+});

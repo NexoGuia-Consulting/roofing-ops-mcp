@@ -143,7 +143,7 @@ export async function requestToken(
     throw new PodiumApiError(
       `Podium token request failed (HTTP ${response.status}).`,
       response.status,
-      podiumDiagnostic(text, [settings.clientSecret, body.refresh_token ?? "", body.code ?? ""]),
+      podiumDiagnostic(text),
     );
   }
   let parsed: Partial<TokenResponse>;

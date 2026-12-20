@@ -60,51 +60,6 @@ export function providerDiagnostic(body: string, apiKey: string): string | undef
   return fields.length ? `Provider diagnostic: the error mentions ${fields.join(", ")}.` : undefined;
 }
 
-/** Longest provider text kept on a rejected write (shown only for a rejected work order create). */
-export const PROVIDER_TEXT_MAX = 300;
-
-/**
- * The provider's own error text, for the one place that shows it (a rejected
- * work order create): the message fields of a JSON body (an `errors` object as
- * "field: message"), or the text of a non-JSON body without HTML tags. The API
- * key is redacted, control characters and repeated spaces collapsed, and the
- * result cut to PROVIDER_TEXT_MAX characters. It is untrusted text.
- */
-export function providerMessage(body: string, apiKey: string, max = PROVIDER_TEXT_MAX): string | undefined {
-  const redacted = apiKey ? body.split(apiKey).join("[REDACTED]") : body;
-  let text: string;
-  try {
-    const value: unknown = JSON.parse(redacted);
-    const parts: string[] = [];
-    const collect = (item: unknown, depth = 0): void => {
-      if (depth > 3 || parts.join(" ").length > max) return;
-      if (typeof item === "string") parts.push(item);
-      else if (typeof item === "number" || typeof item === "boolean") parts.push(String(item));
-      else if (Array.isArray(item)) item.slice(0, 20).forEach((entry) => collect(entry, depth + 1));
-      else if (item && typeof item === "object") {
-        const row = item as Record<string, unknown>;
-        for (const key of ENVELOPE_KEYS) if (key !== "errors") collect(row[key], depth + 1);
-        const errors = row.errors;
-        if (Array.isArray(errors)) collect(errors, depth + 1);
-        else if (errors && typeof errors === "object") {
-          for (const [key, child] of Object.entries(errors as Record<string, unknown>).slice(0, 20)) {
-            const before = parts.length;
-            collect(child, depth + 2);
-            parts.push(`${key}: ${parts.splice(before).join(" ")}`);
-          }
-        }
-      }
-    };
-    collect(value);
-    text = parts.length ? parts.join(" ") : JSON.stringify(value);
-  } catch {
-    text = redacted.replace(/<[^>]*>/g, " ");
-  }
-  text = text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
-  if (!text || text === "{}" || text === "null") return undefined;
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-}
-
 function summarize(text: string): string | undefined {
   if (/(status|workflow)/.test(text) && /(invalid|unknown|not found|not valid|does not exist)/.test(text)) return "invalid or unknown workflow/status";
   if (/(record_type|task type)/.test(text) && /(invalid|unknown|not found|not valid|does not exist)/.test(text)) return "invalid or unknown record/task type";
@@ -125,8 +80,6 @@ export class JobNimbusApiError extends Error {
     public readonly writeOutcomeUnknown = false,
     /** A POST or PUT that JobNimbus answered with a definite 4xx rejection: nothing was changed. */
     public readonly writeRejected = false,
-    /** The provider's own bounded, key-redacted error text on a rejected write; never part of safeJobNimbusErrorMessage. */
-    public readonly providerText?: string,
   ) {
     super(message);
     this.name = "JobNimbusApiError";

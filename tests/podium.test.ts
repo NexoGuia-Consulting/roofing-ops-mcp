@@ -617,7 +617,8 @@ describe("Podium reads", () => {
       .mockResolvedValueOnce(json({ code: "invalid_request_values", message: "no inbox permission" }, 400));
     const partial = await podiumWith(failing, store).getConversation({ uid: CONVERSATION });
     expect(failing).toHaveBeenCalledTimes(2);
-    expect((partial.messages as { error: string }).error).toMatch(/400.*no inbox permission/);
+    expect((partial.messages as { error: string }).error).toMatch(/400.*code=invalid_request_values/);
+    expect(JSON.stringify(partial)).not.toContain("no inbox permission");
   });
 
   it("never returns a cursor that skips messages cut by message_limit", async () => {

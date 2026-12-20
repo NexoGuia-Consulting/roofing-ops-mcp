@@ -240,3 +240,17 @@ it("keeps the pending audit row when finalization fails after sending", async ()
   expect(p.writes).toEqual([operations[0].write]);
   expect(await audit()).toEqual([{ email: owner, action: "create_contact", outcome: "pending" }]);
 });
+
+it.each([422, 503])("keeps work order echoes out of tool and audit on %i", async (status) => {
+  const p = provider();
+  const privateValues = ["Private note", "+15555550100", "42 Test Lane", "https://files.example/permit", DEMO_API_KEY, "private@example.com"];
+  const echo = privateValues.join(" ");
+  const call = requests(async (url, init) => init?.method === "POST"
+    ? Response.json({ message: echo, errors: { customer: [echo] } }, { status }) : p.fetchMock(url, init), operations[2]);
+  const { draft_id } = await call();
+  const result = await call({ draft_id, confirm: true });
+  const rows = (await env.AUDIT_DB.prepare("SELECT * FROM audit_log").all()).results;
+  expect(result.error).toContain(String(status));
+  expect(rows).toEqual([expect.objectContaining({ outcome: status === 422 ? "failed" : "unconfirmed" })]);
+  for (const value of privateValues) expect(JSON.stringify([result, rows])).not.toContain(value);
+});

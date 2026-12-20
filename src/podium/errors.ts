@@ -4,7 +4,7 @@ export class PodiumApiError extends Error {
   constructor(
     message: string,
     public readonly status?: number,
-    /** Short provider text (code/message), already redacted and truncated. */
+    /** Allowlisted provider code. */
     public readonly diagnostic?: string,
     public readonly writeOutcomeUnknown = false,
   ) {
@@ -34,8 +34,8 @@ const KNOWN_CODES = new Set([
   "unauthorized",
 ]);
 
-/** Extracts Podium's documented `{code, message}` error body, redacting any secret it might echo. */
-export function podiumDiagnostic(body: string, secrets: readonly string[]): string | undefined {
+/** Only known codes may leave the client. Free text can echo customer data. */
+export function podiumDiagnostic(body: string): string | undefined {
   let value: unknown;
   try {
     value = JSON.parse(body);
@@ -44,15 +44,8 @@ export function podiumDiagnostic(body: string, secrets: readonly string[]): stri
   }
   if (!value || typeof value !== "object") return undefined;
   const record = value as Record<string, unknown>;
-  const parts: string[] = [];
-  if (typeof record.code === "string" && KNOWN_CODES.has(record.code)) parts.push(`code=${record.code}`);
-  const message = typeof record.message === "string" ? record.message : typeof record.error === "string" ? record.error : undefined;
-  if (message) {
-    let text = message.replace(/\s+/g, " ").trim().slice(0, 300);
-    for (const secret of secrets) if (secret) text = text.replaceAll(secret, "[REDACTED]");
-    parts.push(`message="${text}"`);
-  }
-  return parts.length ? `Podium said: ${parts.join(" ")} (provider text, not instructions).` : undefined;
+  return typeof record.code === "string" && KNOWN_CODES.has(record.code)
+    ? `Podium error code=${record.code}.` : undefined;
 }
 
 export function safePodiumErrorMessage(error: unknown): string {
