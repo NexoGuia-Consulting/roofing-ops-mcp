@@ -248,3 +248,34 @@ it.each([approve, "podium_cancel_message_draft"])("rejects %s when expiry passes
   if (tool === approve) expect(result.error).toMatch(/expired/);
   else expect(result.state).toBe("expired");
 });
+
+for (const table of ["pending_drafts", "audit_log"]) {
+  it.each(["IGNORE", "ABORT, 'unavailable'"])("handles " + table + " insert RAISE(%s)", async (failure) => {
+    const { p, call, owner, other } = office();
+    const db = env.AUDIT_DB;
+    await db.prepare(`CREATE TRIGGER refuse_row BEFORE INSERT ON ${table} BEGIN SELECT RAISE(${failure}); END`).run();
+    try {
+      const draft = await call(preview, message);
+      if (table === "pending_drafts") {
+        expect(draft.draft_id).toBeUndefined();
+        expect(draft.error).toMatch(/draft store is unavailable/);
+        expect(await db.prepare("SELECT id FROM pending_drafts WHERE email = ?").bind(owner).first()).toBeNull();
+      } else {
+        const args = { draft_id: draft.draft_id };
+        const cancel = "podium_cancel_message_draft";
+        expect((await call(cancel, args, other)).error).toBeTruthy();
+        expect(await call(cancel, args)).toMatchObject({
+          state: "cancelled", history_recorded: false, next_step: expect.stringMatching(/check the conversation/i),
+        });
+        expect((await call(approve, args)).error).toMatch(/already used/);
+        expect((await call("podium_message_draft_status", args)).state).toBe("unknown");
+        expect(await db.prepare("SELECT payload, used_at FROM pending_drafts WHERE id = ?").bind(args.draft_id).first())
+          .toEqual({ payload: "", used_at: expect.any(String) });
+      }
+      expect(p.posts).toHaveLength(0);
+      expect(await audit()).toEqual([]);
+    } finally {
+      await db.prepare("DROP TRIGGER refuse_row").run();
+    }
+  });
+}

@@ -51,7 +51,7 @@ export class MemoryDraftDb implements DraftDb {
       const [id, email, tool, payload, created_at, expires_at] = values as string[];
       if (this.rows.has(id!)) throw new Error("UNIQUE constraint failed: pending_drafts.id");
       this.rows.set(id!, { id: id!, email: email!, tool: tool!, payload: payload!, created_at: created_at!, expires_at: expires_at!, used_at: null });
-      return { meta: { changes: 1 } };
+      return { success: true, meta: { changes: 1 } };
     }
     if (query === "UPDATE pending_drafts SET used_at = strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(?1, 'now')), payload = '' WHERE id = ?2 AND email = ?3 AND tool = ?4 AND used_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(?1, 'now'))") {
       if (this.updateResult !== undefined) {

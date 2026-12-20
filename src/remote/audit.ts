@@ -279,10 +279,11 @@ export function draftLog(store: AuditStore, email: string, now: () => Date = () 
     },
     async recordCancel(draftId) {
       const at = now().toISOString();
-      await store
+      const result = await store
         .prepare("INSERT INTO audit_log (id, started_at, finished_at, email, action, outcome, trace_id) VALUES (?, ?, ?, ?, ?, 'ok', ?)")
         .bind(draftId, at, at, email, CANCEL_DRAFT_ACTION, currentTraceId())
         .run();
+      if (!changedOne(result)) throw new Error("Cancellation insert failed.");
     },
   };
 }

@@ -97,10 +97,12 @@ export function d1DraftStore(db: DraftDb, secret: string, email: string, clock?:
       const id = newDraftId();
       const sealed: SealedDraft = { v: 1, id, email: owner, tool, draft };
       const payload = await encryptJson(secret, sealed);
-      await db
+      const result = await db
         .prepare("INSERT INTO pending_drafts (id, email, tool, payload, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(id, owner, tool, payload, createdAt, expiresAt)
         .run();
+      const insert = result as { success?: boolean; meta?: { changes?: number } } | null;
+      if (insert?.success !== true || insert.meta?.changes !== 1) throw new Error("Draft insert failed.");
       return { id, expires_at: expiresAt };
     },
 

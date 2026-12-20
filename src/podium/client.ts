@@ -70,6 +70,8 @@ export interface DraftLog {
 export interface MessageDraftStatus {
   state: "waiting" | "sending" | "sent" | "unknown" | "rejected" | "cancelled" | "expired";
   at: string | null;
+  history_recorded?: false;
+  next_step?: string;
 }
 
 /** A send whose audit row is still pending after this long is no longer "sending": its outcome is not known. */
@@ -1376,7 +1378,11 @@ export class PodiumClient {
     try {
       await draftLog.recordCancel(draftId);
     } catch {
-      // The draft is used up, so it cannot be sent: the cancel holds without its row.
+      // Consumption succeeded independently of the history insert.
+      return {
+        state: "cancelled", at: new Date(this.retry.now()).toISOString(), history_recorded: false,
+        next_step: "The draft cannot be sent. Cancellation history could not be confirmed. Later status may be unknown. Check the conversation in Podium before drafting again.",
+      };
     }
     return { state: "cancelled", at: new Date(this.retry.now()).toISOString() };
   }
