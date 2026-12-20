@@ -7,12 +7,12 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 
 ## Current handoff
 
-- **R01-05 · Ready for Review** on `fix/r01-05-expiry` from `949cb27`. Integration pending.
-- **R01-04 completed** in [PR #13](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/13). [Main passed](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50623055997).
+- **R01-06 · Ready for Review** on `fix/r01-06-verification` from `50fb726`. Integration pending.
+- **R01-05 completed** in [PR #14](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/14). [Main passed](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50623632951).
 - **Evidence** [Independent report](R01.md), [original probes](R01_PROBES.md) and
-  `tests/workers/podium-reservation.test.ts`. Regression reproduced on the base with simulated providers.
+  `tests/workers/jobnimbus-confirmations.test.ts`. Regression reproduced on the base with simulated providers.
 - **Checks** Run `./scripts/session.sh verify` and confirm PR CI and merged main CI before advancing.
-- **Next** Reconcile this merge in the next authorized branch. Continue with R01-06.
+- **Next** Reconcile this merge in the next authorized branch. Continue with R01-07.
   BASE-01 and BASE-02 remain open.
 
 **Historical evidence only.** The original v0.1.0 review on `work` at
@@ -35,8 +35,8 @@ that review and need offline regression tests. No model score was measured.
 | R01-01 | Block equivalent messages across inbox settings | R01-02 | Completed |
 | R01-03 | Prevent write retries after HTTP 401 | R01-01 | Completed |
 | R01-04 | Keep provider text out of errors and audit rows | R01-03 | Completed |
-| R01-05 | Enforce draft expiry at D1 execution | R01-04 | Ready for Review |
-| R01-06 | Report unverified JobNimbus creates | R01-05 | Pending |
+| R01-05 | Enforce draft expiry at D1 execution | R01-04 | Completed |
+| R01-06 | Report unverified JobNimbus creates | R01-05 | Ready for Review |
 | R01-07 | Detect missing draft and cancellation rows | R01-06 | Pending |
 | P05 | Explicit approval for Podium contact changes | R01-07, P02 | Pending |
 | P06 | Field privacy and permission boundaries | P05 | Pending |

@@ -115,6 +115,11 @@ type HttpMethod = "GET" | "POST" | "PUT";
 
 const JNID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
+function createdId(value: unknown): string | null {
+  if (!value || typeof value !== "object" || !("jnid" in value)) return null;
+  return typeof value.jnid === "string" && JNID_PATTERN.test(value.jnid) ? value.jnid : null;
+}
+
 async function readBodyWithLimit(
   response: Response,
   maximumBytes: number,
@@ -570,7 +575,12 @@ export class JobNimbusClient {
     }
     await approval.reserve();
     const created = await this.postContact(prepared.body);
-    return { status: "created", contact: sanitizeContact(created), warnings: prepared.warnings };
+    const contact = sanitizeContact(created);
+    if (!createdId(created)) {
+      const warning = "JobNimbus accepted the contact without a valid ID. Look for it by name, phone or email in JobNimbus. Do not create it again.";
+      return { status: "created", verified: false, contact: { ...contact, jnid: null }, warnings: [...prepared.warnings, warning] };
+    }
+    return { status: "created", contact, warnings: prepared.warnings };
   }
 
   /**
@@ -624,6 +634,10 @@ export class JobNimbusClient {
     const created = await this.postJob(prepared.body);
     const job = sanitizeJob(created) as Record<string, unknown>;
     const warnings = [...prepared.warnings];
+    if (!createdId(created)) {
+      warnings.push("JobNimbus accepted the job without a valid ID. Look for it by address and contact in JobNimbus. Do not create it again.");
+      return { status: "created", verified: false, job: { ...job, jnid: null }, warnings };
+    }
     if (parsed.sales_rep_id) {
       const rep = job.sales_rep;
       const repId = typeof rep === "object" && rep !== null ? (rep as Record<string, unknown>).id : rep;
@@ -1032,7 +1046,7 @@ export class JobNimbusClient {
 
     const warnings = [...prepared.warnings];
     const createdRow = created !== null && typeof created === "object" && !Array.isArray(created) ? created as Record<string, unknown> : {};
-    const jnid = typeof createdRow.jnid === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(createdRow.jnid) ? createdRow.jnid : null;
+    const jnid = createdId(createdRow);
     const createdNumber = typeof createdRow.number === "string" || typeof createdRow.number === "number" ? String(createdRow.number).slice(0, 32) : null;
     if (!jnid) {
       warnings.push("JobNimbus accepted the work order but did not return its ID, so it was not read back. Look for it on the job in JobNimbus; do not create it again.");

@@ -254,3 +254,22 @@ it.each([422, 503])("keeps work order echoes out of tool and audit on %i", async
   expect(rows).toEqual([expect.objectContaining({ outcome: status === 422 ? "failed" : "unconfirmed" })]);
   for (const value of privateValues) expect(JSON.stringify([result, rows])).not.toContain(value);
 });
+
+for (const op of operations.slice(0, 3)) {
+  it.each(["", '{"number":123}', '{"jnid":"invalid id"}'])("reports unverified " + op.action + " on 200 with %j", async (body) => {
+    const p = provider();
+    let posts = 0;
+    const call = requests(async (url, init) => {
+      if (init?.method !== "POST") return p.fetchMock(url, init);
+      posts++;
+      return new Response(body);
+    }, op);
+    const { draft_id } = await call();
+    const result = await call({ draft_id, confirm: true });
+    expect(result).toMatchObject({ status: "created", verified: false });
+    expect(result.warnings).toContainEqual(expect.stringMatching(/accepted.*look for.*do not create/i));
+    expect((await call({ draft_id, confirm: true })).error).toMatch(/used|expired/);
+    expect(posts).toBe(1);
+    expect(await audit()).toEqual([{ email: owner, action: op.action, outcome: "ok" }]);
+  });
+}
