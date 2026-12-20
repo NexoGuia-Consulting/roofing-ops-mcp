@@ -579,9 +579,9 @@ unresolved source is never reported as "no source".
   warning, because the Workers free plan allows 50 per call.
 - Account settings, the user directory and the compact job list behind the
   partial search are kept in memory for five minutes. Failures are never kept.
-- Provider error bodies are reduced to fixed summaries. The one exception is a
-  rejected work order, which quotes at most 300 characters of JobNimbus's own
-  message, marked as unverified provider text.
+- Tool errors and audit rows use fixed summaries, known Podium codes and
+  allowed JobNimbus field names. Provider messages can echo private data
+  and are never quoted, including on work order rejection.
 
 ## What is left out on purpose
 

@@ -884,7 +884,7 @@ export class PodiumClient {
     }
     if (!response.ok) {
       const message = `Podium request failed with HTTP ${response.status}.`;
-      const diagnostic = podiumDiagnostic(text, [token]);
+      const diagnostic = podiumDiagnostic(text);
       if (!isWrite && (response.status === 429 || response.status >= 500)) throw new RetryableReadError(message, response.status, diagnostic);
       throw new PodiumApiError(message, response.status, diagnostic, writeUnknown);
     }

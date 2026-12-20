@@ -197,8 +197,8 @@ ignores the setting. See [DEMO.md](./DEMO.md).
    have the expected shape, and pass through a field allow-list. A row that
    does not match the filter that was sent is an error, not a result.
 4. **Server to model.** Customer text is labeled as data. Provider errors are
-   reduced to fixed sentences. The one quote, a short JobNimbus message about a
-   rejected work order, is marked as unverified provider text.
+   reduced to fixed summaries, known Podium codes and allowed JobNimbus field
+   names. Audit detail uses the same summaries, including for work orders.
 5. **Logs.** On stdio, standard output belongs to the protocol and messages go
    to standard error. No log holds a credential, an argument or record text.
 
