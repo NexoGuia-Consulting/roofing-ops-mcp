@@ -1,5 +1,5 @@
 import { checkedMatch, CREATE_TOOL, contactProposal, type CreateContactInput } from "./contact-create.js";
-import { PodiumApiError, podiumDiagnostic, safePodiumErrorMessage } from "./errors.js";
+import { PodiumApiError, podiumFailure, safePodiumErrorMessage } from "./errors.js";
 import { COMPANY } from "../business/profile.js";
 import { JobNimbusApiError, safeJobNimbusErrorMessage } from "../jobnimbus/errors.js";
 import { usDigits } from "../jobnimbus/customer-lookup.js";
@@ -141,6 +141,9 @@ const defaultRetry: RetryOptions = {
  */
 class RetryableReadError extends PodiumApiError {}
 
+/** Only the resource GET can establish absence. OAuth may also return a 404. */
+class MissingResourceError extends PodiumApiError {}
+
 type Query = Record<string, string | number | boolean | undefined>;
 
 // ---------- input helpers ----------
@@ -179,6 +182,7 @@ function page(limit: number | undefined): number {
 }
 
 interface Envelope {
+  httpStatus: number;
   data: unknown;
   metadata: Record<string, unknown>;
 }
@@ -895,15 +899,16 @@ export class PodiumClient {
     }
     if (!response.ok) {
       const message = `Podium request failed with HTTP ${response.status}.`;
-      const diagnostic = podiumDiagnostic(text);
+      const { diagnostic, missing } = podiumFailure(text);
+      if (!isWrite && response.status === 404 && missing) throw new MissingResourceError(message, response.status, diagnostic);
       if (!isWrite && (response.status === 429 || response.status >= 500)) throw new RetryableReadError(message, response.status, diagnostic);
       throw new PodiumApiError(message, response.status, diagnostic, writeUnknown);
     }
-    if (text.trim() === "") return { data: null, metadata: {} };
+    if (text.trim() === "") return { httpStatus: response.status, data: null, metadata: {} };
     try {
       const parsed = JSON.parse(text) as { data?: unknown; metadata?: unknown };
       const metadata = parsed.metadata && typeof parsed.metadata === "object" ? (parsed.metadata as Record<string, unknown>) : {};
-      return { data: "data" in parsed ? parsed.data : parsed, metadata };
+      return { httpStatus: response.status, data: "data" in parsed ? parsed.data : parsed, metadata };
     } catch {
       throw new PodiumApiError("Podium returned a response that is not JSON.", response.status, undefined, isWrite);
     }
@@ -1434,9 +1439,14 @@ export class PodiumClient {
         response = await this.request("GET", `/contacts/${encodeURIComponent(identifier)}`);
       } catch (error) {
         // A missing route or unreadable error is not evidence of a new contact.
-        if (error instanceof PodiumApiError && error.status === 404 && error.diagnostic === "Podium error code=resource_not_found.") continue;
+        if (error instanceof MissingResourceError) continue;
+        if (error instanceof PodiumApiError && error.status === 404) {
+          // Keep the fixed request summary. The generic 404 hint would suggest an absent record.
+          throw new PodiumApiError(`Contact lookup failed. ${error.message} No contact write was sent.`);
+        }
         throw error;
       }
+      if (response.httpStatus !== 200) throw new PodiumApiError("Incomplete Podium contact lookup. Nothing was changed.");
       const raw = checkedMatch(response.data, !!after.address);
       const current = contactSnapshot(sanitizeContact(raw));
       if (!current[field].includes(identifier)) throw new PodiumApiError("Podium returned a different contact. Nothing was changed.");

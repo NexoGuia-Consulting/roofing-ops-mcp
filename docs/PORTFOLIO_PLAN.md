@@ -7,12 +7,18 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 
 ## Current handoff
 
-- **P05 · Ready for Review** on `fix/p05-contact-approval` from `a23499e`.
-  Integration pending. Phone and email each reproduced a first-call rename
-  on the base in `tests/demo-tools.test.ts`. See `tests/podium-contact-create.test.ts`,
-  `tests/workers/podium-reservation.test.ts` and [contact approval](PODIUM.md#contact-approval).
-- **Checks** Run `./scripts/session.sh verify` and require PR and main CI.
-  Offline Tier S coverage remains 49/49 tools. No external model run.
+- **P05** [PR #17](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/17)
+  merged at `a6b67dc` with [passing CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50631896223).
+  Both first-call rename tests in `tests/demo-tools.test.ts` failed on
+  `a23499e` and passed after integration. The R01 handoff was already
+  included. The local preparation branch and patch were unavailable.
+- **P05 follow-up · Ready for Review** on `fix/p05-contact-approval` from
+  `a6b67dc`. Reject ambiguous [contact lookups](PODIUM.md#contact-approval)
+  and check the full s37 proposal. See `tests/podium-contact-create.test.ts`,
+  `tests/podium.test.ts`, `tests/workers/podium-reservation.test.ts` and
+  `tests/evals-selection.test.ts`. See the [CLI handoff](../AGENTS.md#codex-cli-and-cloud-handoff).
+- **Checks** `./scripts/session.sh verify`, `eval:coverage --check` (49/49)
+  and `eval:size`. Only simulated providers and offline grading.
 - **R01 completed** All seven [findings](R01.md) from the [probes](R01_PROBES.md)
   were fixed in PRs #10–#16 (02, 01, 03, 04, 05, 06, 07 in order).
   [PR #16](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/16)
@@ -20,8 +26,9 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
   Prior verification passed 2,351 Node and 151 Workers tests.
 - **BASE-02 resolved** by R01-06 in [PR #15](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/15).
   BASE-01 (ambiguous wording after a lost response) remains open and does not block P05.
-- **Next** Verify the [main merge](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/commits/main/)
-  and reconcile P05 on the next authorized branch. Stop before P06.
+- **Next** Verify the follow-up merge and its push CI on `main`. Once
+  confirmed, record P05 as Completed and P06 as Ready on the next
+  authorized branch. Stop before starting P06.
 
 **Historical evidence only.** The original v0.1.0 review on `work` at
 `16bded8` used the same tree as `origin/main` at `ca19bfe` under a different

@@ -35,17 +35,21 @@ const KNOWN_CODES = new Set([
 ]);
 
 /** Only known codes may leave the client. Free text can echo customer data. */
-export function podiumDiagnostic(body: string): string | undefined {
+export function podiumFailure(body: string): { diagnostic?: string; missing: boolean } {
   let value: unknown;
   try {
     value = JSON.parse(body);
   } catch {
-    return undefined;
+    return { missing: false };
   }
-  if (!value || typeof value !== "object") return undefined;
+  if (!value || typeof value !== "object") return { missing: false };
   const record = value as Record<string, unknown>;
-  return typeof record.code === "string" && KNOWN_CODES.has(record.code)
-    ? `Podium error code=${record.code}.` : undefined;
+  if (typeof record.code !== "string" || !KNOWN_CODES.has(record.code)) return { missing: false };
+  return {
+    diagnostic: `Podium error code=${record.code}.`,
+    // The client accepts both wrapped and bare records on successful reads.
+    missing: record.code === "resource_not_found" && record.data == null && !("uid" in record || "channels" in record),
+  };
 }
 
 export function safePodiumErrorMessage(error: unknown): string {

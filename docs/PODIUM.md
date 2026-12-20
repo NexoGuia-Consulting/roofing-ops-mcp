@@ -147,10 +147,13 @@ Old create calls now return previews. Existing message and update drafts
 keep their own tool bindings. No database migration is needed.
 
 1. Give a name, location UIDs and a phone or email. The server looks up
-   each supplied channel separately. Only a 404 with `resource_not_found`
-   counts as absence. Unreadable, inconsistent or conflicting records block
-   the operation, including records beyond the 20-channel or 50-location
-   preview limits.
+   each supplied channel separately. A match needs a complete HTTP 200
+   record. Only a contact GET returning 404 with `resource_not_found` and
+   no record data counts as absence. A token refresh failure, HTTP 206,
+   contradictory 404 or conflicting identities block the operation.
+   The check also rejects more than 20 channels or 50 locations and any
+   address object without recognized fields. Explicit `null` represents
+   no address. An address change requires the lookup to include that field.
 2. Show `matched_by`, `before` (null for no match) and `after` from
    `draft_not_sent`. Explain that a match can change names, channels,
    addresses and locations. Podium may add or replace channels. Treat

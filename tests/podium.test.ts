@@ -1441,6 +1441,27 @@ describe("Podium writes", () => {
     expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET"]);
   });
 
+  it("does not mistake an OAuth 404 for an absent contact during revalidation", async () => {
+    const { store } = await connected();
+    const missing = () => json({ code: "resource_not_found" }, 404);
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(missing())
+      .mockResolvedValueOnce(json({}, 401))
+      .mockResolvedValueOnce(missing())
+      .mockResolvedValueOnce(json({}, 202));
+    const { calls, audit } = recordingAudit();
+    const drafts = draftsFor();
+    const podium = podiumWith(fetchMock, store, audit, undefined, undefined, undefined, drafts);
+    const draft = await podium.createContact({ name: "Ana", location_uids: [LOCATION], phone: "5555550100" });
+    if (!("draft_id" in draft)) throw new Error("Missing draft.");
+    await expect(podium.createContact({ confirm: true, draft_id: draft.draft_id })).rejects.toThrow(/token request/);
+    expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      "/v4/contacts/%2B15555550100", "/v4/contacts/%2B15555550100", "/oauth/token",
+    ]);
+    expect(calls).toEqual([]);
+    expect(await drafts.peek("podium_create_contact", draft.draft_id)).toMatchObject({ state: "ready" });
+  });
+
   it("accepts an empty HTTP 202 body on contact creation", async () => {
     const { store } = await connected();
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (_, init) => init?.method === "GET"
