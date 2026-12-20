@@ -97,6 +97,13 @@ sequenceDiagram
   end
 ```
 
+**Check create results.** For contacts, jobs and work orders, `created` and
+an `ok` audit row record HTTP acceptance. An empty reply or invalid or missing
+ID yields `verified: false` and a lookup warning. Search by contact details,
+job address or the parent job before considering another approval. The
+original approval stays spent. A returned ID alone does not prove persistence.
+Only work orders have a separate read-back in these three flows.
+
 **Detect changes.** The first nine characters of a JobNimbus `draft_id`
 retain the existing short fingerprint. Creates include the prepared body
 and sorted duplicate IDs. Updates include the target, relevant current
