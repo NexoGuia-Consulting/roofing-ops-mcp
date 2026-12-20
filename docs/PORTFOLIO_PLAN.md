@@ -7,7 +7,7 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 
 ## Current handoff
 
-- **P04 · In Progress** on `fix/p04-podium-send-reservation` from
+- **P04 · Ready for Review** on `fix/p04-podium-send-reservation` from
   `52c06e130b88d89238d39352dba79446609e6f2f`. Integration pending.
 - **Prior evidence** P03 merged in [PR #6](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/6).
   [Main passed](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50560720218)
@@ -21,7 +21,10 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
   synchronously. `src/podium/client.ts` reports the conflict. See
   [sending rules](PODIUM.md#rules-for-sending) for spent drafts, unknown
   outcomes and the inclusive window. No migration or catalog change.
-- **Checks** Focused tests passed. Full verification pending.
+- **Checks** `./scripts/session.sh verify` passed on `65e62be` with both
+  type checks, 2,348 Node and 113 Workers tests, build, smoke (readonly 16,
+  ops 34, demo 52 tools and 15 calls) and whitespace checks. Only this
+  handoff and queue changed afterwards. No local blocker or pending edits.
 - **Next** Verify the reviewed PR and main checks before closing P04.
   R01 remains a separate review.
 
@@ -39,7 +42,7 @@ that review and need offline regression tests. No model score was measured.
 | P01 | Public story and runnable first example | P00 | Completed |
 | P02 | Reliable Podium list reads | P01 | Completed |
 | P03 | Single-use JobNimbus confirmations | P02 | Completed |
-| P04 | Concurrent Podium send protection | P03 | In Progress |
+| P04 | Concurrent Podium send protection | P03 | Ready for Review |
 | R01 | Independent review of duplicate prevention | P04 | Pending |
 | P05 | Explicit approval for Podium contact changes | R01, P02 | Pending |
 | P06 | Field privacy and permission boundaries | P05 | Pending |
