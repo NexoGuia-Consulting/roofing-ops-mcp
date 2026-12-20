@@ -7,19 +7,21 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 
 ## Current handoff
 
-- **R01-07 · Ready for Review** on `fix/r01-07-persistence` from `04ff6d0`. Integration pending.
-- **R01-06 completed** in [PR #15](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/15). [Main passed](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50624287525).
-- **Evidence** [Independent report](R01.md), [original probes](R01_PROBES.md) and
-  `tests/workers/podium-reservation.test.ts`. Regression reproduced on the base with simulated providers.
-- **Checks** Require `./scripts/session.sh verify`, PR CI and merged main CI.
-  Check [the integration history](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/commits/main/)
-  for the final merge before reconciling the queue.
-- **Earlier fixes** R01-02, R01-01, R01-03, R01-04, R01-05 and R01-06
-  passed local verification and main CI in PRs #10 through #15 respectively.
-  See also `tests/workers/jobnimbus-confirmations.test.ts` and
-  `tests/podium-reservation.test.ts`. P07 retains the contact and note matrix.
-- **Next** Reconcile this merge in the next authorized branch. Stop before P05.
-  BASE-01 and BASE-02 remain open.
+- **P05 · Ready for Review** on `fix/p05-contact-approval` from `a23499e`.
+  Integration pending. Phone and email each reproduced a first-call rename
+  on the base in `tests/demo-tools.test.ts`. See `tests/podium-contact-create.test.ts`,
+  `tests/workers/podium-reservation.test.ts` and [contact approval](PODIUM.md#contact-approval).
+- **Checks** Run `./scripts/session.sh verify` and require PR and main CI.
+  Offline Tier S coverage remains 49/49 tools. No external model run.
+- **R01 completed** All seven [findings](R01.md) from the [probes](R01_PROBES.md)
+  were fixed in PRs #10–#16 (02, 01, 03, 04, 05, 06, 07 in order).
+  [PR #16](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/16)
+  merged at `a23499e` with [passing CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50624952813).
+  Prior verification passed 2,351 Node and 151 Workers tests.
+- **BASE-02 resolved** by R01-06 in [PR #15](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/15).
+  BASE-01 (ambiguous wording after a lost response) remains open and does not block P05.
+- **Next** Verify the [main merge](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/commits/main/)
+  and reconcile P05 on the next authorized branch. Stop before P06.
 
 **Historical evidence only.** The original v0.1.0 review on `work` at
 `16bded8` used the same tree as `origin/main` at `ca19bfe` under a different
@@ -43,8 +45,8 @@ that review and need offline regression tests. No model score was measured.
 | R01-04 | Keep provider text out of errors and audit rows | R01-03 | Completed |
 | R01-05 | Enforce draft expiry at D1 execution | R01-04 | Completed |
 | R01-06 | Report unverified JobNimbus creates | R01-05 | Completed |
-| R01-07 | Detect missing draft and cancellation rows | R01-06 | Ready for Review |
-| P05 | Explicit approval for Podium contact changes | R01-07, P02 | Pending |
+| R01-07 | Detect missing draft and cancellation rows | R01-06 | Completed |
+| P05 | Explicit approval for Podium contact changes | R01-07, P02 | Ready for Review |
 | P06 | Field privacy and permission boundaries | P05 | Pending |
 | P07 | Verify remaining write retry coverage | P06, R01-03 | Pending |
 | R02 | Independent review of trust boundaries | P07 | Pending |

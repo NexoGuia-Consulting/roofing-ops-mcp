@@ -62,10 +62,10 @@ export class MemoryDraftDb implements DraftDb {
       const [at, id, email, tool] = values as string[];
       const now = at ?? new Date().toISOString();
       const row = this.rows.get(id!);
-      if (!row || row.email !== email || row.tool !== tool || row.used_at !== null || !(row.expires_at > now)) return { meta: { changes: 0 } };
+      if (!row || row.email !== email || row.tool !== tool || row.used_at !== null || !(row.expires_at > now)) return { success: true, meta: { changes: 0 } };
       row.used_at = now;
       row.payload = "";
-      return { meta: { changes: 1 } };
+      return { success: true, meta: { changes: 1 } };
     }
     throw new Error(`unexpected draft store query: ${query}`);
   }

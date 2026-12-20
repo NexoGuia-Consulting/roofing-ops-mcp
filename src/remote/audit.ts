@@ -199,10 +199,11 @@ export function podiumAuditor(store: AuditStore, email: string, now?: () => Date
           throw new Error("Missing send reservation.");
         }
       } else {
-        await store
+        const result = await store
           .prepare("INSERT INTO audit_log (id, started_at, email, action, target_id, outcome, detail, trace_id) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)")
           .bind(id, (now?.() ?? new Date()).toISOString(), email, action, targetId, marker, currentTraceId())
           .run();
+        if (!changedOne(result)) throw new Error("Missing Podium audit row.");
       }
     } catch (error) {
       if (error instanceof RepeatSendError) throw error;

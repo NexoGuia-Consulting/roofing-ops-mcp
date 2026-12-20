@@ -313,7 +313,10 @@ describe("demo without any network", () => {
         ["podium_create_conversation_note", { conversation_uid, body: "A note." }], ["podium_create_contact", { name: "Nora Whitcomb", phone: "+15555550139", location_uids: [location] }],
         ["podium_update_contact", { identifier: "+15555550139", name: "Nora W." }],
       ];
-      for (const [tool, args] of steps) await demo.call(tool, args);
+      for (const [tool, args] of steps) {
+        const result = await demo.call(tool, args);
+        if (tool === "podium_create_contact") await demo.call(tool, { confirm: true, draft_id: result.draft_id });
+      }
       const draft = async (body: string) => (await demo.call("podium_preview_message", { conversation_uid, body })).draft_id as string;
       const sendDraft = (await demo.call("podium_send_message", { conversation_uid, body: "One." })).draft_id as string;
       await demo.call("podium_send_message", { confirm: true, draft_id: sendDraft });

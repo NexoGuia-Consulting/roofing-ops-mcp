@@ -1,3 +1,4 @@
+import { CREATE_TOOL, createInput } from "./contact-create.js";
 import type { ServerContext } from "@modelcontextprotocol/server";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
@@ -105,7 +106,7 @@ export const PODIUM_TOOL_SCOPES: Record<string, string> = {
 
 export function podiumToolAvailable(podium: PodiumClient, name: string): boolean {
   const scope = PODIUM_TOOL_SCOPES[name];
-  return Boolean(scope) && podium.hasScope(scope!);
+  return Boolean(scope) && podium.hasScope(scope!) && (name !== CREATE_TOOL || podium.hasScope("read_contacts"));
 }
 
 function ok(value: unknown) {
@@ -300,16 +301,15 @@ export function registerPodiumTools(tools: ToolRegistrar, podium: PodiumClient, 
     { conversation_uid: uid("conversation"), body: z.string().min(1).max(4000), sender_name: z.string().min(1).max(128).optional() }, WRITE,
     (input) => podium.createConversationNote(input));
 
-  tool("podium_create_contact", "Create Podium contact",
-    `Creates a Podium contact for one or more locations (phone or email required). Podium upserts: an existing contact with the same phone or email is updated instead. Processed asynchronously. ${WRITE_GUARD}`,
-    {
-      name: z.string().min(1).max(256),
-      location_uids: z.array(z.string().uuid()).min(1).max(20),
-      phone: z.string().min(7).max(32).optional(),
-      email: z.string().email().max(256).optional(),
-      address,
-    }, WRITE,
-    (input) => podium.createContact(input));
+  if (available(CREATE_TOOL)) {
+    tools.registerTool(CREATE_TOOL, {
+      title: "Draft or confirm Podium contact creation",
+      description: `Draft with name, location_uids and phone or email. Show before and after. A match can be overwritten even if absent now. Only after explicit user approval in a later turn, send just confirm=true and draft_id (single use, 15 minutes). Rechecks both identifiers. Acceptance is asynchronous and unverified. ${WRITE_GUARD}`,
+      inputSchema: createInput, annotations: UPDATE,
+    }, async (input) => {
+      try { return ok(await podium.createContact(input)); } catch (error) { return fail(error); }
+    });
+  }
 
   tool("podium_update_contact", "Update Podium contact",
     `Changes name, phone, email, address or locations of a Podium contact found by phone, email or conversation uid; only given fields change, and a new phone or email changes where future texts go. Without confirm=true it only saves a draft (draft_id) with each field's current and new value. confirm=true with that id applies exactly that draft, which expires in 15 minutes and applies once; if those fields changed in Podium since, it returns a new draft instead. Processed asynchronously. ${WRITE_GUARD}`,

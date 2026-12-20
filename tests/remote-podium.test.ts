@@ -318,6 +318,12 @@ describe("Podium tools over the remote MCP handler", () => {
     expect(send.inputSchema.required ?? []).toEqual([]);
   });
 
+  it.each(["read_contacts", "write_contacts", "read_contacts write_contacts"])("gates contact upserts on both scopes (%s)", async (scopes) => {
+    const env = await handlerEnv({ PODIUM_SCOPES: scopes });
+    const tools = await names(await handleMcpRequest(rpc("tools/list"), env, "ops@summit-roofing.example", vi.fn()));
+    expect(tools.includes("podium_create_contact")).toBe(scopes.includes(" "));
+  });
+
   it("advertises podium_update_contact with confirm and a pd_ draft_id, and nothing required", async () => {
     const env = await handlerEnv();
     const listed = ((await (await handleMcpRequest(rpc("tools/list"), env, "ops@summit-roofing.example", vi.fn())).json()) as { result: { tools: { name: string; inputSchema: { properties: Record<string, { pattern?: string; type?: string }>; required?: string[] } }[] } }).result.tools;

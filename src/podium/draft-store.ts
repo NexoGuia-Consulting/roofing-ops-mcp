@@ -2,7 +2,7 @@ import { decryptJson, encryptJson } from "./tokens.js";
 
 /**
  * Stored drafts of Podium sends and
- * of Podium contact updates (tool podium_update_contact): a draft is a server
+ * of Podium contact creates and updates: a draft is a server
  * record in the D1 table pending_drafts (migrations/0003_pending_drafts.sql),
  * not a hash the model can rebuild. Its id is random, it belongs to the
  * signed-in coworker's email and to one tool, it expires after 15 minutes and
@@ -140,9 +140,9 @@ export function d1DraftStore(db: DraftDb, secret: string, email: string, clock?:
         .prepare("UPDATE pending_drafts SET used_at = strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(?1, 'now')), payload = '' WHERE id = ?2 AND email = ?3 AND tool = ?4 AND used_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(?1, 'now'))")
         .bind(at, id, owner, tool)
         .run();
-      const changes = (result as { meta?: { changes?: unknown } } | null | undefined)?.meta?.changes;
-      if (changes === 1) return true;
-      if (changes === 0) return false;
+      const update = result as { success?: boolean; meta?: { changes?: number } } | null;
+      if (update?.success === true && update.meta?.changes === 1) return true;
+      if (update?.success === true && update.meta?.changes === 0) return false;
       throw new Error("Unexpected answer from the draft store.");
     },
   };

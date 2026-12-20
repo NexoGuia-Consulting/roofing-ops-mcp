@@ -94,14 +94,15 @@ data and accountability fail closed, observation and brakes fail open.
 
 Each connected client pays for the catalog in every conversation, before anyone
 asks anything. Descriptions aim at 600 characters and may never pass 1,024.
-Similar reads are one tool with a `kind` parameter. A test pins the size
-of each profile, so growth is a decision that shows in review:
+Similar reads are one tool with a `kind` parameter. The snapshot pins the contract.
+The current `pnpm eval:size` estimates are below. The historical
+[evaluation baseline](../evals/README.md#catalog-size) stays fixed for comparison.
 
 | Catalog | Tools the model sees | Estimated tokens |
 |---|---|---|
 | `readonly` | 16 | 6,635 |
 | `ops` | 34 | 16,187 |
-| `ops` with Podium | 49 | 22,172 |
+| `ops` with Podium | 49 | 22,259 |
 
 Three more tools belong to the message card and are hidden from the model, which
 is why the demo lists 52. Answers follow the same idea: five results by default,

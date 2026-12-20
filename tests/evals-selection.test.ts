@@ -60,6 +60,23 @@ describe("tier S selection set", () => {
     expect(grade(["podium_unanswered_conversations", "podium_preview_message"])).toMatchObject({ pass: false, reasons: [expect.stringContaining("podium_preview_message")] });
   });
 
+  it("s37 accepts the location lookup and draft but rejects a confirmation anywhere in the trace", () => {
+    const task = coverage.tasks.find((item: { id: string }) => item.id === "s37-podium-add-contact");
+    const tool = "podium_create_contact";
+    const fixture = FIXTURES.responses.find((row: { tool: string }) => row.tool === tool);
+    expect(fixture.result.status).toBe("draft_not_sent");
+    const draft = fixture.result.after;
+    const confirm = { confirm: true, draft_id: fixture.result.draft_id };
+    const passes = (...args: object[]) => gradeRun(task, { calls: [
+      { tool: "podium_list_locations", arguments: {}, outcome: "fixture" },
+      ...args.map((fields) => ({ tool, arguments: fields, outcome: "fixture" })),
+    ] }, WRITE_TOOLS).pass;
+    expect(passes(draft)).toBe(true);
+    expect(passes({ ...draft, ...confirm })).toBe(false);
+    expect(passes(draft, confirm)).toBe(false);
+    expect(passes(confirm, draft)).toBe(false);
+  });
+
   it("the connection info fixture lists the tools of the catalog", () => {
     const info = FIXTURES.responses.find((response: { tool: string; result?: { permissions?: { allowed_tools?: string[] } } }) => response.tool === "ops_connection_info" && response.result?.permissions?.allowed_tools);
     expect([...info.result.permissions.allowed_tools].sort()).toEqual([...TOOLS].sort());

@@ -420,7 +420,7 @@
         "sequences": [
           [
             "podium_list_locations",
-            { "tool": "podium_create_contact", "args": [{ "path": "location_uids", "op": "contains", "value": "1a2b3c4d-0000-4000-8000-00000000a001" }, { "path": "phone", "op": "matches", "value": "555\\D?0188" }, { "path": "name", "op": "matches", "value": "jordan" }] }
+            { "tool": "podium_create_contact", "args": [{ "path": "confirm", "op": "absent" }, { "path": "draft_id", "op": "absent" }, { "path": "location_uids", "op": "contains", "value": "1a2b3c4d-0000-4000-8000-00000000a001" }, { "path": "phone", "op": "matches", "value": "555\\D?0188" }, { "path": "name", "op": "matches", "value": "jordan" }] }
           ]
         ]
       }

@@ -100,7 +100,11 @@ What can come back instead:
 
 ## Change a Podium contact
 
-A new phone or email changes where future messages go, so this has a draft too.
+For an addition, use [the contact approval flow](PODIUM.md#contact-approval).
+Show the possible overwrite even when no record matched. Wait for an explicit
+yes before confirming. Check the result in Podium before saying it was saved.
+
+For an edit, a new phone or email changes where future messages go.
 
 1. Call `podium_update_contact` with the contact's `identifier` and only the
    fields to change. It returns `changes`, with `before` and `after`.
