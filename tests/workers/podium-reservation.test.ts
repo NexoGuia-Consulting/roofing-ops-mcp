@@ -170,3 +170,28 @@ it.each([true, false])("recognizes an earlier inbox setting of %s across operato
   expect(p.posts).toHaveLength(1);
   expect(await audit()).toHaveLength(1);
 });
+
+it.each([401, 408, 429, 503, "timeout"] as const)("attempts one send after approval on %s", async (failure) => {
+  const { p, call } = office();
+  const { draft_id } = await call(preview, message);
+  const original = p.fetch;
+  let writes = 0;
+  let refreshes = 0;
+  p.fetch = async (url, init) => {
+    if (String(url).endsWith("/oauth/token")) {
+      refreshes++;
+      return Response.json({ access_token: "second", expires_in: 3600 });
+    }
+    if (init?.method !== "POST") return original(url, init);
+    if (++writes > 1) return Response.json({ data: { uid: "second" } }, { status: 202 });
+    if (failure === "timeout") throw new DOMException("Timeout", "TimeoutError");
+    return Response.json({}, { status: failure });
+  };
+  const result = await call(approve, { draft_id });
+  expect(writes).toBe(1);
+  expect(refreshes).toBe(0);
+  expect(result.error).toBeTruthy();
+  expect(await audit()).toEqual([expect.objectContaining({ id: draft_id, outcome: failure === 401 ? "failed" : "unconfirmed" })]);
+  expect((await call(approve, { draft_id })).error).toMatch(/already used/);
+  expect(writes).toBe(1);
+});

@@ -847,8 +847,8 @@ export class PodiumClient {
 
     let token = await this.accessToken();
     let response = await send(token);
-    if (response.status === 401) {
-      // 401 means the request was rejected before processing: safe to retry once with a fresh token.
+    if (!isWrite && response.status === 401) {
+      // Only reads may be replayed after token refresh.
       await response.body?.cancel().catch(() => undefined);
       try {
         token = await this.refreshedToken(token);
