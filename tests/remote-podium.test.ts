@@ -1327,7 +1327,11 @@ describe("recent write lookup (audit log)", () => {
     const seen: unknown[][] = [];
     const lookup = recentWriteLookup(storeReturning({ started_at: "2026-12-07T14:50:00.000Z", outcome: "unconfirmed" }, seen), now);
     expect(await lookup("podium_send_message", "loc:***0100:d12345678", 15 * 60_000)).toEqual({ started_at: "2026-12-07T14:50:00.000Z", outcome: "unconfirmed" });
-    expect(seen).toEqual([["podium_send_message", "loc:***0100:d12345678", "2026-12-07T14:45:00.000Z"]]);
+    await lookup("podium_send_message", "loc:***0100:d12345678", 15 * 60_000, "loc:***0100:d87654321");
+    expect(seen).toEqual([
+      ["podium_send_message", "loc:***0100:d12345678", "loc:***0100:d12345678", "2026-12-07T14:45:00.000Z"],
+      ["podium_send_message", "loc:***0100:d12345678", "loc:***0100:d87654321", "2026-12-07T14:45:00.000Z"],
+    ]);
     expect(await recentWriteLookup(storeReturning(null), now)("podium_send_message", "t", 1)).toBeNull();
   });
 
