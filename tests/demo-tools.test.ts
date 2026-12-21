@@ -376,3 +376,12 @@ describe("demo Podium", () => {
     expect(JSON.stringify(all.podium)).toContain("I will text you as soon as the install day is set.");
   });
 });
+
+it("describes the actual write boundary for a read-only ops allowlist", async () => {
+  const reader = await startDemo({ OPS_MCP_PROFILE: "ops", OPS_MCP_ALLOWED_TOOLS: "jobnimbus_get_job,ops_connection_info" });
+  try {
+    expect((await reader.call("ops_connection_info")).permissions.writes_enabled).toBe(false);
+    expect(reader.client.getInstructions()).toContain("Every exposed tool is read-only");
+    expect(reader.client.getInstructions()).not.toContain("jobnimbus_update_job");
+  } finally { await reader.close(); }
+});

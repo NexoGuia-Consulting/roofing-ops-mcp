@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import { resolvePermissions } from "../src/mcp/permissions.js";
 import { signedContractsReport as reportWithTools } from "../src/jobnimbus/signed-contracts.js";
 
 function signedContractsReport(input: Parameters<typeof reportWithTools>[0], size: number, read: Parameters<typeof reportWithTools>[2]) {
-  return reportWithTools(input, size, read, ["jobnimbus_signed_contracts_report", "jobnimbus_update_job"]);
+  return reportWithTools(input, size, read, resolvePermissions({ OPS_MCP_PROFILE: "ops" }).allowedTools);
 }
 
 // October 2026 in America/New_York: 2026-10-01T04:00Z .. 2026-11-01T04:00Z
@@ -264,5 +265,78 @@ describe("signed contracts report", () => {
     await signedContractsReport({ month: "2026-10" }, 100, read);
     const jobsCall = read.mock.calls.map((c) => c[0]).find((p) => p.startsWith("jobs?"))!;
     expect(JSON.parse(new URL(`https://x/${jobsCall}`).searchParams.get("filter")!)).toEqual({ must: [{ range: { date_updated: { gte: OCT_1 } } }, { term: { is_active: true } }] });
+  });
+});
+
+describe("contract date identity", () => {
+  const period = { month: "2026-10" };
+  const history = [{ jnid: "act-a", is_status_change: true, is_active: true, date_created: OCT_15, primary: { id: "a", type: "job", new_status: 104 } }];
+  // Honor projection so a date first populated on a later page can really disappear.
+  function projected(values: Record<string, unknown>, settings: unknown = SETTINGS) {
+    const read = provider({ activities: history });
+    return async (path: string) => {
+      if (path === "account/settings") return settings;
+      const page = await read(path);
+      if (!path.startsWith("jobs?") || !("results" in page) || !page.results) return page;
+      const fields = new URL("https://example.com/" + path).searchParams.get("fields")?.split(",");
+      return { ...page, results: page.results.map(row => {
+        const record = row as Record<string, unknown>;
+        if (record.jnid !== "e") return row;
+        const { "Contract Signed Date": _omit, ...rest } = record;
+        return Object.fromEntries(Object.entries({ ...rest, ...values }).filter(([name]) => !fields || fields.includes(name)));
+      }) };
+    };
+  }
+
+  it.each([
+    [undefined, { cf_date_7: OCT_20 }],
+    ["cf_date_7", { "Contract Signed Date": OCT_20 }],
+    ["Contract Signed Date", { cf_date_7: OCT_20 }],
+  ] as const)("finds the other alias on a later page for %s", async (signed_date_field, values) => {
+    const report = await signedContractsReport({ ...period, signed_date_field }, 2, projected(values));
+    expect(report.contracts).toContainEqual(expect.objectContaining({ jnid: "e", signed_date: "2026-10-20" }));
+    expect(report.date_fields_detected).toEqual([{ name: "Contract Signed Date", jobs_with_a_date: 1 }]);
+    expect(report.complete).toBe(true);
+  });
+
+  it("flags conflicting date aliases without counting an arbitrary date", async () => {
+    const report = await signedContractsReport(period, 100, projected({ cf_date_7: SEP_10, "Contract Signed Date": OCT_20 }));
+    expect(report.complete).toBe(false);
+    expect(report.contracts.some(c => c.jnid === "e")).toBe(false);
+    expect(report.warnings.join(" ")).toMatch(/conflict/i);
+  });
+
+  it.each([[], ["jobnimbus_update_job"]])("does not claim complete totals when signing dates are restricted %j", async (...extra) => {
+    const report = await reportWithTools(period, 100, provider({ activities: history }), ["jobnimbus_signed_contracts_report", ...extra]);
+    expect(report.complete).toBe(false);
+    expect(JSON.stringify(report)).not.toMatch(/Contract Signed Date|Signed Private|cf_date/);
+  });
+
+  it("marks ambiguous signing definitions incomplete without exposing either alias", async () => {
+    const settings = { ...SETTINGS, custom_fields_job: [
+      ...SETTINGS.custom_fields_job, { field: "cf_date_7", title: "Other", type: "date" },
+    ] };
+    const report = await signedContractsReport(period, 100, projected({ cf_date_7: OCT_20 }, settings));
+    expect(report.complete).toBe(false);
+    expect(JSON.stringify(report)).not.toMatch(/Contract Signed Date|cf_date_7/);
+  });
+
+  it("does not allow a hidden label to double as a standard date", async () => {
+    const settings = { ...SETTINGS, custom_fields_job: [
+      ...SETTINGS.custom_fields_job, { field: "cf_date_19", title: "date_start", type: "date", visible: false },
+    ] };
+    await expect(signedContractsReport({ ...period, signed_date_field: "date_start" }, 100,
+      projected({ date_start: OCT_20 }, settings))).rejects.toThrow(/visible job date/);
+  });
+
+  it("rejects a non-date ID relabeled as a date", async () => {
+    const settings = { ...SETTINGS, custom_fields_job: [{ field: "cf_string_22", title: "Contract Date", type: "date" }] };
+    await expect(signedContractsReport({ ...period, signed_date_field: "cf_string_22" }, 100, projected({}, settings))).rejects.toThrow(/visible job date/);
+  });
+
+  it("preserves explicit standard job dates without opening arbitrary properties", async () => {
+    const report = await signedContractsReport({ ...period, signed_date_field: "date_status_change" }, 100, provider());
+    expect(report.contracts).toContainEqual(expect.objectContaining({ jnid: "c", signed_date_source: "job_field:date_status_change" }));
+    await expect(signedContractsReport({ ...period, signed_date_field: "last_estimate" }, 100, provider())).rejects.toThrow(/visible job date/);
   });
 });

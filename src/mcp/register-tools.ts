@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import { BUSINESS_PROFILE, COMPANY, OFFICE_TIME_ZONE } from "../business/profile.js";
 import { andList } from "../business/rules.js";
-import { APP_ONLY_TOOLS } from "./permissions.js";
+import { APP_ONLY_TOOLS, limitBucket } from "./permissions.js";
 import type { JobNimbusClient } from "../jobnimbus/client.js";
 import { safeJobNimbusErrorMessage } from "../jobnimbus/errors.js";
 import { requestCountWarning, withRequestCounter, withRequestWarning } from "../request-count.js";
@@ -214,16 +214,15 @@ function failure(error: unknown) {
   };
 }
 
-function permissionsView(config: AppConfig, podium: PodiumClient | undefined) {
+export function permissionsView(config: AppConfig, podium: PodiumClient | undefined) {
+  const available = config.allowedTools.filter(name => !isPodiumTool(name) || (podium !== undefined && podiumToolAvailable(podium, name)));
   return {
     profile: config.permissionProfile,
     allowlist_override: config.allowlistOverride,
     // Podium tools exist only on the remote server once Podium is configured, and in demo mode.
     // A tool only a card can call is left out: the model cannot use it.
-    allowed_tools: config.allowedTools.filter((name) => !APP_ONLY_TOOLS.includes(name) && (!isPodiumTool(name) || (podium !== undefined && podiumToolAvailable(podium, name)))),
-    writes_enabled:
-      config.permissionProfile === "ops" ||
-      config.permissionProfile === "admin",
+    allowed_tools: available.filter(name => !APP_ONLY_TOOLS.includes(name)),
+    writes_enabled: available.some(name => limitBucket(name, { confirm: true }) !== "read"),
   };
 }
 

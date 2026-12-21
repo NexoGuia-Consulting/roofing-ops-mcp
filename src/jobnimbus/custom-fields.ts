@@ -1,3 +1,4 @@
+import { FINANCE_READ_TOOLS, OPS_WRITE_TOOLS, READONLY_TOOLS } from "../mcp/permissions.js";
 import { JobNimbusApiError } from "./errors.js";
 import { primaryContactId } from "./lead-source.js";
 import { BUSINESS_PROFILE, OFFICE_TIME_ZONE } from "../business/profile.js";
@@ -84,7 +85,9 @@ export function customFieldDefinitions(settings: unknown, objectType: CustomFiel
       label,
       type: typeof row.type === "string" && row.type.trim() !== "" ? row.type.trim().slice(0, 32) : "unknown",
       is_currency: row.is_currency === true,
-      visible: !CF_KEY.test(label) && !hiddenKeys.has(key(label))
+      visible: !/^cf[a-z]+[0-9]+$/.test(key(label)) && !hiddenKeys.has(key(label))
+        && row.title.trim().length <= CUSTOM_FIELD_LABEL_MAX
+        && [row.visible, row.is_active, row.is_currency].every(flag => flag === undefined || typeof flag === "boolean")
         && !(typeof row.field === "string" && hiddenKeys.has(key(row.field))),
     };
     if (typeof row.field === "string" && CF_KEY.test(row.field)) definition.key = row.field;
@@ -96,10 +99,15 @@ export function customFieldDefinitions(settings: unknown, objectType: CustomFiel
 /** The effective tool list can narrow even an ops or admin connection. */
 export function permittedFields(settings: unknown, objectType: CustomFieldObject, tools: readonly string[]) {
   const reviewed: Readonly<Record<string, string>> = BUSINESS_PROFILE.customFields.readerFields[objectType];
-  const full = tools.includes("jobnimbus_update_job");
+  // Only the complete JobNimbus tool set carries general operator access.
+  // A narrow editor already sees the old value of each writable job field.
+  const full = [...READONLY_TOOLS, ...OPS_WRITE_TOOLS, ...FINANCE_READ_TOOLS].every(name => tools.includes(name));
+  const editor = objectType === "job" && tools.includes("jobnimbus_update_job");
   return customFieldDefinitions(settings, objectType).filter((field) => {
     if (!field.visible || (field.is_currency && !tools.includes("jobnimbus_get_job_financials"))) return false;
-    return full || (field.key !== undefined && reviewed[field.key] === field.label);
+    if (!field.key || field.key.split("_")[1] !== field.type) return false;
+    return full || reviewed[field.key] === field.label || (editor && !field.is_currency &&
+      BUSINESS_PROFILE.customFields.writableJob.some(w => w.systemKey === field.key && w.label === field.label && w.type === field.type));
   });
 }
 

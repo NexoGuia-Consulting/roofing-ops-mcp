@@ -165,3 +165,13 @@ describe("profile-driven work orders", () => {
     expect(serviceTechnicianNote("06/15/2026")).toBe(expected);
   });
 });
+
+it.each([
+  { cf_string_22: "Subdivision" },
+  { cf_string_98: "access-code" },
+  { cf_string_98: "CF STRING 22" },
+])("rejects contradictory reader identities %j", entry => {
+  const profile = draft();
+  Object.assign(profile.customFields.readerFields.job, entry);
+  expect(define(profile)).toThrow(/readerFields/);
+});

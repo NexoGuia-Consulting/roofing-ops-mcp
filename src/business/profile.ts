@@ -18,7 +18,7 @@ export type StatusCategory = "open" | "closed_won" | "closed" | "lost";
 export interface WritableCustomField {
   /** Tool input key: custom_fields.<key>, snake_case. */
   readonly key: string;
-  /** JobNimbus label, matched loosely (key()) against account settings. */
+  /** Exact trimmed JobNimbus label. Loose matches only identify collisions. */
   readonly label: string;
   readonly type: "string" | "date";
   /** Only shapes the tool text; JobNimbus settings decide options and whether it is required. */
@@ -111,10 +111,27 @@ const customFieldsSchema = z.object({
   readerFields: z.object({ job: readerFields, contact: readerFields }).strict(),
   hiddenLabels: names(),
 }).strict().superRefine((fields, ctx) => {
+  const hidden = new Set(fields.hiddenLabels.map(key));
+  for (const object of ["job", "contact"] as const) {
+    const seen = new Set<string>();
+    for (const [id, label] of Object.entries(fields.readerFields[object])) {
+      const normalized = key(label);
+      const conflict = object === "job" && fields.writableJob.some(w =>
+        (w.systemKey === id || key(w.label) === normalized) && (w.systemKey !== id || w.label !== label));
+      if (conflict || seen.has(normalized) || /^cf[a-z]+[0-9]+$/.test(normalized) || hidden.has(normalized) || hidden.has(key(id))) {
+        ctx.addIssue({ code: "custom", path: ["readerFields", object, id], message: "hidden or conflicting field identity" });
+      }
+      seen.add(normalized);
+    }
+  }
   const ids = new Set<string>();
   const keys = new Set<string>();
   const labels = new Set<string>();
   fields.writableJob.forEach((field, index) => {
+    if (hidden.has(key(field.systemKey)) || hidden.has(key(field.label)) || /^cf[a-z]+[0-9]+$/.test(key(field.label))
+        || !field.systemKey.startsWith(`cf_${field.type}_`)) {
+      ctx.addIssue({ code: "custom", path: ["writableJob", index], message: "hidden or conflicting field identity" });
+    }
     if (ids.has(field.systemKey)) ctx.addIssue({ code: "custom", path: ["writableJob", index, "systemKey"], message: "duplicate system key" });
     ids.add(field.systemKey);
     if (keys.has(field.key)) ctx.addIssue({ code: "custom", path: ["writableJob", index, "key"], message: `duplicate key "${field.key}"` });

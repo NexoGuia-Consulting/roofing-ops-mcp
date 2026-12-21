@@ -30,7 +30,7 @@ import { sanitizeContact, sanitizeJob, sanitizeTaskDetail } from "./sanitize.js"
 import { CONTACT_SOURCE_FIELDS, contactLeadSource, ownLeadSource, primaryContactId, type LeadSource } from "./lead-source.js";
 import { parseUserDirectory, sharedUserDirectory, withOwnerNames } from "./user-directory.js";
 import { taskDateToUnix, type TaskDate } from "./office-time.js";
-import { canonicalTaskType, key, SETTINGS_PATH, sharedSettingsCache, workflowsOf } from "./settings.js";
+import { canonicalTaskType, key, SETTINGS_PATH, SettingsCache, sharedSettingsCache, workflowsOf } from "./settings.js";
 import {
   getFinance, getFinanceRecord, getJobFinancials, listFinance, listFinanceRecords, listProducts,
   type FinanceGetInput, type FinanceGetKind, type FinanceKind, type FinanceListInput,
@@ -305,8 +305,8 @@ export class JobNimbusClient {
    * Account settings, cached for five minutes per JobNimbus account in this
    * isolate. Read with the larger report byte bound; failures are not cached.
    */
-  protected readSettings(): Promise<unknown> {
-    const cache = sharedSettingsCache(`${this.config.jobNimbusBaseUrl}\n${this.config.jobNimbusApiKey}`);
+  protected readSettings(fresh = false): Promise<unknown> {
+    const cache = fresh ? new SettingsCache() : sharedSettingsCache(`${this.config.jobNimbusBaseUrl}\n${this.config.jobNimbusApiKey}`);
     return cache.get(() => this.request("GET", SETTINGS_PATH, undefined, Math.max(this.config.maxResponseBytes, REPORT_MIN_RESPONSE_BYTES)));
   }
 
@@ -916,7 +916,8 @@ export class JobNimbusClient {
   async updateJob(input: UpdateJobInput) {
     const parsed = parseUpdateJob(input);
     if (contactFieldsOf(parsed).length > 0) return this.renameContact(parsed);
-    const prepared = await prepareJobUpdate(parsed, this.plainRead, () => this.readSettings(), this.config.maxPageSize);
+    // A cached definition may have been hidden or reassigned since the preview.
+    const prepared = await prepareJobUpdate(parsed, this.plainRead, () => this.readSettings(parsed.custom_fields !== undefined), this.config.maxPageSize);
     const draft = {
       job: prepared.job,
       changes: prepared.changes,

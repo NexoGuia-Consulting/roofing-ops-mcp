@@ -185,6 +185,7 @@ describe("custom field draft", () => {
   it("reads the current value from the cf_ key first, else the label", async () => {
     const both = await draftOf(provider({ job: { ...baseJob, cf_string_24: "Slate", "Shingle Color": "Stale" } }), { shingle_color: "Charcoal" });
     expect(both.changes[0]).toMatchObject({ from: "Slate" });
+    expect(both.warnings).toContainEqual(expect.stringMatching(/disagree/));
     const { cf_string_24: _drop, ...labelOnly } = baseJob;
     const fromLabel = await draftOf(provider({ job: { ...labelOnly, "Shingle Color": "Slate" } }), { shingle_color: "Charcoal" });
     expect(fromLabel.changes[0]).toMatchObject({ from: "Slate" });
@@ -500,4 +501,29 @@ describe("over MCP", () => {
     const readonly = await connect({ ...config, permissionProfile: "readonly", allowedTools: [...READONLY_TOOLS] });
     expect((await readonly.listTools()).tools.some((t) => t.name === "jobnimbus_update_job")).toBe(false);
   });
+});
+
+it.each([{ visible: false }, { is_active: "false" }, { is_currency: "true" }, { title: "Shingle-Color" }])("rechecks upstream privacy before another preview or confirm %j", async change => {
+  const definitions = structuredClone(DEFINITIONS);
+  const p = provider({ definitions });
+  const c = client(p);
+  const args = { jnid: "job-1", custom_fields: { shingle_color: "Slate" } };
+  const draft = await c.updateJob(args);
+  if (!("draft_id" in draft)) throw new Error("Expected a draft");
+  expect(draft.status).toBe("draft_not_sent");
+  Object.assign(definitions[4]!, change);
+  await expect(c.updateJob({ ...args, confirm: true, draft_id: draft.draft_id })).rejects.toThrow(/No write was sent/);
+  await expect(c.updateJob(args)).rejects.toThrow(/No write was sent/);
+  expect(p.writes()).toEqual([]);
+});
+
+it("does not overwrite a conflicting label after the preview", async () => {
+  const p = provider();
+  const c = client(p);
+  const args = { jnid: "job-1", custom_fields: { shingle_color: "Slate" } };
+  const draft = await c.updateJob(args);
+  if (!("draft_id" in draft)) throw new Error("Expected a draft");
+  p.setJob({ ...baseJob, "Shingle Color": "Different" });
+  await expect(c.updateJob({ ...args, confirm: true, draft_id: draft.draft_id })).rejects.toThrow(/conflict.*No write was sent/);
+  expect(p.writes()).toEqual([]);
 });

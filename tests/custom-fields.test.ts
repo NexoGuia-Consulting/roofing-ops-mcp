@@ -152,19 +152,19 @@ const EXPECTED_CONTACT_FIELDS = [
   { label: "Referral Kind", type: "string", value: "Friend" },
 ];
 
-function apiMock(options: { settings?: Row | (() => Response); contact?: Row | Response } = {}) {
+function apiMock(options: { settings?: Row | (() => Response); job?: Row; contact?: Row | Response } = {}) {
   return vi.fn<typeof fetch>().mockImplementation(async (url) => {
     const path = new URL(String(url)).pathname.replace("/api1/", "");
     const reply = (value: Row | Response) => value instanceof Response ? value : new Response(JSON.stringify(value), { status: 200 });
     if (path === "account/settings") return typeof options.settings === "function" ? options.settings() : reply(options.settings ?? SETTINGS);
-    if (path === "jobs/job-1") return reply(JOB);
+    if (path === "jobs/job-1") return reply(options.job ?? JOB);
     if (path === "contacts/contact-1") return reply(options.contact ?? CONTACT);
     throw new Error(`unexpected ${path}`);
   });
 }
 
-async function callTool(profile: "readonly" | "ops" | "admin", fetchMock: typeof fetch, name: string, args: Row, calls = 1) {
-  const config = loadConfig({ JOBNIMBUS_API_KEY: "custom-fields-test-secret", OPS_MCP_PROFILE: profile });
+async function callTool(profile: "readonly" | "ops" | "admin", fetchMock: typeof fetch, name: string, args: Row, calls = 1, allowed?: string) {
+  const config = loadConfig({ JOBNIMBUS_API_KEY: "custom-fields-test-secret", OPS_MCP_PROFILE: profile, OPS_MCP_ALLOWED_TOOLS: allowed });
   const server = createServer(config, fetchMock);
   const client = new Client({ name: "custom-fields-test", version: "1.0.0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -317,4 +317,27 @@ describe("jobnimbus_get_job and jobnimbus_get_contact custom_fields", () => {
       expect(JSON.stringify(context)).not.toContain("Referral Kind");
     });
   }
+});
+
+it.each(["ops", "admin"] as const)("limits a partial %s job editor to reviewed and writable fields", async profile => {
+  const settings = { ...SETTINGS, custom_fields_contact: [
+    ...SETTINGS.custom_fields_contact, { title: "Private gate", field: "cf_string_22", type: "string" },
+  ] };
+  const mock = apiMock({ settings, job: { ...JOB, Financing: "Private loan" }, contact: { ...CONTACT, cf_string_22: "Private gate" } });
+  for (const finance of ["", ",jobnimbus_get_job_financials"]) {
+    const allowed = "jobnimbus_get_job,jobnimbus_get_job_context,jobnimbus_get_contact,jobnimbus_update_job" + finance;
+    const contact = await callTool(profile, mock, "jobnimbus_get_contact", { jnid: "contact-1" }, 1, allowed);
+    const context = await callTool(profile, mock, "jobnimbus_get_job_context", { jnid: "job-1", include: ["custom_fields"] }, 1, allowed);
+    const job = await callTool(profile, mock, "jobnimbus_get_job", { jnid: "job-1" }, 1, allowed);
+    expect(JSON.stringify([contact, context, job])).not.toMatch(/Private gate|Private loan|Claim Amount/);
+    expect(contact.custom_fields).toEqual(EXPECTED_CONTACT_FIELDS);
+    expect(job.custom_fields).toEqual(EXPECTED_JOB_FIELDS.slice(0, 2));
+  }
+  const full = await callTool(profile, mock, "jobnimbus_get_contact", { jnid: "contact-1" });
+  expect(JSON.stringify(full)).toContain("Private gate");
+});
+
+it.each([{ visible: "false" }, { is_active: 0 }, { is_currency: "true" }, { type: "double" }])("denies malformed reviewed definitions %j", async bad => {
+  const settings = { custom_fields_job: [{ field: "cf_string_21", title: "Subdivision", type: "string", ...bad }] };
+  expect((await labelCustomFields(JOB, "job", async () => settings)).custom_fields).toEqual([]);
 });
