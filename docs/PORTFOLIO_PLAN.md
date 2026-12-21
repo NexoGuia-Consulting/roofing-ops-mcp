@@ -14,12 +14,14 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 - **BASE-01 resolved** [PR #20](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/20)
   merged at `2e91de6` with [passing push CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50847783975).
   See [recovery after a lost response](TOOLS.md#drafts-and-confirmation).
-- **P06 follow-up · Ready for Review** on `fix/p06-field-privacy-followup`
-  from `2e91de6`. See [field permissions](PERMISSIONS.md#amounts-and-custom-fields)
-  and the partial editor, stale draft and contract date regressions in
-  `tests/{custom-fields,job-custom-fields-update,signed-contracts}.test.ts`.
-- **Next** Verify integration and update the CI action runtimes. P07 is
-  ready and has not started.
+- **P06 follow-up completed** [PR #21](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/21)
+  merged at `3d024c3` with [passing push CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50856234223).
+  See [partial editors and contract dates](PERMISSIONS.md#amounts-and-custom-fields).
+- **CI maintenance · Ready for Review** on `chore/update-ci-actions-runtime`
+  from `3d024c3`. The three actions use Node 24 internally. The project
+  still tests on Node 22 with pnpm 10.34.9. Verify PR and push annotations
+  before recording integration on the next authorized branch.
+- **P07 is Ready** and has not started.
 - **R01 completed** All seven [findings](R01.md) from the [probes](R01_PROBES.md)
   were fixed in PRs #10–#16 (02, 01, 03, 04, 05, 06, 07 in order).
   [PR #16](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/16)
