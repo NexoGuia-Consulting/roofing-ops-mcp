@@ -11,12 +11,15 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
   passed [PR CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50829177673)
   at `d7f03e7` and merged at `4f220b7` with
   [passing push CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50829600869).
-- **BASE-01 · Ready for Review** on `fix/base-01-unknown-write-outcomes` from `4f220b7`.
-  A replay can stop in duplicate detection before reservation. See the
-  [recovery example](TOOLS.md#drafts-and-confirmation), Workers confirmation
-  and reservation tests, and `tests/send-card.test.ts`. Local verification passed.
-- **Next** Verify integration, review P06 field privacy and update the CI
-  action runtimes. P07 is ready and has not started.
+- **BASE-01 resolved** [PR #20](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/20)
+  merged at `2e91de6` with [passing push CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50847783975).
+  See [recovery after a lost response](TOOLS.md#drafts-and-confirmation).
+- **P06 follow-up · Ready for Review** on `fix/p06-field-privacy-followup`
+  from `2e91de6`. See [field permissions](PERMISSIONS.md#amounts-and-custom-fields)
+  and the partial editor, stale draft and contract date regressions in
+  `tests/{custom-fields,job-custom-fields-update,signed-contracts}.test.ts`.
+- **Next** Verify integration and update the CI action runtimes. P07 is
+  ready and has not started.
 - **R01 completed** All seven [findings](R01.md) from the [probes](R01_PROBES.md)
   were fixed in PRs #10–#16 (02, 01, 03, 04, 05, 06, 07 in order).
   [PR #16](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/16)

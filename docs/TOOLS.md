@@ -375,6 +375,13 @@ each row names its source:
   status change, if the job is still in that status. A job that passed the
   signed status with no date to be found goes to `needs_review` and is not
   counted.
+  Automatic detection matches permitted date labels and reads either the
+  label or its system key on every page. For `signed_date_field` use either
+  name or an unambiguous standard job date (`date_created`, `date_updated`,
+  `date_start`, `date_end` or `date_status_change`). Choosing one explicitly
+  treats that date as the signing date. A missing or inaccessible definition
+  blocks an explicit selection. Invalid or conflicting values are ignored
+  with a warning and `complete: false`. Check the source before using totals.
 - **Invoices sent**, in order: the send record; a status change into Sent; the
   status date, while the invoice is still Sent; the creation date. Only the
   last is `approximate`, and it is also listed in `needs_review`.

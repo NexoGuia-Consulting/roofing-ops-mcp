@@ -13,7 +13,7 @@ import { parseUserDirectory } from "./user-directory.js";
  * Changing a job's name, sales rep, lead source, description or its writable
  * custom fields (business profile) in two steps (draft, then confirm with the
  * draft's draft_id). The draft only reads: the job, account settings (lead sources and custom field
- * definitions, one cached read), the account users and, for a new name, the
+ * definitions, one fresh read for custom fields), the account users and, for a new name, the
  * active jobs that already have it, each only when a field needs it. The
  * confirmed write is built from a fresh read, and is refused when it no longer
  * matches the draft the user approved. A contact rename (first_name,
@@ -202,7 +202,7 @@ export function writableCustomField(name: string, definitions: unknown[]): Writa
   // Resolve privacy and identity before reading the old value or listing options.
   const visible = customFieldDefinitions({ custom_fields_job: definitions }, "job")
     .some((field) => field.visible && !field.is_currency && field.key === row.field);
-  if (!visible || wanted.systemKey !== row.field) {
+  if (!visible || wanted.systemKey !== row.field || (row.title as string).trim() !== wanted.label) {
     throw new JobNimbusApiError("The job custom field is hidden or its identity could not be verified. No write was sent.");
   }
   const options = Array.isArray(row.options) ? row.options.filter((o): o is string => typeof o === "string" && o.trim() !== "").map((o) => o.trim()) : [];
@@ -421,6 +421,10 @@ export async function prepareJobUpdate(parsed: ParsedUpdateJob, read: Read, read
       const definition = writableCustomField(name, definitions);
       // The cf_ key when the record has it, else the label.
       const raw = Object.hasOwn(job, definition.key) ? job[definition.key] : Object.hasOwn(job, definition.label) ? job[definition.label] : undefined;
+      if (Object.hasOwn(job, definition.key) && Object.hasOwn(job, definition.label) && raw !== job[definition.label]) {
+        if (parsed.confirm) throw new JobNimbusApiError("The job custom field values conflict. Check JobNimbus before editing. No write was sent.");
+        warnings.push("The field label and system key disagree. The preview uses the system key. Resolve the conflict before confirming.");
+      }
       customCurrent[definition.key] = raw ?? null;
       const label = definition.label;
       if (definition.type === "date") {

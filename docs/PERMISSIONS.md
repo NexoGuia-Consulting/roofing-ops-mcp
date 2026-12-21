@@ -107,12 +107,14 @@ warning and `null` on standalone reads or an error in the context section.
 | Hidden, inactive or ambiguous fields | Hidden | Hidden | Hidden |
 | Six approved job fields including Access Code | No update tool | Draft and confirm | Draft and confirm |
 
-`ops` and `admin` have identical tools and field access today. Local tool
-restrictions also apply. Removing `jobnimbus_update_job` limits both job
-and contact reads to the reader list. Currency additionally requires
-`jobnimbus_get_job_financials`. Granting the update tool allows an operator
-to see existing values in previews before approval. Use `readonly` for
-clients that should never see those values.
+The table assumes the complete JobNimbus tool set. `ops` and `admin` are
+equivalent. A local allowlist that removes any of the 34 JobNimbus and
+shared tools limits both record types to reviewed fields. Adding
+`jobnimbus_update_job` also permits the exact writable **job** fields,
+including Access Code, because their old values are available in previews.
+It grants no additional contact fields or unrelated job fields. Currency
+always requires `jobnimbus_get_job_financials`. That tool alone does not
+grant additional fields. Podium availability has no effect on this policy.
 
 ### Configure custom fields
 
@@ -126,22 +128,35 @@ Use your account's field IDs. Rebuild and restart after changes.
   `hiddenLabels` (for example, `["Access Code", "cf_string_22"]`).
   Entries apply to both record types and ignore case, punctuation and spaces.
   Duplicate identities and labels resembling system keys are suppressed.
-  Remove the field from `writableJob` too so the catalog stops advertising it.
+  Remove the field from reader and write lists too. Profile validation rejects
+  overlaps with the hidden list, conflicting reader and writer identities
+  and duplicate normalized labels within one record type.
 - `writableJob` pins each input name to a label, system key and type.
   Hidden, ambiguous, remapped or currency fields cannot produce a change
   preview or a write. Authorized previews and results show requested changes
-  including old and new values. Confirmation, audit and retry rules are
-  unchanged. Settings may be cached for five minutes. Review changes before
-  reusing IDs or repurposing fields.
-- The signed contracts report only accepts visible custom date fields for
-  detection and `signed_date_field`. Missing definitions make the report
-  incomplete. An unavailable explicit field stops the report.
+  including old and new values. A custom field draft and its confirmation
+  each fetch fresh settings. A changed label, including case or punctuation,
+  blocks writing. The ID must match the configured type. Values under
+  the system key take precedence on reads. If the label disagrees, a
+  preview warns and confirmation stops. Read-back checks both aliases.
+- The [signed contracts report](TOOLS.md#reports-say-where-each-date-came-from)
+  uses the same access policy for custom dates. It flags restricted or
+  conflicting date evidence without naming protected fields.
+
+**Settings and identity limits.** Regular reads and reports share settings
+by account for up to five minutes. Permissions apply after the cache on
+every request. A role change applies immediately, but an upstream field
+change may take that long to appear. Schedule changes before reusing an
+ID. Reusing the exact same ID, label and type for different data cannot
+be detected. A concurrent change between validation and PUT is possible.
 
 **Residual exposure.** The policy filters structured fields. Notes, non-private
 emails, descriptions, task text, permitted PDFs and even an approved field
 can contain copied codes or amounts. Readers may see that text. Private
 emails and private files stay excluded. Keep secrets out of free text,
-limit upstream access and consider what the host retains after a read.
+limit upstream access and review the host's retention rules. Downgrading a
+role cannot erase prior answers in a client. Full operators can read newly
+defined visible fields. Review additions before putting sensitive data there.
 
 ## Per-person limits (remote server only)
 

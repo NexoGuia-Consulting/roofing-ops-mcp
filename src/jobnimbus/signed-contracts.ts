@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { permittedFields } from "./custom-fields.js";
+import { HIDDEN_CUSTOM_FIELDS, permittedFields } from "./custom-fields.js";
+import { key } from "./settings.js";
 import { JobNimbusApiError } from "./errors.js";
 import { cutoffToUnix } from "./operational-reads.js";
 import { BUSINESS_PROFILE, OFFICE_TIME_ZONE } from "../business/profile.js";
@@ -201,11 +202,17 @@ function relatedJobIds(estimate: Row): string[] {
     .map((ref) => ref.id as string);
 }
 
-/** Custom job fields that look like a signing date, with their value when it is a date. */
-function signedDateFields(job: Row, dates: ReadonlySet<string>): { key: string; value: number | null }[] {
-  return Object.keys(job)
-    .filter((key) => dates.has(key) && SIGNED_FIELD.test(key))
-    .map((key) => ({ key, value: unixSeconds(job[key]) }));
+// Explicit standard dates are available on the job itself. Never accept an
+// arbitrary numeric property (for example a balance) as a caller-selected date.
+const STANDARD_DATES = new Set(["date_created", "date_updated", "date_status_change", "date_start", "date_end"]);
+type DateField = { label: string; names: string[] };
+
+function dateValue(job: Row, field: DateField) {
+  const values = field.names.filter(name => Object.hasOwn(job, name)).map(name => job[name]);
+  const value = unixSeconds(values[0]);
+  const invalid = values.some(raw => unixSeconds(raw) !== value ||
+    (value === null && raw !== null && raw !== "" && raw !== 0));
+  return { present: values.length > 0, invalid, value: invalid ? null : value };
 }
 
 export async function signedContractsReport(input: SignedContractsInput, maxPageSize: number, read: Read, tools: readonly string[] = []) {
@@ -231,23 +238,35 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
   } catch {
     warnings.push("Account settings could not be read; jobs that moved past the signed status cannot be flagged for review.");
   }
-  // Never use a caller-selected record property or infer a date from a
-  // hidden number. Both explicit and detected fields need a visible definition.
-  const dates = new Set<string>();
+  const dates: DateField[] = [];
+  const definitions = isRow(settings) && Array.isArray(settings.custom_fields_job) ? settings.custom_fields_job : undefined;
   let datesKnown = false;
   try {
     for (const field of permittedFields(settings, "job", tools)) {
-      if (field.type !== "date" || field.is_currency) continue;
-      if (field.label.length <= 64 && !STANDARD_JOB_FIELDS.has(field.label)) dates.add(field.label);
-      if (field.key) dates.add(field.key);
+      if (field.type !== "date" || field.is_currency || !field.key || STANDARD_JOB_FIELDS.has(field.label)) continue;
+      dates.push({ label: field.label, names: [field.key, field.label] });
     }
-    datesKnown = true;
+    // An omitted signing field can change totals. Do not disclose its name.
+    const labels = new Set(dates.map(field => field.label));
+    datesKnown = definitions?.every(row => {
+      if (!isRow(row)) return false;
+      if (row.visible === false || row.is_active === false) return true;
+      if (typeof row.title !== "string") return false;
+      return !SIGNED_FIELD.test(row.title) || (row.type !== "date" && !String(row.field).startsWith("cf_date_")) ||
+        labels.has(row.title.trim());
+    }) ?? false;
+    if (!datesKnown) warnings.push("Some job dates are unavailable. Contracts dated only by custom fields may be missing.");
   } catch {
     warnings.push("Job date field definitions could not be read. Contracts dated only by custom fields may be missing.");
   }
-  if (options.signed_date_field && !dates.has(options.signed_date_field)) {
-    throw new JobNimbusApiError("Choose a visible job date field for signed_date_field.");
-  }
+  const requested = options.signed_date_field;
+  const explicitField = requested && STANDARD_DATES.has(requested) && definitions &&
+    !HIDDEN_CUSTOM_FIELDS.some(name => key(name) === key(requested)) &&
+    !definitions.some(row => isRow(row) && typeof row.title === "string" && key(row.title) === key(requested))
+    ? { label: requested, names: [requested] } : dates.find(field => requested && field.names.includes(requested));
+  if (requested && !explicitField) throw new JobNimbusApiError("Choose a visible job date field for signed_date_field.");
+  const detectedDates = dates.filter(field => SIGNED_FIELD.test(field.label));
+  const dateNames = [...new Set([...detectedDates.flatMap(field => field.names), ...(explicitField?.names ?? [])])];
   if (wanted) {
     const unknown = (options.workflows ?? []).filter((w) => workflows.size > 0 && !workflows.has(w.toLowerCase()));
     if (unknown.length) warnings.push(`Unknown job workflow(s): ${unknown.join(", ")}. Known: ${[...workflows.keys()].join(", ")}.`);
@@ -310,8 +329,9 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
   let scanComplete = false;
   for (let pageIndex = 0; pageIndex < MAX_JOB_PAGES; pageIndex++) {
     const from = pageIndex * size;
-    // The first page is read in full to discover date fields; later pages only ask for the needed fields.
-    const fields = pageIndex === 0 ? undefined : [...REPORT_JOB_FIELDS, ...new Set([...jobs.values()].flatMap((job) => signedDateFields(job, dates).map((f) => f.key))), ...(options.signed_date_field ? [options.signed_date_field] : [])];
+    // A field may first be populated on any page. Commas cannot be encoded
+    // as a single projected name, so retain full reads in that case.
+    const fields = pageIndex === 0 || dateNames.some(name => name.includes(",")) ? undefined : [...REPORT_JOB_FIELDS, ...dateNames];
     const page = readPage(await read(jobPath(size, from, { must: [{ range: { date_updated: { gte: start } } }, { term: { is_active: true } }] }, fields)), size, "job");
     scanTotal = page.total;
     for (const row of page.rows) {
@@ -356,14 +376,16 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
   type Hit = { job: Row; signed: number; source: string };
   const hits: Hit[] = [];
   const review: Row[] = [];
+  let dateConflict = false;
   for (const job of jobs.values()) {
-    const fields = signedDateFields(job, dates);
+    const fields = detectedDates.map(field => ({ key: field.label, ...dateValue(job, field) })).filter(field => field.present);
     for (const field of fields) detectedFields.set(field.key, (detectedFields.get(field.key) ?? 0) + (field.value !== null ? 1 : 0));
     if (!workflowWanted(job)) continue;
 
     let dated: { signed: number; source: string } | null = null;
-    const explicit = options.signed_date_field ? fields.find((f) => f.key === options.signed_date_field) ?? { key: options.signed_date_field, value: unixSeconds(job[options.signed_date_field]) } : undefined;
-    if (explicit && explicit.value !== null) dated = { signed: explicit.value, source: `job_field:${explicit.key}` };
+    const explicit = explicitField && dateValue(job, explicitField);
+    if (explicit ? explicit.invalid : fields.some(field => field.invalid)) dateConflict = true;
+    if (explicit && explicit.value !== null) dated = { signed: explicit.value, source: `job_field:${requested}` };
     const fromHistory = signedByHistory.get(job.jnid as string);
     if (!dated && fromHistory !== undefined) dated = { signed: fromHistory, source: "status_history" };
     const field = explicit ? undefined : fields.find((f) => f.value !== null);
@@ -456,6 +478,7 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
   if (review.length > MAX_REVIEW) warnings.push(`${review.length - MAX_REVIEW} more jobs need review but are not listed.`);
   if (contracts.length > MAX_LISTED) warnings.push(`Only the first ${MAX_LISTED} contracts are listed; totals include all ${contracts.length}.`);
 
+  if (dateConflict) warnings.push("Invalid or conflicting job dates were ignored. Check the records before relying on totals.");
   const detected = [...detectedFields.entries()].map(([name, withDate]) => ({ name, jobs_with_a_date: withDate }));
   return {
     period: { from: first, to: last, time_zone: OFFICE_TIME_ZONE },
@@ -472,7 +495,7 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
     jobs_checked: jobs.size,
     jobs_updated_since_start: scanTotal,
     esigned_estimates_lookup: estimatesStatus,
-    complete: datesKnown && scanComplete && estimatesStatus === "ok" && review.length === 0 && (historyComplete || signedIds.size === 0),
+    complete: datesKnown && !dateConflict && scanComplete && estimatesStatus === "ok" && review.length === 0 && (historyComplete || signedIds.size === 0),
     warnings,
   };
 }

@@ -20,7 +20,7 @@ export const SUMMIT_ROOFING = {
   reports: { signedStatus: "Signed Contract", estimateStatus: "Estimate Sent", estimateFollowupDays: 7 },
   contacts: { defaultWorkflow: "Customer", defaultStatus: "Active", defaultPhoneField: "home_phone" },
   customFields: {
-    // Only reviewed key and label pairs are available without job update access.
+    // Reviewed key and label pairs for readers. Narrow editors also see their writable job fields.
     readerFields: {
       job: {
         cf_string_21: "Subdivision", cf_string_23: "Lead Channel", cf_boolean_1: "Attic Vent?",
