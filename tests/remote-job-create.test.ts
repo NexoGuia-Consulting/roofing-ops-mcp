@@ -105,7 +105,7 @@ describe("jobnimbus create job", () => {
     expect(changed.job).toMatchObject({ record_type_name: "Insurance" });
     expect(changed.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
     expect(changed.draft_id).not.toBe(draft.draft_id);
-    expect(changed.next_step).toContain("Nothing was created");
+    expect(changed.next_step).toContain("This call sent no write. Check JobNimbus for a previous attempt.");
     expect(POSTS(fetchMock)).toHaveLength(0);
     const created = await create(fetchMock, { contact_id: "c1", workflow: "Insurance", confirm: true, draft_id: changed.draft_id });
     expect(created.status).toBe("created");
@@ -132,7 +132,7 @@ describe("jobnimbus create job", () => {
       const failing = provider({ lookupStatus: status });
       const blocked = await create(failing, { ...input, confirm: true, draft_id: draft.draft_id, allow_duplicate }) as Outcome & { duplicate_check_complete?: boolean };
       expect(blocked).toMatchObject({ status: "blocked_duplicate_check_incomplete", duplicate_check_complete: false, draft_id: draft.draft_id });
-      expect(blocked.next_step).toBe("Nothing was created: the check for possible duplicates could not finish. Try again in a moment with the same fields, confirm=true and this draft_id; if it keeps failing, search JobNimbus before creating.");
+      expect(blocked.next_step).toBe("This call sent no write because the duplicate check could not finish. Check JobNimbus for a previous attempt before considering another confirmation. Do not retry automatically.");
       expect(POSTS(failing)).toHaveLength(0);
       expect(LOOKUPS(failing)).toHaveLength(status === 503 ? 2 : 1);
     }

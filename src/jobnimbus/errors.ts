@@ -89,14 +89,15 @@ export class JobNimbusApiError extends Error {
 export function safeJobNimbusErrorMessage(error: unknown): string {
   if (error instanceof JobNimbusApiError) {
     let message = error.message;
-    if (error.status === 401) message = "JobNimbus rejected the credential (401). Verify or rotate the API key.";
+    if (error.writeOutcomeUnknown && error.status !== undefined) message = `JobNimbus returned HTTP ${error.status}.`;
+    else if (error.status === 401) message = "JobNimbus rejected the credential (401). Verify or rotate the API key.";
     else if (error.status === 403) message = "JobNimbus denied this operation (403). Check the API key Access Profile.";
     else if (error.status === 429) message = "JobNimbus rate-limited the request (429). Wait before another request.";
     else if (error.writeRejected && error.status !== undefined) message = `JobNimbus rejected the write with HTTP ${error.status}.`;
     else if (error.status !== undefined) message = `JobNimbus request failed with HTTP ${error.status}.`;
     const outcome = error.writeRejected
       ? "JobNimbus rejected this write, so nothing was changed. Correct the request before trying again."
-      : error.writeOutcomeUnknown ? "Write outcome is unconfirmed. Read the record before any retry; do not automatically repeat this write." : undefined;
+      : error.writeOutcomeUnknown ? "Write outcome is unconfirmed. JobNimbus may have applied the change. Search for or read the record before any retry and do not automatically repeat this write." : undefined;
     return [message, error.diagnostic, outcome].filter(Boolean).join(" ");
   }
   if (error instanceof Error && error.name === "AbortError") return "JobNimbus did not respond before the configured timeout.";

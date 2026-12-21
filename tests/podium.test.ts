@@ -873,12 +873,12 @@ describe("Podium writes", () => {
   });
 
   it.each([
-    ["an unknown draft_id", async () => ({ draftId: newDraftId(), drafts: draftsFor() }), /^No message was sent: no draft with this draft_id was found\. Drafts expire after 15 minutes\. If it may have been sent before, check the conversation in Podium; otherwise ask for a new draft\.$/],
+    ["an unknown draft_id", async () => ({ draftId: newDraftId(), drafts: draftsFor() }), /^This call sent no message: no draft with this draft_id was found\. Drafts expire after 15 minutes\. If it may have been sent before, check the conversation in Podium; otherwise ask for a new draft\.$/],
     ["another coworker's draft_id (answered as not found)", async () => {
       const db = new MemoryDraftDb();
       const { draftId } = await drafted(PHONE_SEND, draftsFor(db, "other@summit-roofing.example"));
       return { draftId, drafts: draftsFor(db, "ops@summit-roofing.example") };
-    }, /^No message was sent: no draft with this draft_id was found\./],
+    }, /^This call sent no message: no draft with this draft_id was found\./],
     ["an expired draft", async () => {
       let ms = Date.parse("2026-12-10T15:00:00.000Z");
       const db = new MemoryDraftDb();
@@ -891,7 +891,7 @@ describe("Podium writes", () => {
       const { draftId, drafts } = await drafted();
       expect((await confirmed(draftId, drafts)).result).toMatchObject({ status: "sent_to_podium" });
       return { draftId, drafts };
-    }, /^No message was sent: this draft was already used at \d{4}-\d{2}-\d{2} \d{2}:\d{2} E[SD]T; each draft can be sent once\. Check the conversation in Podium before drafting this text again\.$/],
+    }, /^This call sent no message: this draft was already used at \d{4}-\d{2}-\d{2} \d{2}:\d{2} E[SD]T; each draft can be sent once\. Check the conversation in Podium before drafting this text again\.$/],
   ])("refuses %s: no Podium request and no audit row", async (_case, prepare, message) => {
     const { draftId, drafts } = await prepare();
     const { result, fetchMock, calls } = await confirmed(draftId, drafts, PHONE_SEND);
@@ -907,7 +907,7 @@ describe("Podium writes", () => {
     const results = [first.result, second.result];
     expect(results.filter((result) => (result as { status?: string }).status === "sent_to_podium")).toHaveLength(1);
     const refused = results.find((result) => result instanceof PodiumApiError);
-    expect(safePodiumErrorMessage(refused)).toMatch(/^No message was sent: this draft was (used or expired a moment ago|already used at)/);
+    expect(safePodiumErrorMessage(refused)).toMatch(/^This call sent no message: this draft was (used or expired a moment ago|already used at)/);
     const posts = [first, second].flatMap(({ fetchMock }) => fetchMock.mock.calls.filter(([, init]) => init?.method === "POST"));
     expect(posts).toHaveLength(1);
     expect([...first.calls, ...second.calls]).toHaveLength(1);
@@ -965,7 +965,7 @@ describe("Podium writes", () => {
       draft_id: second.draftId,
       earlier_send: { started_at: "2026-12-07 10:00 EST", outcome: "unconfirmed" },
       blocked_until: "2026-12-07 10:15 EST",
-      next_step: "This exact message was already sent or attempted at 2026-12-07 10:00 EST. Check the conversation in Podium. To send it again, wait until 2026-12-07 10:15 EST (drafting it again if this draft has expired by then) or change the text, which makes a new draft.",
+      next_step: "This exact message was already sent or attempted at 2026-12-07 10:00 EST. Check the conversation in Podium. If another send is needed, wait until 2026-12-07 10:15 EST (drafting it again if this draft has expired by then).",
     });
     expect(REPEAT_SEND_WINDOW_MS).toBe(15 * 60 * 1000);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -1059,7 +1059,7 @@ describe("Podium writes", () => {
   });
 
   it.each([
-    ["SELECT", "No message was sent: the stored draft could not be read. Ask for a new draft."],
+    ["SELECT", "This call sent no message: the stored draft could not be read. Check the conversation in Podium before requesting a new draft."],
     ["UPDATE", "No message was sent: the draft could not be marked as used."],
   ] as const)("sends nothing when the draft store fails on %s", async (verb, message) => {
     const db = new MemoryDraftDb();
@@ -1081,7 +1081,7 @@ describe("Podium writes", () => {
     ]) {
       const saved = await drafts.create("podium_send_message", payload);
       const { result, fetchMock } = await confirmed(saved.id, drafts);
-      expect(safePodiumErrorMessage(result)).toBe("No message was sent: the stored draft could not be read. Ask for a new draft.");
+      expect(safePodiumErrorMessage(result)).toBe("This call sent no message: the stored draft could not be read. Check the conversation in Podium before requesting a new draft.");
       expect(fetchMock).not.toHaveBeenCalled();
     }
   });
@@ -1744,7 +1744,7 @@ describe("podium_update_contact on stored drafts", () => {
     const mine = draftsFor(db, "ops@summit-roofing.example", () => new Date(clock));
     const { draftId } = await drafted(CHANGE, mine);
     const sendDraft = await mine.create("podium_send_message", { any: "draft" });
-    const notFound = "Nothing was changed: no draft with this draft_id was found. Drafts expire after 15 minutes. A new draft is needed.";
+    const notFound = "This call made no change: no draft with this draft_id was found. Drafts expire after 15 minutes. Check Podium before requesting a new draft.";
     for (const [id, drafts] of [[newDraftId(), mine], [draftId, draftsFor(db, "other@summit-roofing.example", () => new Date(clock))], [sendDraft.id, mine]] as const) {
       const { result, fetchMock, calls } = await confirmed(id, drafts);
       expect(safePodiumErrorMessage(result)).toBe(notFound);
@@ -1754,7 +1754,7 @@ describe("podium_update_contact on stored drafts", () => {
     // Used: the first confirm applies, the second is refused.
     expect((await confirmed(draftId, mine)).result).toMatchObject({ status: "accepted" });
     const used = await confirmed(draftId, mine);
-    expect(safePodiumErrorMessage(used.result)).toMatch(/^Nothing was changed: this draft was already used at \d{4}-\d{2}-\d{2} \d{2}:\d{2} E[SD]T; each draft can be used once\. Read the contact with podium_get_contact before drafting the change again\.$/);
+    expect(safePodiumErrorMessage(used.result)).toMatch(/^This call made no change: this draft was already used at \d{4}-\d{2}-\d{2} \d{2}:\d{2} E[SD]T; each draft can be used once\. Read the contact with podium_get_contact before drafting the change again\.$/);
     expect(used.fetchMock).not.toHaveBeenCalled();
     // Expired: 15 minutes after it was made.
     const { draftId: late } = await drafted(CHANGE, mine);
@@ -1777,10 +1777,10 @@ describe("podium_update_contact on stored drafts", () => {
     const drafts = draftsFor(db);
     const odd = await drafts.create("podium_update_contact", { identifier: "+15555550100", contact_uid: "c1", changes: { email: "a@b.example" }, before: {} });
     const unreadable = await confirmed(odd.id, drafts);
-    expect(safePodiumErrorMessage(unreadable.result)).toBe("Nothing was changed: the stored draft could not be read. A new draft is needed.");
+    expect(safePodiumErrorMessage(unreadable.result)).toBe("This call made no change: the stored draft could not be read. Check Podium before requesting a new draft.");
     expect(unreadable.fetchMock).not.toHaveBeenCalled();
     const { draftId } = await drafted(CHANGE, drafts);
-    for (const [verb, message] of [["SELECT", "Nothing was changed: the stored draft could not be read. A new draft is needed."], ["UPDATE", "Nothing was changed: the draft could not be marked as used."]] as const) {
+    for (const [verb, message] of [["SELECT", "This call made no change: the stored draft could not be read. Check Podium before requesting a new draft."], ["UPDATE", "Nothing was changed: the draft could not be marked as used."]] as const) {
       db.failOn = verb;
       const { result, fetchMock } = await confirmed(draftId, drafts);
       expect(safePodiumErrorMessage(result)).toBe(message);
@@ -1794,7 +1794,7 @@ describe("podium_update_contact on stored drafts", () => {
     const patches = [first, second].flatMap(({ fetchMock }) => methods(fetchMock).filter((method) => method === "PATCH"));
     expect(patches).toHaveLength(1);
     const refused = [first, second].find(({ result }) => result instanceof Error);
-    expect(safePodiumErrorMessage(refused?.result)).toBe("Nothing was changed: this draft was used or expired a moment ago; each draft can be used once. Read the contact with podium_get_contact before drafting the change again.");
+    expect(safePodiumErrorMessage(refused?.result)).toBe("This call made no change: this draft was used or expired a moment ago; each draft can be used once. Read the contact with podium_get_contact before drafting the change again.");
   });
 
   it("does not free the draft after an unconfirmed PATCH: the same draft_id is refused", async () => {

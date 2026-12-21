@@ -273,3 +273,30 @@ for (const op of operations.slice(0, 3)) {
     expect(await audit()).toEqual([{ email: owner, action: op.action, outcome: "ok" }]);
   });
 }
+
+it.each(["lost", "gateway", "incomplete lookup"])("reconciles an applied contact POST after %s", async (mode) => {
+  const p = provider();
+  const secret = "https://files.example/private";
+  const call = requests(async (url, init) => {
+    if (mode === "incomplete lookup" && p.writes.length && String(url).includes("/contacts?")) {
+      return new Response("", { status: 403 });
+    }
+    const response = await p.fetchMock(url, init);
+    if (init?.method !== "POST") return response;
+    if (mode === "gateway") return Response.json({ message: secret }, { status: 502 });
+    throw new Error(secret);
+  });
+  const { draft_id } = await call();
+  const confirm = { draft_id, confirm: true };
+  const first = await call(confirm);
+  const replay = await call(confirm);
+  expect(p.writes).toEqual([operations[0].write]);
+  expect(await audit()).toEqual([{ email: owner, action: "create_contact", outcome: "unconfirmed" }]);
+  const row = await env.AUDIT_DB.prepare("SELECT * FROM audit_log").first();
+  expect(JSON.stringify([first, row])).not.toMatch(/Whitcomb|files\.example/);
+  expect(first.error).toMatch(/unconfirmed.*read the record.*do not automatically repeat/i);
+  expect(first.error).not.toMatch(/failed|rejected|nothing was changed/i);
+  expect(replay.status).toBe(mode === "incomplete lookup" ? "blocked_duplicate_check_incomplete" : "blocked_changed_since_draft");
+  if (mode !== "incomplete lookup") expect(replay.possible_duplicates).toHaveLength(1);
+  expect(replay.next_step).toMatch(/this call.*check JobNimbus.*previous attempt/i);
+});

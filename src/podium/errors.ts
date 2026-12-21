@@ -56,7 +56,9 @@ export function safePodiumErrorMessage(error: unknown): string {
   if (error instanceof PodiumNotConnectedError) return error.message;
   if (error instanceof PodiumApiError) {
     let message = error.message;
-    if (error.status === 401) message = "Podium rejected the stored connection (401). A Podium admin must reconnect at /podium/connect.";
+    if (error.writeOutcomeUnknown) {
+      message = error.status === undefined ? "No usable response from Podium." : `Podium returned HTTP ${error.status}.`;
+    } else if (error.status === 401) message = "Podium rejected the stored connection (401). A Podium admin must reconnect at /podium/connect.";
     else if (error.status === 403) message = "Podium denied this operation (403). The app is missing the OAuth scope, or the Podium user who connected it has no permission for this section or location.";
     else if (error.status === 404) message = "Podium did not find that record (404). Check the exact uid, phone (+15555555555) or email.";
     else if (error.status === 429) message = "Podium rate-limited the request (429, about 300 requests per minute). Wait before another request.";
@@ -66,7 +68,7 @@ export function safePodiumErrorMessage(error: unknown): string {
       message,
       error.diagnostic,
       error.writeOutcomeUnknown
-        ? "Write outcome is unconfirmed. Check Podium before any retry; do not automatically repeat this write (a message could be sent twice)."
+        ? "Write outcome is unconfirmed. Podium may have applied the change. Check Podium before any retry and do not automatically repeat this write (a message could be sent twice)."
         : undefined,
     ].filter(Boolean).join(" ");
   }

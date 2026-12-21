@@ -118,7 +118,7 @@ describe("jobnimbus create contact", () => {
     expect(changed.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
     expect(changed.draft_id).not.toBe(draft.draft_id);
     expect(changed.contact).toMatchObject({ city: "Maple Hollow" });
-    expect(changed.next_step).toContain("Nothing was created");
+    expect(changed.next_step).toContain("This call sent no write. Check JobNimbus for a previous attempt.");
     expect(POSTS(fetchMock)).toHaveLength(0);
     // The new draft's id then creates once.
     const created = await create(client, { ...BETTY, city: "Maple Hollow", confirm: true, draft_id: changed.draft_id });
@@ -184,7 +184,7 @@ describe("jobnimbus create contact", () => {
       const failing = provider({ lookupStatus: status });
       const blocked = await create(quick(failing), { ...BETTY, confirm: true, draft_id: draft.draft_id, allow_duplicate });
       expect(blocked).toMatchObject({ status: "blocked_duplicate_check_incomplete", duplicate_check_complete: false, draft_id: draft.draft_id, contact: draft.contact });
-      expect(blocked.next_step).toBe("Nothing was created: the check for possible duplicates could not finish. Try again in a moment with the same fields, confirm=true and this draft_id; if it keeps failing, search JobNimbus before creating.");
+      expect(blocked.next_step).toBe("This call sent no write because the duplicate check could not finish. Check JobNimbus for a previous attempt before considering another confirmation. Do not retry automatically.");
       expect(blocked.warnings.join(" ")).toContain("could not read every possible match");
       expect(POSTS(failing)).toHaveLength(0);
       // Every lookup was tried: twice for a 503 (one retry), once for a 400.

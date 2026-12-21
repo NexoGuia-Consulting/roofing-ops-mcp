@@ -441,8 +441,9 @@ describe("the Podium message card", () => {
   });
 
   it.each([
-    ["a repeat", { status: "blocked_already_sent", earlier_send: { started_at: "2026-12-12 08:07 EST", outcome: "ok" }, blocked_until: "2026-12-12 08:23 EST", next_step: "PLANTED" }, false, ["Not sent", "The same message was already sent or tried at 8:07 AM. You can send it again after 8:23 AM."]],
-    ["a repeat without readable times", { status: "blocked_already_sent", blocked_until: "later" }, false, ["Not sent", "The same message was already sent or tried a few minutes ago."]],
+    ["a repeat", { status: "blocked_already_sent", earlier_send: { started_at: "2026-12-12 08:07 EST", outcome: "ok" }, blocked_until: "2026-12-12 08:23 EST", next_step: "PLANTED" }, false, ["Not sent", "The same message was already sent or tried at 8:07 AM. Check the conversation in Podium before another attempt. The repeat block lasts until 8:23 AM."]],
+    ["an uncertain repeat", { status: "blocked_already_sent", earlier_send: { outcome: "unconfirmed" }, blocked_until: "2026-12-12 08:23 EST" }, false, ["Not sent", "The same message was already sent or tried a few minutes ago. Check the conversation in Podium before another attempt. The repeat block lasts until 8:23 AM."]],
+    ["a repeat without readable times", { status: "blocked_already_sent", blocked_until: "later" }, false, ["Not sent", "The same message was already sent or tried a few minutes ago. Check the conversation in Podium before another attempt."]],
     ["an opt-out", { status: "not_sent_opted_out", next_step: "PLANTED" }, false, ["Not sent", "This customer asked not to get messages from us."]],
     ["an unknown outcome", { status: "unconfirmed", note: "PLANTED" }, true, [UNKNOWN, CHECK]],
     ["an error without details", {}, true, [UNKNOWN, CHECK]],
@@ -463,7 +464,7 @@ describe("the Podium message card", () => {
       card.answer(SEND_TOOL, { error: { code: -32000, message: "PLANTED: denied by user" } });
       expect(card.says()).toEqual([UNKNOWN, CHECK]);
       settle(card);
-      expect(card.says()).toEqual(["Send this text message?", "We can't tell if the first try went out. If you press Send again, it still can't be sent twice."]);
+      expect(card.says()).toEqual(["Send this text message?", "We can't tell if the first try went out. Check the conversation in Podium before pressing Send again."]);
       card.press("send");
       expect(card.sends()).toHaveLength(2);
       expect(card.sends()[1]!.params).toEqual(card.sends()[0]!.params);

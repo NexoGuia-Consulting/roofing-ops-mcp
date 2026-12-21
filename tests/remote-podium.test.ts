@@ -354,7 +354,7 @@ describe("Podium tools over the remote MCP handler", () => {
     const otherFetch = vi.fn<typeof fetch>();
     const other = await callText(await handleMcpRequest(rpc("tools/call", { name: "podium_update_contact", arguments: { confirm: true, draft_id: drafted.draft_id } }), env, "admin@summit-roofing.example", otherFetch));
     expect(other.isError).toBe(true);
-    expect(other.content[0]!.text).toMatch(/^Nothing was changed: no draft with this draft_id was found/);
+    expect(other.content[0]!.text).toMatch(/^This call made no change: no draft with this draft_id was found/);
     expect(otherFetch).not.toHaveBeenCalled();
 
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(updateContact()).mockResolvedValueOnce(json({ data: {}, metadata: {} }, 202));
@@ -537,7 +537,7 @@ describe("Podium tools over the remote MCP handler", () => {
     expect(again.result.isError).toBeFalsy();
     const blocked = JSON.parse(again.result.content[0]!.text) as Record<string, unknown>;
     expect(blocked).toMatchObject({ status: "blocked_already_sent", draft_id: newDraftId, earlier_send: { outcome: "ok" } });
-    expect(String(blocked.next_step)).toMatch(/^This exact message was already sent or attempted at \d{4}-\d{2}-\d{2} \d{2}:\d{2} E[SD]T\. Check the conversation in Podium\. To send it again, wait until \d{4}-\d{2}-\d{2} \d{2}:\d{2} E[SD]T \(drafting it again if this draft has expired by then\) or change the text, which makes a new draft\.$/);
+    expect(String(blocked.next_step)).toMatch(/^This exact message was already sent or attempted at \d{4}-\d{2}-\d{2} \d{2}:\d{2} E[SD]T\. Check the conversation in Podium\. If another send is needed, wait until \d{4}-\d{2}-\d{2} \d{2}:\d{2} E[SD]T \(drafting it again if this draft has expired by then\)\.$/);
     expect(again.fetchMock).not.toHaveBeenCalled();
     expect(env.AUDIT_DB.rows.size).toBe(1);
   });
@@ -550,7 +550,7 @@ describe("Podium tools over the remote MCP handler", () => {
     expect([...env.AUDIT_DB.rows.values()]).toEqual([expect.objectContaining({ outcome: "unconfirmed" })]);
     const same = await confirmThrough(env, draftId);
     expect(same.result.isError).toBe(true);
-    expect(same.result.content[0]!.text).toMatch(/^No message was sent: this draft was already used at /);
+    expect(same.result.content[0]!.text).toMatch(/^This call sent no message: this draft was already used at /);
     expect(same.fetchMock).not.toHaveBeenCalled();
     const again = await confirmThrough(env, await draftIdThrough(env));
     expect(again.result.content[0]!.text).toContain("blocked_already_sent");
@@ -614,7 +614,7 @@ describe("Podium tools over the remote MCP handler", () => {
     const draftId = await draftIdThrough(env, SEND, "ops@summit-roofing.example");
     const other = await confirmThrough(env, draftId, {}, undefined, "admin@summit-roofing.example");
     expect(other.result.isError).toBe(true);
-    expect(other.result.content[0]!.text).toMatch(/^No message was sent: no draft with this draft_id was found\./);
+    expect(other.result.content[0]!.text).toMatch(/^This call sent no message: no draft with this draft_id was found\./);
     expect(other.result.content[0]!.text).not.toMatch(/someone else|another coworker|belongs/);
     expect(other.fetchMock).not.toHaveBeenCalled();
     const otherForm = await confirmThrough(env, "d12345678", SEND);
