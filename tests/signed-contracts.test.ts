@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { signedContractsReport } from "../src/jobnimbus/signed-contracts.js";
+import { signedContractsReport as reportWithTools } from "../src/jobnimbus/signed-contracts.js";
+
+function signedContractsReport(input: Parameters<typeof reportWithTools>[0], size: number, read: Parameters<typeof reportWithTools>[2]) {
+  return reportWithTools(input, size, read, ["jobnimbus_signed_contracts_report", "jobnimbus_update_job"]);
+}
 
 // October 2026 in America/New_York: 2026-10-01T04:00Z .. 2026-11-01T04:00Z
 const OCT_1 = Date.UTC(2026, 9, 1, 4) / 1000;
@@ -9,6 +13,11 @@ const SEP_10 = Date.UTC(2026, 8, 10, 16) / 1000;
 const NOV_3 = Date.UTC(2026, 10, 3, 16) / 1000;
 
 const SETTINGS = {
+  custom_fields_job: [
+    { field: "cf_date_7", title: "Contract Signed Date", type: "date" },
+    { field: "cf_date_8", title: "Signed Private", type: "date", visible: false },
+    { field: "cf_string_22", title: "Access Code", type: "string" },
+  ],
   workflows: [
     { object_type: "job", name: "Retail", status: [{ name: "Estimate Sent", order: 3 }, { id: 104, name: "Signed Contract", order: 4 }, { name: "Job Scheduled", order: 6 }, { name: "Lost - No Response", order: 12 }] },
     { object_type: "job", name: "Insurance", status: [{ id: 206, name: "Signed Contract", order: 6 }, { name: "Job Completed", order: 9 }] },
@@ -24,7 +33,7 @@ const JOBS = [
   job("b", { record_type_name: "Insurance", status_name: "Signed Contract", date_status_change: SEP_10 }), // signed before October
   job("c", { record_type_name: "Retail", status_name: "Job Scheduled", date_status_change: OCT_20, approved_estimate_total: 12000 }), // past signed: review
   job("d", { record_type_name: "Service", status_name: "Lost - Price", date_status_change: OCT_20 }), // lost: ignored
-  job("e", { record_type_name: "Insurance", status_name: "Job Completed", date_status_change: NOV_3, "Contract Signed Date": OCT_20, approved_estimate_total: 30000 }), // custom field
+  job("e", { record_type_name: "Insurance", status_name: "Job Completed", date_status_change: NOV_3, "Contract Signed Date": OCT_20, "Signed Private": OCT_15, cf_date_8: OCT_15, "Access Code": OCT_15, approved_estimate_total: 30000 }), // custom field
   job("f", { record_type_name: "Service", status_name: "Estimate Sent", date_status_change: OCT_1 }),
 ];
 
@@ -190,6 +199,24 @@ describe("signed contracts report", () => {
       expect(report.complete).toBe(false);
       expect(activityCalls).toHaveLength(15);
     });
+  });
+
+  it.each(["Access Code", "cf_string_22", "Signed Private", "cf_date_8", "unlisted"])("rejects %s as an explicit date before reading jobs", async (signed_date_field) => {
+    const read = provider();
+    await expect(signedContractsReport({ month: "2026-10", signed_date_field }, 100, read)).rejects.toThrow(/visible job date/);
+    expect(read.mock.calls).toEqual([["account/settings"]]);
+  });
+
+  it("filters dates for a narrowed connection and flags missing definitions", async () => {
+    const report = await reportWithTools({ month: "2026-10" }, 100, provider(), ["jobnimbus_signed_contracts_report"]);
+    expect(report.date_fields_detected).toEqual([]);
+    expect(JSON.stringify(report)).not.toContain("Contract Signed Date");
+    const read = provider();
+    const partial = await signedContractsReport({ month: "2026-10" }, 100, async (path) =>
+      path === "account/settings" ? { workflows: SETTINGS.workflows } : read(path));
+    expect(partial.complete).toBe(false);
+    expect(partial.warnings).toContain("Job date field definitions could not be read. Contracts dated only by custom fields may be missing.");
+    expect(partial.date_fields_detected).toEqual([]);
   });
 
   it("filters workflows and honours an explicit date field", async () => {

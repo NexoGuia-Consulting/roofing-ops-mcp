@@ -7,28 +7,26 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 
 ## Current handoff
 
-- **P05** [PR #17](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/17)
+- **P05 completed** [PR #17](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/17)
   merged at `a6b67dc` with [passing CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50631896223).
-  Both first-call rename tests in `tests/demo-tools.test.ts` failed on
-  `a23499e` and passed after integration. The R01 handoff was already
-  included. The local preparation branch and patch were unavailable.
-- **P05 follow-up · Ready for Review** on `fix/p05-contact-approval` from
-  `a6b67dc`. Reject ambiguous [contact lookups](PODIUM.md#contact-approval)
-  and check the full s37 proposal. See `tests/podium-contact-create.test.ts`,
-  `tests/podium.test.ts`, `tests/workers/podium-reservation.test.ts` and
-  `tests/evals-selection.test.ts`. See the [CLI handoff](../AGENTS.md#codex-cli-and-cloud-handoff).
-- **Checks** `./scripts/session.sh verify`, `eval:coverage --check` (49/49)
-  and `eval:size`. Only simulated providers and offline grading.
+  [PR #18](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/18)
+  blocked ambiguous contact lookups and tightened s37 at `9c5f45b`
+  with [passing CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50655528831).
+- **P06 · Ready for Review** on `fix/p06-field-privacy` from `9c5f45b`.
+  Both readonly lockbox tests in `tests/demo-tools.test.ts` failed on
+  that base. See the [field policy](PERMISSIONS.md#amounts-and-custom-fields)
+  and the role change test in `tests/workers/worker-runtime.test.ts`.
+  Local checks passed with `./scripts/session.sh verify`, `eval:coverage --check`
+  (49/49) and `eval:size`. Only simulated providers and offline grading.
+- **Next** Verify the P06 merge and its push CI on `main`. Record P06 as
+  Completed and P07 as Ready on the next authorized task branch.
 - **R01 completed** All seven [findings](R01.md) from the [probes](R01_PROBES.md)
   were fixed in PRs #10–#16 (02, 01, 03, 04, 05, 06, 07 in order).
   [PR #16](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/16)
   merged at `a23499e` with [passing CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50624952813).
   Prior verification passed 2,351 Node and 151 Workers tests.
 - **BASE-02 resolved** by R01-06 in [PR #15](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/15).
-  BASE-01 (ambiguous wording after a lost response) remains open and does not block P05.
-- **Next** Verify the follow-up merge and its push CI on `main`. Once
-  confirmed, record P05 as Completed and P06 as Ready on the next
-  authorized branch. Stop before starting P06.
+  BASE-01 (ambiguous wording after a lost response) remains open and does not block P06.
 
 **Historical evidence only.** The original v0.1.0 review on `work` at
 `16bded8` used the same tree as `origin/main` at `ca19bfe` under a different
@@ -53,8 +51,8 @@ that review and need offline regression tests. No model score was measured.
 | R01-05 | Enforce draft expiry at D1 execution | R01-04 | Completed |
 | R01-06 | Report unverified JobNimbus creates | R01-05 | Completed |
 | R01-07 | Detect missing draft and cancellation rows | R01-06 | Completed |
-| P05 | Explicit approval for Podium contact changes | R01-07, P02 | Ready for Review |
-| P06 | Field privacy and permission boundaries | P05 | Pending |
+| P05 | Explicit approval for Podium contact changes | R01-07, P02 | Completed |
+| P06 | Field privacy and permission boundaries | P05 | Ready for Review |
 | P07 | Verify remaining write retry coverage | P06, R01-03 | Pending |
 | R02 | Independent review of trust boundaries | P07 | Pending |
 | P08 | Offline AI evaluation cases | R02, P02, P04, P05, P06, P07 | Pending |

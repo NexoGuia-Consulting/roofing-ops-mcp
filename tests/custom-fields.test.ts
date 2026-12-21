@@ -141,6 +141,7 @@ const CONTACT = {
   is_active: true, email: "invented@example.com", mobile_phone: "5555550100", record_type_name: "Customer", status_name: "Active",
   Neighborhood: "Invented Hills", cf_string_1: "Invented Hills", "Roof Year": 0, cf_date_2: 0, "Referral Kind": "Friend", cf_string_6: "Friend",
 };
+const READER_JOB_FIELDS = [{ label: "Subdivision", type: "string", value: "Invented Hills" }];
 const EXPECTED_JOB_FIELDS = [
   { label: "Subdivision", type: "string", value: "Invented Hills" },
   { label: "Access Code", type: "string", value: "0000" },
@@ -162,7 +163,7 @@ function apiMock(options: { settings?: Row | (() => Response); contact?: Row | R
   });
 }
 
-async function callTool(profile: "readonly" | "ops", fetchMock: typeof fetch, name: string, args: Row, calls = 1) {
+async function callTool(profile: "readonly" | "ops" | "admin", fetchMock: typeof fetch, name: string, args: Row, calls = 1) {
   const config = loadConfig({ JOBNIMBUS_API_KEY: "custom-fields-test-secret", OPS_MCP_PROFILE: profile });
   const server = createServer(config, fetchMock);
   const client = new Client({ name: "custom-fields-test", version: "1.0.0" });
@@ -186,7 +187,7 @@ describe("jobnimbus_get_job and jobnimbus_get_contact custom_fields", () => {
   it("adds the job's labelled custom fields from the record already read, and keeps every other key", async () => {
     const fetchMock = apiMock();
     const body = await callTool("readonly", fetchMock, "jobnimbus_get_job", { jnid: "job-1" });
-    expect(body.custom_fields).toEqual(EXPECTED_JOB_FIELDS);
+    expect(body.custom_fields).toEqual(READER_JOB_FIELDS);
     expect(paths(fetchMock)).toEqual(["jobs/job-1", "account/settings"]);
     const { custom_fields: _c, lead_source, ...rest } = body;
     expect(lead_source).toEqual({ id: 3, name: "Yard Sign", from: "job" });
@@ -245,18 +246,69 @@ describe("jobnimbus_get_job and jobnimbus_get_contact custom_fields", () => {
     expect(body.warnings).toEqual(["The primary contact could not be read, so the lead source is unknown, not empty.", CUSTOM_FIELDS_UNREAD_WARNING]);
   });
 
-  for (const profile of ["readonly", "ops"] as const) {
-    it(`shows every custom field on ${profile}, a currency field and Access Code included`, async () => {
-      expect((await callTool(profile, apiMock(), "jobnimbus_get_job", { jnid: "job-1" })).custom_fields).toEqual(EXPECTED_JOB_FIELDS);
+  it("requires a reviewed pair and ignores renamed, unkeyed, conflicting and monetary definitions", async () => {
+    const settings = { ...SETTINGS, custom_fields_job: [
+      { title: "Gate", field: "cf_string_22" },
+      { title: "Subdivision", field: "cf_string_99" },
+      { title: "Lead Channel" },
+      { title: "Shingle Color", field: "cf_string_24", is_currency: true },
+      { title: "Squares", field: "cf_long_1" },
+      { title: "Access-Code", field: "cf_long_1", visible: false },
+      { title: "Different name", field: "cf_string_25" },
+      { title: "Trim Colors", field: "cf_string_28", type: "string" },
+    ] };
+    const record = { ...JOB, cf_string_25: "Private", "Lead Channel": "Private", "Shingle Color": 100, cf_long_1: 123, "Trim Colors": "Gray" };
+    expect(await labelCustomFields(record, "job", async () => settings)).toEqual({
+      custom_fields: [{ label: "Trim Colors", type: "string", value: "Gray" }],
+    });
+  });
+
+  it("requires finance access even when updates are available", async () => {
+    const result = await labelCustomFields(JOB, "job", async () => SETTINGS, ["jobnimbus_update_job"]);
+    expect(result.custom_fields).toEqual([EXPECTED_JOB_FIELDS[0], EXPECTED_JOB_FIELDS[1]]);
+  });
+
+  it("filters contact aliases in the standalone and context answers", async () => {
+    const settings = { ...SETTINGS, custom_fields_contact: [
+      ...SETTINGS.custom_fields_contact,
+      { title: "Gate code", field: "cf_string_22", type: "string" },
+      { title: "ACCESS-CODE", field: "cf_string_45", type: "string" },
+    ] };
+    const mock = apiMock({ settings, contact: { ...CONTACT, cf_string_22: "Private gate", "ACCESS-CODE": "Private lock" } });
+    const contact = await callTool("readonly", mock, "jobnimbus_get_contact", { jnid: "contact-1" });
+    const context = await callTool("readonly", mock, "jobnimbus_get_job_context", { jnid: "job-1", include: ["custom_fields"] });
+    expect(contact.custom_fields).toEqual(EXPECTED_CONTACT_FIELDS);
+    expect(context.custom_fields).toMatchObject({ status: "ok", data: { client: EXPECTED_CONTACT_FIELDS } });
+    expect(JSON.stringify([contact, context])).not.toMatch(/Private gate|Private lock/);
+  });
+
+  it("never interprets a system key as a fallback label", async () => {
+    const settings = { ...SETTINGS, custom_fields_job: [{ field: "cf_string_99", title: "cf_string_22", type: "string" }] };
+    const job = await callTool("ops", apiMock({ settings }), "jobnimbus_get_job", { jnid: "job-1" });
+    expect(job.custom_fields).toEqual([]);
+  });
+
+  it("honors a hidden system key after a rename on full connections", async () => {
+    HIDDEN_CUSTOM_FIELDS.push("cf_string_22");
+    const settings = { ...SETTINGS, custom_fields_job: SETTINGS.custom_fields_job.map((row) =>
+      row.field === "cf_string_22" ? { ...row, title: "Gate" } : row) };
+    const job = await callTool("admin", apiMock({ settings }), "jobnimbus_get_job", { jnid: "job-1" });
+    expect(job.custom_fields).toEqual([EXPECTED_JOB_FIELDS[0], EXPECTED_JOB_FIELDS[2]]);
+  });
+
+  for (const profile of ["readonly", "ops", "admin"] as const) {
+    const expected = profile === "readonly" ? READER_JOB_FIELDS : EXPECTED_JOB_FIELDS;
+    it(`applies the ${profile} field policy to standalone reads and context`, async () => {
+      expect((await callTool(profile, apiMock(), "jobnimbus_get_job", { jnid: "job-1" })).custom_fields).toEqual(expected);
       expect((await callTool(profile, apiMock(), "jobnimbus_get_contact", { jnid: "contact-1" })).custom_fields).toEqual(EXPECTED_CONTACT_FIELDS);
       const context = await callTool(profile, apiMock(), "jobnimbus_get_job_context", { jnid: "job-1", include: ["custom_fields"] });
-      expect(context.custom_fields).toEqual({ status: "ok", data: { job: EXPECTED_JOB_FIELDS, client: EXPECTED_CONTACT_FIELDS, incomplete: false, warnings: [] } });
+      expect(context.custom_fields).toEqual({ status: "ok", data: { job: expected, client: EXPECTED_CONTACT_FIELDS, incomplete: false, warnings: [] } });
     });
 
     it(`hides a label put in HIDDEN_CUSTOM_FIELDS on ${profile}`, async () => {
       (HIDDEN_CUSTOM_FIELDS as string[]).push("Access Code", "Referral Kind");
       const job = await callTool(profile, apiMock(), "jobnimbus_get_job", { jnid: "job-1" });
-      expect((job.custom_fields as Row[]).map((f) => f.label)).toEqual(["Subdivision", "Claim Amount"]);
+      expect((job.custom_fields as Row[]).map((f) => f.label)).toEqual(profile === "readonly" ? ["Subdivision"] : ["Subdivision", "Claim Amount"]);
       expect(JSON.stringify(job)).not.toContain("Access Code");
       const contact = await callTool(profile, apiMock(), "jobnimbus_get_contact", { jnid: "contact-1" });
       expect((contact.custom_fields as Row[]).map((f) => f.label)).toEqual(["Neighborhood"]);

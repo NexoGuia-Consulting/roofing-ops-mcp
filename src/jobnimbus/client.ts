@@ -340,7 +340,7 @@ export class JobNimbusClient {
    */
   async getContactWithLeadSource(jnid: string): Promise<Record<string, unknown>> {
     const raw = await this.getContact(jnid);
-    const custom = await labelCustomFields(raw, "contact", () => this.readSettings());
+    const custom = await labelCustomFields(raw, "contact", () => this.readSettings(), this.config.allowedTools);
     return withCustomFields({ ...sanitizeContact(raw), lead_source: contactLeadSource(raw) }, custom);
   }
 
@@ -352,7 +352,7 @@ export class JobNimbusClient {
   async getJobWithLeadSource(jnid: string): Promise<Record<string, unknown>> {
     const raw = await this.getJob(jnid);
     // Custom fields come from the record already read; settings are read beside the contact fallback.
-    const [withSource, custom] = await Promise.all([this.jobLeadSource(raw), labelCustomFields(raw, "job", () => this.readSettings())]);
+    const [withSource, custom] = await Promise.all([this.jobLeadSource(raw), labelCustomFields(raw, "job", () => this.readSettings(), this.config.allowedTools)]);
     return withCustomFields(withSource, custom);
   }
 
@@ -407,8 +407,8 @@ export class JobNimbusClient {
     if (typeof jnid === "string") {
       if (requested.includes("financials")) extras.financials = () => this.getJobFinancials({ jnid });
       if (requested.includes("files")) extras.files = () => jobFilesOverview(jnid, this.config.maxPageSize, (path) => this.request("GET", path));
-      // Custom fields are visible on every profile.
-      if (requested.includes("custom_fields")) extras.custom_fields = () => jobContextCustomFields(jnid, (path) => this.request("GET", path), () => this.readSettings());
+      // Apply the same field policy as the standalone job and contact reads.
+      if (requested.includes("custom_fields")) extras.custom_fields = () => jobContextCustomFields(jnid, (path) => this.request("GET", path), () => this.readSettings(), this.config.allowedTools);
     }
     return this.withOwnerNames(await getJobContext(input, this.config.maxPageSize, (path) => this.request("GET", path), extras));
   }
@@ -475,7 +475,7 @@ export class JobNimbusClient {
     this.request("GET", path, undefined, Math.max(this.config.maxResponseBytes, REPORT_MIN_RESPONSE_BYTES));
 
   async signedContractsReport(input: SignedContractsInput) {
-    return signedContractsReport(input, this.config.maxPageSize, this.withSettings(this.reportRead));
+    return signedContractsReport(input, this.config.maxPageSize, this.withSettings(this.reportRead), this.config.allowedTools);
   }
 
   /** Invoices sent (or created, or dated) in a period, with balances. */

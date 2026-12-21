@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { loadConfig, type AppConfig } from "../src/config.js";
+import { HIDDEN_CUSTOM_FIELDS } from "../src/jobnimbus/custom-fields.js";
 import { draftHash } from "../src/draft-id.js";
 import { JobNimbusClient } from "../src/jobnimbus/client.js";
 import { clearSharedSettingsCaches } from "../src/jobnimbus/settings.js";
@@ -217,6 +218,29 @@ describe("custom field refusals send nothing", () => {
       expect(() => writableCustomField(name, DEFINITIONS)).toThrow(/is not a job custom field this server writes.*No write was sent/);
     }
     expect(Object.keys(WRITABLE_JOB_CUSTOM_FIELDS)).toEqual(["subdivision", "access_code", "lead_channel", "install_date", "shingle_color", "project_manager"]);
+  });
+
+  it("rejects remapped and shared keys before preview or confirmation", async () => {
+    const fields = { shingle_color: "Slate" };
+    const remapped = DEFINITIONS.filter((d) => d.title !== "Access Code")
+      .map((d) => d.title === "Shingle Color" ? { ...d, field: "cf_string_22" } : d);
+    await refused({ definitions: remapped }, fields, /identity could not be verified/);
+    await refused({ definitions: [...DEFINITIONS, { field: "cf_string_24", title: "Private", visible: false }] }, fields, /identity could not be verified/);
+  });
+
+  it("blocks a newly hidden system key even with a valid draft", async () => {
+    const p = provider();
+    const c = client(p);
+    const input = { jnid: "job-1", custom_fields: { access_code: "New" } };
+    const draft = await c.updateJob(input);
+    expect(draft.status).toBe("draft_not_sent");
+    if (!("draft_id" in draft)) throw new Error("Expected a draft");
+    HIDDEN_CUSTOM_FIELDS.push("cf_string_22");
+    try {
+      await expect(c.updateJob(input)).rejects.toThrow(/hidden/);
+      await expect(c.updateJob({ ...input, confirm: true, draft_id: draft.draft_id })).rejects.toThrow(/hidden/);
+      expect(p.writes()).toEqual([]);
+    } finally { HIDDEN_CUSTOM_FIELDS.pop(); }
   });
 
   it("refuses a definition that is missing from settings", async () => {

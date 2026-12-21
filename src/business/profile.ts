@@ -40,7 +40,11 @@ export interface BusinessProfile {
   readonly statusCategories: StatusCategoryRules;
   readonly reports: { readonly signedStatus: string; readonly estimateStatus: string; readonly estimateFollowupDays: number };
   readonly contacts: { readonly defaultWorkflow: string; readonly defaultStatus: string; readonly defaultPhoneField: "home_phone" | "mobile_phone" | "work_phone" };
-  readonly customFields: { readonly writableJob: readonly WritableCustomField[]; readonly hiddenLabels: readonly string[] };
+  readonly customFields: {
+    readonly writableJob: readonly (WritableCustomField & { readonly systemKey: string })[];
+    readonly readerFields: Readonly<Record<"job" | "contact", Readonly<Record<string, string>>>>;
+    readonly hiddenLabels: readonly string[];
+  };
   readonly files: { readonly openTypes: readonly string[] };
   readonly workOrders: { readonly type: string; readonly status: string; readonly laborProduct: string; readonly serviceForm: readonly string[] };
   readonly podium: { readonly jobNimbusIdAttribute: string };
@@ -90,7 +94,10 @@ const statusCategoriesSchema = z.object({
   }
 });
 
+const systemKey = z.string().regex(/^cf_[a-z]{1,16}_\d{1,4}$/);
+const readerFields = z.record(systemKey, name());
 const writableFieldSchema = z.object({
+  systemKey,
   key: z.string().regex(FIELD_KEY, "Use snake_case: a lowercase letter, then lowercase letters, digits or _ (at most 32)"),
   label: name(40),
   type: z.enum(["string", "date"]),
@@ -101,11 +108,15 @@ const writableFieldSchema = z.object({
 
 const customFieldsSchema = z.object({
   writableJob: z.array(writableFieldSchema).min(1).max(8),
+  readerFields: z.object({ job: readerFields, contact: readerFields }).strict(),
   hiddenLabels: names(),
 }).strict().superRefine((fields, ctx) => {
+  const ids = new Set<string>();
   const keys = new Set<string>();
   const labels = new Set<string>();
   fields.writableJob.forEach((field, index) => {
+    if (ids.has(field.systemKey)) ctx.addIssue({ code: "custom", path: ["writableJob", index, "systemKey"], message: "duplicate system key" });
+    ids.add(field.systemKey);
     if (keys.has(field.key)) ctx.addIssue({ code: "custom", path: ["writableJob", index, "key"], message: `duplicate key "${field.key}"` });
     keys.add(field.key);
     const label = key(field.label);

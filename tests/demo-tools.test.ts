@@ -36,6 +36,48 @@ async function confirmed(tool: string, args: Json): Promise<{ draft: Json; resul
 }
 
 describe("demo server", () => {
+  it.each(["jobnimbus_get_job", "jobnimbus_get_job_context"])("readonly %s keeps Subdivision without the lockbox code", async (name) => {
+    const reader = await startDemo({ OPS_MCP_PROFILE: "readonly" });
+    try {
+      const args = { jnid: "job-hartley-birch", ...(name.endsWith("_context") ? { include: ["custom_fields"] } : {}) };
+      const result = await reader.client.callTool({ name, arguments: args });
+      expect(result.isError).not.toBe(true);
+      const output = JSON.stringify(result);
+      expect(output).toContain("Stonegate");
+      const body = JSON.parse((result.content as { text: string }[])[0]!.text);
+      const fields = name.endsWith("_context") ? body.custom_fields.data.job : body.custom_fields;
+      expect(fields).toContainEqual({ label: "Subdivision", type: "string", value: "Stonegate" });
+      expect(output).not.toMatch(/Access Code|cf_string_22|Lockbox 1207/);
+    } finally { await reader.close(); }
+  });
+
+  it.each(["ops", "admin"])("narrows %s reads and prevents previews when update_job is removed", async (profile) => {
+    const reader = await startDemo({ OPS_MCP_PROFILE: profile, OPS_MCP_ALLOWED_TOOLS: "jobnimbus_get_job" });
+    try {
+      const args = { jnid: "job-hartley-birch" };
+      const list = await reader.client.listTools();
+      expect(list.tools.map((tool) => tool.name)).toEqual(["jobnimbus_get_job"]);
+      expect(JSON.stringify(list)).not.toContain("Access Code");
+      const answer = await reader.call("jobnimbus_get_job", args);
+      expect(answer.custom_fields).toContainEqual({ label: "Subdivision", type: "string", value: "Stonegate" });
+      expect(JSON.stringify(answer)).not.toMatch(/Access Code|Lockbox 1207|Financing/);
+      await expect(reader.client.callTool({ name: "jobnimbus_update_job", arguments: { ...args, custom_fields: { access_code: "New" } } }))
+        .rejects.toMatchObject({ code: -32602 });
+    } finally { await reader.close(); }
+  });
+
+  it("keeps unrelated custom values out of draft, changed draft, confirmation and unchanged results", async () => {
+    const args = { jnid: "job-hartley-birch", custom_fields: { shingle_color: "Slate" } };
+    const draft = await demo.call("jobnimbus_update_job", args);
+    const changed = await demo.call("jobnimbus_update_job", { ...args, custom_fields: { shingle_color: "Gray" }, confirm: true, draft_id: draft.draft_id });
+    const saved = await demo.call("jobnimbus_update_job", { ...args, confirm: true, draft_id: draft.draft_id });
+    const same = await demo.call("jobnimbus_update_job", args);
+    const results = [draft, changed, saved, same];
+    expect(results.map((r) => r.status)).toEqual(["draft_not_sent", "blocked_changed_since_draft", "updated", "unchanged"]);
+    expect(saved.verified).toBe(true);
+    expect(JSON.stringify(results)).not.toMatch(/Access Code|cf_string_22|Lockbox 1207/);
+  });
+
   it("lists the 52 tools of the ops profile with Podium", async () => {
     const { tools } = await demo.client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([...readonlyTools, ...opsWriteTools, ...financeReadTools, ...podiumTools].sort());

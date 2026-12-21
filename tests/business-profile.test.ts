@@ -35,6 +35,8 @@ describe("business profile", () => {
   it.each([
     ["an unknown time zone", (p: any) => { p.officeTimeZone = "Mars/Olympus_Mons"; }, "officeTimeZone"],
     ["a time zone that is not an IANA name", (p: any) => { p.officeTimeZone = "EST\"; alert(1)"; }, "officeTimeZone"],
+    ["an invalid reader field ID", (p: any) => { p.customFields.readerFields.job.other = "Something"; }, "customFields.readerFields.job"],
+    ["a duplicate write target", (p: any) => { p.customFields.writableJob[1].systemKey = "cf_string_21"; }, "customFields.writableJob.1.systemKey"],
     ["a duplicate custom field key", (p: any) => { p.customFields.writableJob[1].key = p.customFields.writableJob[0].key; }, "customFields.writableJob.1.key"],
     ["a custom field key that is not snake_case", (p: any) => { p.customFields.writableJob[0].key = "accessCode"; }, "customFields.writableJob.0.key"],
     ["two labels that match under key()", (p: any) => { p.customFields.writableJob[1].label = `${p.customFields.writableJob[0].label.toUpperCase()}!`; }, "customFields.writableJob.1.label"],

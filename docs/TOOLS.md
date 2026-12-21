@@ -555,9 +555,11 @@ Only then is the draft marked as used, in one atomic step, and sent once.
 ## Custom fields and lead sources
 
 **Custom fields** come as `{ label, type, value }`, with the label JobNimbus
-shows. Only fields defined in the account settings and visible there are
-copied. If the settings cannot be read, `custom_fields` is `null` with a
-warning: unknown, not empty.
+shows. The server checks account definitions against the connection's
+[field permissions](PERMISSIONS.md#amounts-and-custom-fields). Readers
+can see Subdivision but cannot read Access Code. A settings failure gives
+`custom_fields: null` with a warning on individual records and a section
+error in job context.
 
 `jobnimbus_update_job` writes only the job fields named in the business
 profile. In the example company they are Subdivision, Access Code, Lead

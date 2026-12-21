@@ -459,7 +459,7 @@ describe("job context include: custom_fields", () => {
     const fetchMock = routed();
     const result = await runWith(fetchMock, { jnid: "job-1", include: ["custom_fields"] });
     expect(result.custom_fields).toEqual({ status: "ok", data: {
-      job: [{ label: "Subdivision", type: "string", value: "Invented Hills" }, { label: "Access Code", type: "string", value: "0000" }],
+      job: [{ label: "Subdivision", type: "string", value: "Invented Hills" }],
       client: [{ label: "Referral Kind", type: "string", value: "Agent" }],
       incomplete: false, warnings: [],
     } });
@@ -486,7 +486,7 @@ describe("job context include: custom_fields", () => {
     const result = await runWith(fetchMock, { jnid: "job-1", include: ["custom_fields"] });
     expect(result.custom_fields).toMatchObject({ status: "ok", data: { client: null, incomplete: true,
       warnings: ["The client's record could not be read, so its custom fields are unknown, not empty."] } });
-    expect((result.custom_fields as { data: { job: unknown[] } }).data.job).toHaveLength(2);
+    expect((result.custom_fields as { data: { job: unknown[] } }).data.job).toEqual([{ label: "Subdivision", type: "string", value: "Invented Hills" }]);
     expect(result.client).toMatchObject({ status: "ok" });
     expect(result.incomplete_reasons).toContain("custom_fields: read custom_fields.data.warnings; the client's custom fields could not be read (unknown, not empty).");
   });
