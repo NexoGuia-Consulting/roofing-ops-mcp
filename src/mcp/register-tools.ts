@@ -572,7 +572,7 @@ export function registerTools(
       {
         title: "Get JobNimbus job",
         description:
-          `One job by jnid, with allow-listed fields, lead_source (the job's own, else its primary contact's; from says which, unresolved = unknown, not empty) and custom_fields (JobNimbus custom fields with their labels, such as ${CUSTOM_FIELD_EXAMPLES}; null with a warning = unknown, not empty). Find the jnid with jobnimbus_search_jobs; for its client, recent notes and pending tasks use jobnimbus_get_job_context. An omitted field does not prove the value is empty.`,
+          `One job by jnid, with allow-listed fields, lead_source (the job's own, else its primary contact's; from says which, unresolved = unknown, not empty) and custom_fields (JobNimbus custom fields with their labels, ${allow("jobnimbus_update_job") ? `such as ${CUSTOM_FIELD_EXAMPLES}` : "only approved fields"}; null with a warning = unknown, not empty). Find the jnid with jobnimbus_search_jobs; for its client, recent notes and pending tasks use jobnimbus_get_job_context. An omitted field does not prove the value is empty.`,
         inputSchema: jnidSchema,
         annotations: READ_ONLY_ANNOTATIONS,
       },

@@ -90,14 +90,58 @@ new type is closed until someone adds it there.
 
 ## Amounts and custom fields
 
-- The finance tools are not on `readonly`, because amounts and commissions are
-  sensitive. Tools shared by every profile refuse the parts that need them:
-  `include: ["financials"]`, `include_value`, and the invoice and payment
-  sections of the recent activity.
-- Custom fields are shown on every profile, whatever they hold. The business
-  profile can hide a field by its label (`customFields.hiddenLabels`).
-- Emails are readable on every profile, even when one mentions an amount.
-  Private emails are left out everywhere.
+The `readonly` profile excludes finance tools. Shared tools also restrict
+`include: ["financials"]`, `include_value` and the invoice and payment
+sections of recent activity to connections with finance access.
+
+The same field policy applies to `jobnimbus_get_job`, `jobnimbus_get_contact`
+and both records in `jobnimbus_get_job_context` with `include: ["custom_fields"]`.
+An omitted field may be restricted. An unavailable settings list gives a
+warning and `null` on standalone reads or an error in the context section.
+
+| Structured custom fields at Summit | `readonly` | `ops` | `admin` |
+|---|---|---|---|
+| Reviewed job and contact fields, such as Subdivision and Neighborhood | Read | Read | Read |
+| Access Code, Financing, Insurance Carrier and new fields outside the reader list | Hidden | Read | Read |
+| Currency fields such as Claim Amount | Hidden | Read | Read |
+| Hidden, inactive or ambiguous fields | Hidden | Hidden | Hidden |
+| Six approved job fields including Access Code | No update tool | Draft and confirm | Draft and confirm |
+
+`ops` and `admin` have identical tools and field access today. Local tool
+restrictions also apply. Removing `jobnimbus_update_job` limits both job
+and contact reads to the reader list. Currency additionally requires
+`jobnimbus_get_job_financials`. Granting the update tool allows an operator
+to see existing values in previews before approval. Use `readonly` for
+clients that should never see those values.
+
+### Configure custom fields
+
+Edit `customFields` in [the business profile](../src/business/summit-roofing.ts).
+Use your account's field IDs. Rebuild and restart after changes.
+
+- In `readerFields.job` and `readerFields.contact`, map each approved system
+  key to its exact trimmed label. A renamed field or a missing or changed
+  key needs review. The record may store the value under either name.
+- To hide a field everywhere, add its label **and** stable key to
+  `hiddenLabels` (for example, `["Access Code", "cf_string_22"]`).
+  Entries apply to both record types and ignore case, punctuation and spaces.
+  Duplicate identities and labels resembling system keys are suppressed.
+  Remove the field from `writableJob` too so the catalog stops advertising it.
+- `writableJob` pins each input name to a label, system key and type.
+  Hidden, ambiguous, remapped or currency fields cannot produce a change
+  preview or a write. Authorized previews and results show requested changes
+  including old and new values. Confirmation, audit and retry rules are
+  unchanged. Settings may be cached for five minutes. Review changes before
+  reusing IDs or repurposing fields.
+- The signed contracts report only accepts visible custom date fields for
+  detection and `signed_date_field`. Missing definitions make the report
+  incomplete. An unavailable explicit field stops the report.
+
+**Residual exposure.** The policy filters structured fields. Notes, non-private
+emails, descriptions, task text, permitted PDFs and even an approved field
+can contain copied codes or amounts. Readers may see that text. Private
+emails and private files stay excluded. Keep secrets out of free text,
+limit upstream access and consider what the host retains after a read.
 
 ## Per-person limits (remote server only)
 

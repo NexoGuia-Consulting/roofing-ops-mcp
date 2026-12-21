@@ -42,6 +42,27 @@ describe("Worker in the Workers runtime", () => {
     await env.AUDIT_DB.prepare("DELETE FROM tool_usage").run();
   });
 
+  it("applies the current role to cached JobNimbus fields on each MCP request", async () => {
+    const email = "office@summit-roofing.example";
+    const settings = { workflows: [], custom_fields_job: [
+      { title: "Subdivision", field: "cf_string_21", type: "string" },
+      { title: "Access Code", field: "cf_string_22", type: "string" },
+    ] };
+    const job = { jnid: "job-1", Subdivision: "Stonegate", cf_string_22: "Private gate" };
+    const fetchMock = vi.fn<typeof fetch>(async (url) => Response.json(String(url).endsWith("account/settings") ? settings : job));
+    for (const role of ["ops", "readonly", "admin", "readonly"]) {
+      const bindings = { ...env, JOBNIMBUS_API_KEY: "fictional-field-test", USER_ROLES: JSON.stringify({ [email]: role }) };
+      const response = await handleMcpRequest(call("jobnimbus_get_job", { jnid: "job-1" }), bindings, email, fetchMock);
+      const body = await response.text();
+      expect(body).toContain("Stonegate");
+      expect(body.includes("Private gate")).toBe(role !== "readonly");
+    }
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("account/settings"))).toHaveLength(1);
+    const rows = await env.AUDIT_DB.prepare("SELECT * FROM tool_usage WHERE email = ?").bind(email).all();
+    expect(rows.results).toHaveLength(4);
+    expect(JSON.stringify(rows.results)).not.toContain("Private gate");
+  });
+
   it("loads the deployed entry point and refuses /mcp without a token", async () => {
     const response = await SELF.fetch("https://roofing-ops-mcp.example/mcp", { method: "POST", body: "{}" });
     expect(response.status).toBe(401);

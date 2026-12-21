@@ -11,14 +11,14 @@ import { key } from "./settings.js";
  * Definitions come from account settings (`custom_fields_job`,
  * `custom_fields_contact`): rows `{ field: "cf_string_21", title, type, visible,
  * is_currency, options, ... }`. Records carry each value twice, under the label
- * and under the `cf_` key. Only defined fields are copied; every custom field is
- * visible on every permission profile unless the business profile hides it.
+ * and under the `cf_` key. Only defined fields are copied. Apply the
+ * connection's policy after reading shared settings, before reading values.
  */
 
 type Row = Record<string, unknown>;
 const isRow = (value: unknown): value is Row => value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** Labels no connection sees, from the business profile (a mutable copy). */
+/** Labels or system keys no connection sees, from the business profile (a mutable copy). */
 export const HIDDEN_CUSTOM_FIELDS: string[] = [...BUSINESS_PROFILE.customFields.hiddenLabels];
 
 export const CUSTOM_FIELD_LABEL_MAX = 128;
@@ -35,7 +35,7 @@ export interface CustomFieldDefinition {
   key?: string;
   type: string;
   is_currency: boolean;
-  /** False when the label is in HIDDEN_CUSTOM_FIELDS. */
+  /** False for hidden or ambiguous identities. */
   visible: boolean;
 }
 export interface CustomFieldValue {
@@ -62,7 +62,19 @@ export function customFieldDefinitions(settings: unknown, objectType: CustomFiel
   const listName = objectType === "job" ? "custom_fields_job" : "custom_fields_contact";
   const list = isRow(settings) ? settings[listName] : undefined;
   if (!Array.isArray(list)) throw new JobNimbusApiError(`JobNimbus account settings did not include ${objectType} custom field definitions.`);
+  // Labels and system keys share one record namespace. A second definition
+  // claiming either name makes both unsafe, even if one row is inactive.
   const hiddenKeys = new Set(hidden.map(key));
+  const seen = new Set<string>();
+  for (const row of list) {
+    if (!isRow(row)) continue;
+    for (const name of [row.title, row.field]) {
+      if (typeof name !== "string") continue;
+      const id = key(name.trim().slice(0, CUSTOM_FIELD_LABEL_MAX));
+      if (seen.has(id)) hiddenKeys.add(id);
+      seen.add(id);
+    }
+  }
   const result: CustomFieldDefinition[] = [];
   for (const row of list) {
     if (!isRow(row) || row.visible === false || row.is_active === false || typeof row.title !== "string") continue;
@@ -72,12 +84,23 @@ export function customFieldDefinitions(settings: unknown, objectType: CustomFiel
       label,
       type: typeof row.type === "string" && row.type.trim() !== "" ? row.type.trim().slice(0, 32) : "unknown",
       is_currency: row.is_currency === true,
-      visible: !hiddenKeys.has(key(label)),
+      visible: !CF_KEY.test(label) && !hiddenKeys.has(key(label))
+        && !(typeof row.field === "string" && hiddenKeys.has(key(row.field))),
     };
     if (typeof row.field === "string" && CF_KEY.test(row.field)) definition.key = row.field;
     result.push(definition);
   }
   return result;
+}
+
+/** The effective tool list can narrow even an ops or admin connection. */
+export function permittedFields(settings: unknown, objectType: CustomFieldObject, tools: readonly string[]) {
+  const reviewed: Readonly<Record<string, string>> = BUSINESS_PROFILE.customFields.readerFields[objectType];
+  const full = tools.includes("jobnimbus_update_job");
+  return customFieldDefinitions(settings, objectType).filter((field) => {
+    if (!field.visible || (field.is_currency && !tools.includes("jobnimbus_get_job_financials"))) return false;
+    return full || (field.key !== undefined && reviewed[field.key] === field.label);
+  });
 }
 
 const officeDay = new Intl.DateTimeFormat("en-CA", { timeZone: OFFICE_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -131,10 +154,10 @@ export type CustomFieldsOrUnknown = CustomFieldsResult | { custom_fields: null; 
  * read that fails (or has no list) gives `custom_fields: null` and a warning:
  * unknown, never empty.
  */
-export async function labelCustomFields(record: unknown, objectType: CustomFieldObject, readSettings: () => Promise<unknown>): Promise<CustomFieldsOrUnknown> {
+export async function labelCustomFields(record: unknown, objectType: CustomFieldObject, readSettings: () => Promise<unknown>, tools: readonly string[] = []): Promise<CustomFieldsOrUnknown> {
   let definitions: CustomFieldDefinition[];
   try {
-    definitions = customFieldDefinitions(await readSettings(), objectType);
+    definitions = permittedFields(await readSettings(), objectType, tools);
   } catch {
     return { custom_fields: null, warning: CUSTOM_FIELDS_UNREAD_WARNING };
   }
@@ -150,15 +173,15 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
  * read fails the section; a failed contact read leaves `client: null` with a
  * warning and `incomplete: true`.
  */
-export async function jobContextCustomFields(jnid: string, read: (path: string) => Promise<unknown>, readSettings: () => Promise<unknown>) {
+export async function jobContextCustomFields(jnid: string, read: (path: string) => Promise<unknown>, readSettings: () => Promise<unknown>, tools: readonly string[] = []) {
   if (!ID.test(jnid)) throw new JobNimbusApiError("Invalid job jnid.");
   const [settingsResult, jobResult] = await Promise.allSettled([readSettings(), read(`jobs/${encodeURIComponent(jnid)}`)]);
   if (jobResult.status === "rejected") throw jobResult.reason;
   const job = jobResult.value;
   if (!isRow(job) || job.jnid !== jnid) throw new JobNimbusApiError("JobNimbus returned an invalid job record.");
   if (settingsResult.status === "rejected") throw new JobNimbusApiError(CUSTOM_FIELDS_UNREAD_WARNING);
-  const jobFields = readCustomFields(job, customFieldDefinitions(settingsResult.value, "job"));
-  const contactDefinitions = customFieldDefinitions(settingsResult.value, "contact");
+  const jobFields = readCustomFields(job, permittedFields(settingsResult.value, "job", tools));
+  const contactDefinitions = permittedFields(settingsResult.value, "contact", tools);
   const warnings: string[] = [];
   let client: CustomFieldsResult | null = null;
   const contactId = primaryContactId(job);

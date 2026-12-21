@@ -281,6 +281,11 @@ tasks, three tasks are read-not-write and two check pagination. Two tasks
 (`s43-podium-phone-only`, `s44-podium-send-dictated`) also check the final
 answer: it must show the text and the recipient.
 
+Task `s04-job-access-code` assumes the full ops profile. Its fictional
+answers include Access Code. The stub replays fixtures independently of
+field permissions. Use the MCP tests in `tests/demo-tools.test.ts` and
+`tests/custom-fields.test.ts` to check what a reader can see.
+
 The `ops_reference` and `ops_connection_info` fixtures are the tools' real
 answers for the business profile (the reference from the test account settings
 of `tests/support/settings-fixture.ts`, with the fixtures' users).

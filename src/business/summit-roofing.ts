@@ -20,13 +20,22 @@ export const SUMMIT_ROOFING = {
   reports: { signedStatus: "Signed Contract", estimateStatus: "Estimate Sent", estimateFollowupDays: 7 },
   contacts: { defaultWorkflow: "Customer", defaultStatus: "Active", defaultPhoneField: "home_phone" },
   customFields: {
+    // Only reviewed key and label pairs are available without job update access.
+    readerFields: {
+      job: {
+        cf_string_21: "Subdivision", cf_string_23: "Lead Channel", cf_boolean_1: "Attic Vent?",
+        cf_date_4: "Install Date", cf_long_1: "Squares", cf_string_28: "Trim Colors",
+        cf_string_24: "Shingle Color", cf_string_25: "Project Manager",
+      },
+      contact: { cf_string_1: "Neighborhood", cf_string_6: "Referral Kind", cf_date_2: "Roof Year" },
+    },
     writableJob: [
-      { key: "subdivision", label: "Subdivision", type: "string", input: "text" },
-      { key: "access_code", label: "Access Code", type: "string", input: "text" },
-      { key: "lead_channel", label: "Lead Channel", type: "string", input: "dropdown" },
-      { key: "install_date", label: "Install Date", type: "date", input: "date" },
-      { key: "shingle_color", label: "Shingle Color", type: "string", input: "text" },
-      { key: "project_manager", label: "Project Manager", type: "string", input: "dropdown" },
+      { key: "subdivision", systemKey: "cf_string_21", label: "Subdivision", type: "string", input: "text" },
+      { key: "access_code", systemKey: "cf_string_22", label: "Access Code", type: "string", input: "text" },
+      { key: "lead_channel", systemKey: "cf_string_23", label: "Lead Channel", type: "string", input: "dropdown" },
+      { key: "install_date", systemKey: "cf_date_4", label: "Install Date", type: "date", input: "date" },
+      { key: "shingle_color", systemKey: "cf_string_24", label: "Shingle Color", type: "string", input: "text" },
+      { key: "project_manager", systemKey: "cf_string_25", label: "Project Manager", type: "string", input: "dropdown" },
     ],
     hiddenLabels: [],
   },

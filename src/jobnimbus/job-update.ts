@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { JOBNIMBUS_DRAFT_ID_PATTERN } from "../draft-id.js";
 import { CONTACT_NAME_MAX, CONTACT_RENAME_FIELDS, notAJob, oneLineText, sameName, type ContactRenameField } from "./contact-rename.js";
-import { HIDDEN_CUSTOM_FIELDS } from "./custom-fields.js";
+import { customFieldDefinitions, HIDDEN_CUSTOM_FIELDS } from "./custom-fields.js";
 import { JobNimbusApiError } from "./errors.js";
 import { BUSINESS_PROFILE, OFFICE_TIME_ZONE, type WritableCustomField } from "../business/profile.js";
 import { MAX_UNIX_SECONDS, taskDateToUnix } from "./office-time.js";
@@ -44,8 +44,9 @@ export type WritableCustomFieldKey = (typeof WRITABLE)[number]["key"];
  * by input key, with their JobNimbus label and type. Every other custom field
  * stays read-only.
  */
-export const WRITABLE_JOB_CUSTOM_FIELDS: Readonly<Record<WritableCustomFieldKey, { readonly label: string; readonly type: "string" | "date" }>> =
-  Object.freeze(Object.fromEntries(WRITABLE.map((field) => [field.key, Object.freeze({ label: field.label, type: field.type })])) as Record<WritableCustomFieldKey, { label: string; type: "string" | "date" }>);
+export const WRITABLE_JOB_CUSTOM_FIELDS = Object.freeze(
+  Object.fromEntries(WRITABLE.map((field) => [field.key, field])) as Record<WritableCustomFieldKey, (typeof WRITABLE)[number]>,
+);
 
 /**
  * Time of day a date custom field is written at, in office time: JobNimbus
@@ -197,6 +198,12 @@ export function writableCustomField(name: string, definitions: unknown[]): Writa
   }
   if (typeof row.field !== "string" || !CF_KEY.test(row.field)) {
     throw new JobNimbusApiError(`The job custom field "${wanted.label}" has no system key in JobNimbus settings, so it cannot be written. No write was sent.`);
+  }
+  // Resolve privacy and identity before reading the old value or listing options.
+  const visible = customFieldDefinitions({ custom_fields_job: definitions }, "job")
+    .some((field) => field.visible && !field.is_currency && field.key === row.field);
+  if (!visible || wanted.systemKey !== row.field) {
+    throw new JobNimbusApiError("The job custom field is hidden or its identity could not be verified. No write was sent.");
   }
   const options = Array.isArray(row.options) ? row.options.filter((o): o is string => typeof o === "string" && o.trim() !== "").map((o) => o.trim()) : [];
   const dropDown = wanted.type === "string" && (row.is_ddn === true || options.length > 0);

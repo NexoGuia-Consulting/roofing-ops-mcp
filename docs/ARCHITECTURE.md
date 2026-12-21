@@ -160,7 +160,7 @@ Everything that belongs to one company, and not to JobNimbus or Podium, is in
 - the company name, the office time zone and the contact for help;
 - which job statuses mean won, closed or lost;
 - the signed and estimate statuses, and the follow-up rule;
-- the custom fields that may be written, and any that must stay hidden;
+- the [reader field lists, write targets and hidden fields](PERMISSIONS.md#configure-custom-fields)
 - the file types open to every profile;
 - the work order type, first status, labor product and on-site form;
 - the label of the Podium attribute that holds the JobNimbus contact id.
