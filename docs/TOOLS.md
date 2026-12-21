@@ -114,7 +114,7 @@ There are two kinds of `draft_id`:
 | Status | What happened |
 |---|---|
 | `draft_not_created`, `draft_not_sent` | A draft. Nothing was written. |
-| `created`, `updated`, `accepted`, `sent_to_podium` | The write went through. `verified: true` means that a read-back showed the new values. |
+| `created`, `updated`, `accepted`, `sent_to_podium` | The provider accepted the request. Only `verified: true` reports a successful read-back. Message delivery is separate. |
 | `unchanged` | The record already had those values. Nothing was sent. |
 | `blocked_changed_since_draft` | The record or the fields differ from the approved draft. Nothing was written; a new draft is included. |
 | `blocked_possible_duplicate` | A record like this exists. It needs `allow_duplicate=true`, after the user has seen it. |
@@ -122,6 +122,13 @@ There are two kinds of `draft_id`:
 | `needs_user_answer` | Questions to answer before there is a draft (work orders). |
 | `blocked_already_sent` | The same Podium text went out, or may have, within the last 15 minutes. |
 | `not_sent_opted_out` | The customer opted out in Podium. |
+
+A block or an unchanged result describes this call only. For example, a
+contact POST may succeed and lose its response. A second confirmation can
+see the contact among possible duplicates and stop before checking the
+spent ID. Check the provider for the earlier attempt before considering
+another approval. Never infer that the earlier write failed from a block,
+an MCP error or the end of a repeat window.
 
 A write that times out or gets an unclear answer is reported as
 **unconfirmed**. It is never retried and never described as rolled back: the

@@ -118,7 +118,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 
   var UNKNOWN = "We can't tell if this was sent";
   var CHECK = "Check the conversation in Podium before you send it again.";
-  var AGAIN = "We can't tell if the first try went out. If you press Send again, it still can't be sent twice.";
+  var AGAIN = "We can't tell if the first try went out. Check the conversation in Podium before pressing Send again.";
   var ASK_NEW = "Ask for a new one in the chat.";
   var NOTHING = "Nothing was sent.";
   var SENT_BEFORE = "Check the conversation in Podium to see if it was sent before.";
@@ -382,7 +382,7 @@ button:disabled { opacity: 0.5; cursor: default; }
       note("repeat");
       var earlier = when((data.earlier_send || {}).started_at);
       var until = when(data.blocked_until);
-      return close("Not sent", "The same message was already sent or tried" + (earlier ? " at " + earlier : " a few minutes ago") + "." + (until ? " You can send it again after " + until + "." : ""));
+      return close("Not sent", "The same message was already sent or tried" + (earlier ? " at " + earlier : " a few minutes ago") + ". Check the conversation in Podium before another attempt." + (until ? " The repeat block lasts until " + until + "." : ""));
     }
     if (data.status === "not_sent_opted_out") {
       finished = true;

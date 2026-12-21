@@ -336,7 +336,7 @@ it("persists a sealed contact draft for its owner and spends it once across over
   expect(results).toContainEqual(expect.objectContaining({ status: "accepted", verified: false }));
   expect(results).toContainEqual(expect.objectContaining({ error: expect.stringMatching(/used or expired/) }));
   expect(await row()).toMatchObject({ payload: "", used_at: expect.any(String) });
-  expect((await call(create, args)).error).toMatch(/already used/);
+  expect((await call(create, args)).error).toMatch(/this call.*already used.*Read the contact/i);
   expect(p.posts).toEqual(["/v4/contacts"]);
   const rows = await audit();
   expect(rows).toEqual([expect.objectContaining({ email: owner, action: create, outcome: "ok", target_id: "***0100" })]);
@@ -383,9 +383,23 @@ it.each([422, 401, "timeout"] as const)("spends the contact draft on %s without 
   const args = { draft_id, confirm: true };
   const result = await call(create, args);
   expect(result.error).toBeTruthy();
-  expect((await call(create, args)).error).toMatch(/already used/);
+  expect((await call(create, args)).error).toMatch(/this call.*already used.*Read the contact/i);
   expect(p.posts).toEqual(["/v4/contacts"]);
   const rows = await audit();
   expect(rows).toEqual([expect.objectContaining({ outcome: status === "timeout" ? "unconfirmed" : "failed" })]);
   for (const value of [proposal.phone, proposal.name]) expect(JSON.stringify({ result, rows })).not.toContain(value);
+});
+
+it("does not imply a lost message response means Podium was never reached", async () => {
+  const { p, call } = office();
+  const { draft_id } = await call(send, message);
+  p.loseResponse = true;
+  const confirm = () => call(send, { draft_id, confirm: true });
+  const first = await confirm();
+  const replay = await confirm();
+  expect(p.posts).toEqual(["/v4/messages"]);
+  expect(await audit()).toEqual([expect.objectContaining({ id: draft_id, outcome: "unconfirmed" })]);
+  expect(first.error).toMatch(/unconfirmed.*Check Podium before any retry/);
+  expect(first.error).not.toMatch(/could not reach|failed|not sent/i);
+  expect(replay.error).toMatch(/this call.*already used.*check the conversation/i);
 });

@@ -471,7 +471,7 @@ function storedMessageDraft(value: unknown): MessageDraft {
     || typeof draft.body !== "string" || !nullableText(draft.contact_name) || !nullableText(draft.sender_name) || !nullableText(draft.subject)
     || typeof draft.open_in_inbox !== "boolean" || typeof recipient.source !== "string" || !RECIPIENT_SOURCES.includes(recipient.source)
     || !nullableText(recipient.name) || !nullableText(recipient.conversation_uid) || !nullableText(recipient.jobnimbus_contact_id)) {
-    throw new PodiumApiError("No message was sent: the stored draft could not be read. Ask for a new draft.");
+    throw new PodiumApiError("This call sent no message: the stored draft could not be read. Check the conversation in Podium before requesting a new draft.");
   }
   return {
     location_uid: draft.location_uid,
@@ -665,7 +665,7 @@ const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringif
 
 /** The stored payload as a ContactUpdateDraft; anything else is refused (nothing is changed). */
 function storedContactDraft(value: unknown): ContactUpdateDraft {
-  const unreadable = () => new PodiumApiError("Nothing was changed: the stored draft could not be read. A new draft is needed.");
+  const unreadable = () => new PodiumApiError("This call made no change: the stored draft could not be read. Check Podium before requesting a new draft.");
   if (!isRecord(value) || typeof value.identifier !== "string" || !(value.contact_uid === null || typeof value.contact_uid === "string")
     || !isRecord(value.changes) || !isRecord(value.before)) throw unreadable();
   const { changes, before } = value;
@@ -1223,7 +1223,7 @@ export class PodiumClient {
       blocked_until: until,
       next_step: consumed
         ? `This draft was used but did not send. Another attempt started at ${at}. Check the conversation in Podium before preparing a new draft after ${until}.`
-        : `This exact message was already sent or attempted at ${at}. Check the conversation in Podium. To send it again, wait until ${until} (drafting it again if this draft has expired by then) or change the text, which makes a new draft.`,
+        : `This exact message was already sent or attempted at ${at}. Check the conversation in Podium. If another send is needed, wait until ${until} (drafting it again if this draft has expired by then).`,
     };
   }
 
@@ -1240,14 +1240,14 @@ export class PodiumClient {
     try {
       loaded = await drafts.load(SEND_TOOL, id);
     } catch {
-      throw new PodiumApiError("No message was sent: the stored draft could not be read. Ask for a new draft.");
+      throw new PodiumApiError("This call sent no message: the stored draft could not be read. Check the conversation in Podium before requesting a new draft.");
     }
     if (loaded.state === "not_found") {
       // A used draft is deleted too once it expires, so "not found" does not prove that it was never sent.
-      throw new PodiumApiError(`No message was sent: no draft with this draft_id was found. Drafts expire after ${DRAFT_TTL_MS / 60_000} minutes. If it may have been sent before, check the conversation in Podium; otherwise ask for a new draft.`);
+      throw new PodiumApiError(`This call sent no message: no draft with this draft_id was found. Drafts expire after ${DRAFT_TTL_MS / 60_000} minutes. If it may have been sent before, check the conversation in Podium; otherwise ask for a new draft.`);
     }
     if (loaded.state === "used") {
-      throw new PodiumApiError(`No message was sent: this draft was already used at ${officeTimeOf(loaded.used_at, "floor")}; each draft can be sent once. Check the conversation in Podium before drafting this text again.`);
+      throw new PodiumApiError(`This call sent no message: this draft was already used at ${officeTimeOf(loaded.used_at, "floor")}; each draft can be sent once. Check the conversation in Podium before drafting this text again.`);
     }
     if (loaded.state === "expired") {
       throw new PodiumApiError(`No message was sent: this draft expired at ${officeTimeOf(loaded.expires_at, "floor")}. Ask for a new draft.`);
@@ -1311,7 +1311,7 @@ export class PodiumClient {
       throw new PodiumApiError("No message was sent: the draft could not be marked as used.");
     }
     if (!consumed) {
-      throw new PodiumApiError("No message was sent: this draft was used or expired a moment ago; each draft can be sent once. Check the conversation in Podium before drafting this text again.");
+      throw new PodiumApiError("This call sent no message: this draft was used or expired a moment ago; each draft can be sent once. Check the conversation in Podium before drafting this text again.");
     }
 
     // The early lookup saves work, but only the audit insert can exclude concurrent sends.
@@ -1597,13 +1597,13 @@ export class PodiumClient {
     try {
       loaded = await drafts.load(tool, id);
     } catch {
-      throw new PodiumApiError("Nothing was changed: the stored draft could not be read. A new draft is needed.");
+      throw new PodiumApiError("This call made no change: the stored draft could not be read. Check Podium before requesting a new draft.");
     }
     if (loaded.state === "not_found") {
-      throw new PodiumApiError(`Nothing was changed: no draft with this draft_id was found. Drafts expire after ${DRAFT_TTL_MS / 60_000} minutes. A new draft is needed.`);
+      throw new PodiumApiError(`This call made no change: no draft with this draft_id was found. Drafts expire after ${DRAFT_TTL_MS / 60_000} minutes. Check Podium before requesting a new draft.`);
     }
     if (loaded.state === "used") {
-      throw new PodiumApiError(`Nothing was changed: this draft was already used at ${officeTimeOf(loaded.used_at, "floor")}; each draft can be used once. Read the contact with podium_get_contact before drafting the change again.`);
+      throw new PodiumApiError(`This call made no change: this draft was already used at ${officeTimeOf(loaded.used_at, "floor")}; each draft can be used once. Read the contact with podium_get_contact before drafting the change again.`);
     }
     if (loaded.state === "expired") {
       throw new PodiumApiError(`Nothing was changed: this draft expired at ${officeTimeOf(loaded.expires_at, "floor")}. A new draft is needed.`);
@@ -1619,7 +1619,7 @@ export class PodiumClient {
       throw new PodiumApiError("Nothing was changed: the draft could not be marked as used.");
     }
     if (!consumed) {
-      throw new PodiumApiError("Nothing was changed: this draft was used or expired a moment ago; each draft can be used once. Read the contact with podium_get_contact before drafting the change again.");
+      throw new PodiumApiError("This call made no change: this draft was used or expired a moment ago; each draft can be used once. Read the contact with podium_get_contact before drafting the change again.");
     }
   }
 
