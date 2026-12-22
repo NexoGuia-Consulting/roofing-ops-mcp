@@ -58,16 +58,44 @@ Podium uses OAuth 2. One administrator connects it once, for the whole company:
    and in `PODIUM_ADMINS`.
 3. They approve the app on Podium's page, which returns to `/podium/callback`.
 
-The tokens are stored encrypted with AES-GCM. The access token is refreshed
-five minutes before it expires and once after a read returns 401. A POST or
-PATCH rejected with 401 is audited as failed and never replayed. A timeout,
-408, 429 or server error leaves the write unconfirmed. Check Podium before
-considering another write. When Podium refuses a
-refresh, the server first checks whether another request has just saved a newer
-token, and only then asks for a new connection.
+Tokens are stored encrypted with AES-GCM. On first use in an MCP request,
+the client refreshes an access token with five minutes or less remaining.
+It keeps the token for that request. If renewal fails, it checks storage
+for a token rotated elsewhere. A 400 or 401 from the token endpoint allows
+one more storage check after 300 ms. The server never retries the token POST.
 
 Reconnect after changing the scopes or `PODIUM_TOKEN_KEY`. A new key also makes
 pending drafts unreadable; they are refused and have to be made again.
+
+## Retries and write outcomes
+
+Each GET attempt can refresh and resend once after a 401. Concurrent reads
+in the same client share the refresh for the rejected token. Separately,
+a network failure, timeout, interrupted successful read, 429 or 5xx can
+trigger one more GET attempt. The client subtracts elapsed time and the
+400 ms pause from twice the timeout and skips that retry if less than one
+second remains. This budget governs the transient retry. OAuth and the
+resend after a 401 have their own request timeouts.
+
+An authorized call sends **at most one resource POST or PATCH**. A 401
+on that write ends the attempt without renewal or replay. Redirects are
+never followed. A token POST and the GETs that check a contact are separate
+from the write. The [Workers tests](../tests/workers/podium-write-retries.test.ts)
+count each request and inspect the local D1 rows.
+
+| Stage or response | Remote audit | Recovery |
+|---|---|---|
+| Contact lookup or renewal fails during revalidation | No write row, draft unspent | Resolve the error and recheck the proposal before confirming. |
+| Renewal fails for a direct note | `failed`, no resource POST | Restore the connection before adding the note. |
+| HTTP 4xx except 408 and 429 | `failed` even if the error body breaks off | Resolve the rejection. A 401 requires checking the connection. |
+| Timeout, network loss, redirect, 408, 429, 5xx or unreadable success body | `unconfirmed` | Check the contact or conversation in Podium. The change may have taken effect. |
+| Usable success, including a valid empty 202 | `ok` | Check asynchronous contact changes with `podium_get_contact`. |
+
+Both contact tools consume the approved draft before the pending audit
+insert. A failed insert blocks the write. Rejection, uncertainty and audit
+failure all leave a consumed ID spent. A failed final update can leave
+`pending`. Check the record before requesting fresh approval. An internal
+note has no draft or duplicate check. A separate call can add another note.
 
 ## Rules for sending
 
@@ -192,8 +220,8 @@ overwrite would be unacceptable, do not confirm.
   2,000. Attachment and recording links are never returned.
 - A contact's `JNID` attribute, set by the integration between both products,
   holds its JobNimbus contact id. Its label is in the business profile.
-- Podium applies a contact change a moment after accepting it, so an update is
-  read back before it is reported as done.
+- Contact changes are asynchronous. Neither contact tool reads back the
+  result automatically. Check the proposed fields before reporting completion.
 - `podium_create_contact` updates an existing contact with the same phone or
   email, because that is how Podium's endpoint works.
 

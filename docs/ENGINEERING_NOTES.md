@@ -51,12 +51,18 @@ fields.
 
 ## Unconfirmed is an outcome
 
-A write has three results, not two: done, refused, and unknown. A timeout does
-not say whether the other side applied it. Reads are retried once; writes never
-are. An unknown outcome is reported as unconfirmed, with the advice to read the
+A write can be accepted, refused or left with an unknown outcome. A timeout
+cannot tell us whether the other side applied it. Only reads can be retried.
+An unknown outcome is reported as unconfirmed, with the advice to read the
 record first. For texts, an attempt with an unknown result counts as sent for 15
 minutes, because a customer who gets the same message twice is worse than one
 who waits.
+
+For Podium, losing a success body can leave the outcome unknown. Losing
+the diagnostic text after an explicit rejection such as HTTP 401 still
+leaves a rejection. The [offline matrix](../tests/workers/podium-write-retries.test.ts)
+checks the client answer, persisted outcome and outbound calls separately.
+One audit row alone could hide a replay inside the audited operation.
 
 ## Record text is untrusted
 

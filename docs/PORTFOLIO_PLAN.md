@@ -19,11 +19,14 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
   See [partial editors and contract dates](PERMISSIONS.md#amounts-and-custom-fields).
 - **CI maintenance · Completed** [PR #22](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/22)
   merged at `fcb0b65` with [passing push CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50857516148).
-- **Dependency security · Ready for Review** on `fix/dependency-security-and-audit-gates`
-  from `fcb0b65`. Both [audits](../SECURITY.md#dependency-audits) and the
-  [offline regressions](../tests/dependency-security.test.ts) passed locally.
-  Verify the required check on the PR and merge commit.
-- **P07 is Ready** and has not started.
+- **Dependency security · Completed** [PR #23](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/23)
+  merged at `42443ac` with [passing push CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/51082297350).
+- **P07 · Ready for Review** on `fix/p07-write-retries` from `42443ac`.
+  The [offline matrix](../tests/workers/podium-write-retries.test.ts) checks
+  contact writes and internal notes, including interrupted rejection bodies.
+  Local verification passed 2,450 Node and 259 Workers tests, build, all
+  smoke profiles, both audits, Tier S coverage and catalog checks.
+  Verify the PR and merge push checks before recording completion.
 - **R01 completed** All seven [findings](R01.md) from the [probes](R01_PROBES.md)
   were fixed in PRs #10–#16 (02, 01, 03, 04, 05, 06, 07 in order).
   [PR #16](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/16)
@@ -56,7 +59,7 @@ that review and need offline regression tests. No model score was measured.
 | R01-07 | Detect missing draft and cancellation rows | R01-06 | Completed |
 | P05 | Explicit approval for Podium contact changes | R01-07, P02 | Completed |
 | P06 | Field privacy and permission boundaries | P05 | Completed |
-| P07 | Verify remaining write retry coverage | P06, R01-03 | Ready |
+| P07 | Verify remaining write retry coverage | P06, R01-03 | Ready for Review |
 | R02 | Independent review of trust boundaries | P07 | Pending |
 | P08 | Offline AI evaluation cases | R02, P02, P04, P05, P06, P07 | Pending |
 | P09 | Optional measured model baseline | P08, separate authorization | Deferred |

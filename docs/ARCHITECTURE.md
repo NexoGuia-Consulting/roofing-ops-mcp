@@ -214,8 +214,9 @@ ignores the setting. See [DEMO.md](./DEMO.md).
 
 | Situation | Result |
 |---|---|
-| A read fails on the network, times out, or gets 429 or 5xx | Sent once more, within two timeouts |
-| A write times out or gets 408, 429, 5xx or an unreadable answer | Reported as unconfirmed; never retried |
+| A read fails on the network, times out, or gets 429 or 5xx | One retry if the budget of two timeouts allows it |
+| A Podium resource returns 401 | A GET attempt can refresh and resend once. A write ends as `failed` even if the error body is lost. |
+| A write times out or gets 408, 429, 5xx or an unreadable success body | Reported as unconfirmed and never retried |
 | The audit log cannot be written | The write is not sent |
 | The usage log cannot be written | The answer is returned anyway |
 | A rate limiter is missing or fails | The call goes on |
