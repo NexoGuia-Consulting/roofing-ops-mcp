@@ -881,11 +881,11 @@ export class PodiumClient {
     try {
       text = await readLimited(response, this.options.maxResponseBytes);
     } catch (error) {
-      if (!isWrite && !response.ok) {
-        // As JobNimbus reads do, keep the HTTP status when an error body is oversized or cut off.
+      if (!response.ok) {
+        // A lost diagnostic body does not change the rejection or uncertainty indicated by the status.
         text = "";
       } else if (error instanceof PodiumApiError) {
-        throw new PodiumApiError(error.message, response.status, undefined, writeUnknown || (isWrite && response.status < 400));
+        throw new PodiumApiError(error.message, response.status, undefined, isWrite);
       } else if (!isWrite) {
         // The answer was cut off by a network error or the timeout.
         throw new RetryableReadError("Podium response could not be read.", response.status);

@@ -588,9 +588,10 @@ unresolved source is never reported as "no source".
 
 ## Requests, retries and caches
 
-- A read that fails with a network error, a timeout, HTTP 429 or HTTP 5xx is
-  sent once more after 400 ms, within a budget of two timeouts. Writes are sent
-  exactly once.
+- A network error, timeout, HTTP 429 or HTTP 5xx can trigger one read retry
+  after 400 ms if the budget of two timeouts allows it. Writes get at most
+  one attempt. [Podium OAuth recovery](PODIUM.md#retries-and-write-outcomes)
+  can replay a GET after a 401. It never replays a POST or PATCH.
 - Each tool call counts its upstream requests. Above 40 the answer carries a
   warning, because the Workers free plan allows 50 per call.
 - Account settings, the user directory and the compact job list behind the
