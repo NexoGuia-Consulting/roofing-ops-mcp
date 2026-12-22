@@ -151,6 +151,12 @@ These checks run offline with fictional data. `pnpm check` compares the tool
 list with a committed snapshot. For an intentional catalog change, run
 `pnpm snapshot:update` and review the diff.
 
+Before merging, run `./scripts/session.sh verify` and
+`./scripts/session.sh security:check`. The second command contacts the npm
+registry. The [dependency policy](SECURITY.md#dependency-audits) blocks
+High and Critical findings in production and development, including
+transitive dependencies. Use `pnpm security:prod` for a production-only view.
+
 ## Status and limits
 
 - The demo imitates only the part of both APIs that this server uses. It does

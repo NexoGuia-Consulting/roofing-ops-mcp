@@ -17,10 +17,12 @@ without a CRM account. The engineering rules live in [AGENTS.md](../AGENTS.md).
 - **P06 follow-up completed** [PR #21](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/21)
   merged at `3d024c3` with [passing push CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50856234223).
   See [partial editors and contract dates](PERMISSIONS.md#amounts-and-custom-fields).
-- **CI maintenance · Ready for Review** on `chore/update-ci-actions-runtime`
-  from `3d024c3`. The three actions use Node 24 internally. The project
-  still tests on Node 22 with pnpm 10.34.9. Verify PR and push annotations
-  before recording integration on the next authorized branch.
+- **CI maintenance · Completed** [PR #22](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/22)
+  merged at `fcb0b65` with [passing push CI](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/actions/runs/50857516148).
+- **Dependency security · Ready for Review** on `fix/dependency-security-and-audit-gates`
+  from `fcb0b65`. Both [audits](../SECURITY.md#dependency-audits) and the
+  [offline regressions](../tests/dependency-security.test.ts) passed locally.
+  Verify the required check on the PR and merge commit.
 - **P07 is Ready** and has not started.
 - **R01 completed** All seven [findings](R01.md) from the [probes](R01_PROBES.md)
   were fixed in PRs #10–#16 (02, 01, 03, 04, 05, 06, 07 in order).
