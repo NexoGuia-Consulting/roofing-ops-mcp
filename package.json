@@ -26,6 +26,8 @@
     "test:workers": "vitest run --config vitest.workers.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json",
     "check": "pnpm run typecheck && pnpm run test && pnpm run test:workers",
+    "security:check": "node scripts/security-check.mjs",
+    "security:prod": "node scripts/security-check.mjs --prod",
     "verify": "pnpm run check && pnpm run build && pnpm run smoke && pnpm run smoke:ops && pnpm run smoke:demo && git diff --check && git diff --cached --check",
     "worker:dev": "wrangler dev",
     "worker:check": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
@@ -50,7 +52,7 @@
     "@types/node": "22.19.1",
     "tsx": "4.23.1",
     "typescript": "5.9.3",
-    "vite": "8.3.5",
+    "vite": "8.3.8",
     "vitest": "4.1.12",
     "wrangler": "4.156.2"
   },
@@ -65,7 +67,8 @@
       "@hono/node-server": "^2.1.6",
       "qs": "^6.17.1",
       "body-parser": "^2.4.0",
-      "proxy-addr": "^2.0.8"
+      "proxy-addr": "^2.0.8",
+      "miniflare>ws@8.21.0": "8.23.4"
     }
   }
 }
