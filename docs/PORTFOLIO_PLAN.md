@@ -82,9 +82,9 @@ R02-02, contact updates:
   the confirmation, including the address when it is edited. A contact over
   its limits is refused and must be edited in Podium.
 - **Do not reuse** `checkedMatch` unchanged. It rejects channels without a type,
-  which updates support and `tests/podium.test.ts` covers. The success fixtures
-  in that file and in `tests/remote-podium.test.ts` have no locations. Complete
-  them and keep their assertions.
+  which updates support and `tests/podium.test.ts` covers. The contact fixtures
+  at `tests/podium.test.ts:504` and `tests/remote-podium.test.ts:338` have no
+  locations. Complete them and keep their assertions.
 
 R02-05, incomplete reads:
 
@@ -153,7 +153,7 @@ expected answer wording.
 - **Start in** `evals/tasks-selection.json` and `evals/fixtures/selection.json`.
   Put the graded traces in `tests/evals-selection.test.ts`.
 - `s43` also checks the final answer, and the grader rejects an unchecked one.
-  Build its traces with `answerCheckFailures`, as `tests/evals-live.test.ts` does,
+  Build its traces with `answerCheckFailures`, as `scripts/evals/run.mjs` does,
   and give each forbidden trace a correct answer so it fails for the right
   reason.
 - The task count (40) also appears in the README, `docs/ENGINEERING_NOTES.md` and

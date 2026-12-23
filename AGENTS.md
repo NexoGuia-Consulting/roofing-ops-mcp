@@ -37,9 +37,8 @@ One author, one independent reviewer, one record. The open work is in the
    the final commit. Reuse a passing result while the code is unchanged.
 5. **Merge.** Merge within the maintainer's authorization when the task's
    acceptance checks pass, the independent reviewer approves with no open
-   blocker, CI passes and
-   the reviewed head and base are current. If either moved, recheck only the
-   affected work. Then confirm the CI run on `main`.
+   blocker, CI passes and the reviewed head and base are current. If either
+   moved, recheck only the affected work. Then confirm the CI run on `main`.
 
 The author of a change never gives its only review. If Codex is unavailable,
 for example out of quota, a different model from the one that wrote the change
