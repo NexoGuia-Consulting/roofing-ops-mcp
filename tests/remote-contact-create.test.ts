@@ -244,7 +244,7 @@ describe("jobnimbus create contact", () => {
     ["not an object", "not-a-row"],
   ];
   const eightPhone = Array.from({ length: 8 }, (_, i) => phoneContact(`p${i + 1}`));
-  const fourName = Array.from({ length: 4 }, (_, i) => namedContact(`n${i + 1}`));
+  const fourName = Array.from({ length: 4 }, (_, i) => namedContact(`z${i + 1}`));
   const twelveCombined = { phoneMatches: eightPhone, nameMatches: fourName };
 
   it.each(UNUSABLE_NAME_ROWS)("blocks a confirm when a name lookup row has an unusable ID (%s), even with allow_duplicate", async (_label, row) => {
@@ -291,13 +291,13 @@ describe("jobnimbus create contact", () => {
     expect(draft.status).toBe("draft_not_created");
     expect(draft.duplicate_check_complete).toBe(true);
     expect(draft.possible_duplicates).toHaveLength(12);
-    expect(draft.possible_duplicates?.map((row) => row.jnid).sort()).toEqual(["n1", "n2", "n3", "n4", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"]);
+    expect(draft.possible_duplicates?.map((row) => row.jnid).sort()).toEqual(["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "z1", "z2", "z3", "z4"]);
   });
 
   it.each([
-    ["a match after the tenth is added", { phoneMatches: eightPhone, nameMatches: [...fourName, namedContact("n5")] }],
+    ["a match after the tenth is added", { phoneMatches: eightPhone, nameMatches: [...fourName, namedContact("z5")] }],
     ["a match after the tenth disappears", { phoneMatches: eightPhone, nameMatches: fourName.slice(0, 3) }],
-    ["a match after the tenth is replaced", { phoneMatches: eightPhone, nameMatches: [...fourName.slice(0, 3), namedContact("n9")] }],
+    ["a match after the tenth is replaced", { phoneMatches: eightPhone, nameMatches: [...fourName.slice(0, 3), namedContact("z9")] }],
   ])("blocks a confirm when %s, even with allow_duplicate", async (_label, later) => {
     const draft = await create(quick(provider(twelveCombined)), BETTY);
     expect(draft.possible_duplicates).toHaveLength(12);
