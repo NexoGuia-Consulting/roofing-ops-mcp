@@ -105,8 +105,10 @@ original approval stays spent. A returned ID alone does not prove persistence.
 Only work orders have a separate read-back in these three flows.
 
 **Detect changes.** The first nine characters of a JobNimbus `draft_id`
-retain the existing short fingerprint. Creates include the prepared body
-and sorted duplicate IDs. Updates include the target, relevant current
+retain the existing short fingerprint. Creates bind the prepared body and
+the sorted IDs of every possible duplicate, and the answer lists all of
+them. A returned record without a usable ID makes the check incomplete,
+which blocks the confirmation. Updates include the target, relevant current
 values and proposed fields. Work orders also include acknowledgments and
 same-day work order IDs. Unrelated edits may leave the fingerprint intact.
 The server repeats the checks, including duplicate and acknowledgment

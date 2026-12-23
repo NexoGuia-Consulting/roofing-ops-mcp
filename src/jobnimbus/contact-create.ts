@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { JOBNIMBUS_DRAFT_ID_PATTERN } from "../draft-id.js";
 import { JobNimbusApiError } from "./errors.js";
-import { findJobNimbusCustomer, usDigits } from "./customer-lookup.js";
+import { findJobNimbusCustomer, usableId, usDigits } from "./customer-lookup.js";
 import { contactWorkflows, type ContactWorkflow } from "./settings.js";
 import { BUSINESS_PROFILE } from "../business/profile.js";
 
@@ -167,10 +167,13 @@ export async function prepareContact(input: CreateContactInput, maxPageSize: num
       filter: JSON.stringify({ must: [{ match_phrase: { display_name: displayName } }, { term: { is_active: true } }] }),
     });
     const page = await read(`contacts?${query}`);
-    if (!isRow(page) || !Array.isArray(page.results)) throw new Error("invalid page");
+    if (!isRow(page) || !Array.isArray(page.results) || page.results.length > size) throw new Error("invalid page");
     if (typeof page.count !== "number" || page.count > page.results.length) complete = false;
     for (const row of page.results) {
-      if (!isRow(row) || typeof row.jnid !== "string") continue;
+      if (!isRow(row) || !usableId(row.jnid)) {
+        complete = false;
+        continue;
+      }
       const name = typeof row.display_name === "string" ? row.display_name : [row.first_name, row.last_name].filter((v) => typeof v === "string").join(" ");
       if (!same(name, displayName)) continue;
       const existing = duplicates.get(row.jnid);
@@ -197,7 +200,7 @@ export async function prepareContact(input: CreateContactInput, maxPageSize: num
     parsed,
     prepared: {
       body, display_name: displayName, workflow_check: workflowCheck,
-      possible_duplicates: [...duplicates.values()].slice(0, 10),
+      possible_duplicates: [...duplicates.values()],
       duplicate_check_complete: complete, warnings,
     },
   };

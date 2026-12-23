@@ -18,6 +18,10 @@ type Row = Record<string, unknown>;
 type Read = (path: string) => Promise<unknown>;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** A JobNimbus record ID: 1–64 letters, digits, `_` or `-`. */
+export function usableId(value: unknown): value is string {
+  return typeof value === "string" && ID.test(value);
+}
 const PHONE_FIELDS = ["mobile_phone", "home_phone", "work_phone"] as const;
 const CONTACT_FIELDS = "jnid,number,display_name,first_name,last_name,company,email,mobile_phone,home_phone,work_phone,record_type_name,status_name,sales_rep_name,address_line1,city,state_text,zip,source,source_name";
 const JOB_FIELDS = "jnid,number,name,address_line1,city,state_text,zip,primary,related,status_name,record_type_name,sales_rep_name,date_updated,source,source_name";
@@ -37,7 +41,7 @@ export function usDigits(value: unknown): string | null {
 
 function page(value: unknown, limit: number): { rows: Row[]; total: number | null } {
   if (!isRow(value) || !Array.isArray(value.results) || value.results.length > limit ||
-      !value.results.every((row: unknown) => isRow(row) && typeof row.jnid === "string" && ID.test(row.jnid))) {
+      !value.results.every((row: unknown) => isRow(row) && usableId(row.jnid))) {
     throw new JobNimbusApiError("JobNimbus returned an invalid lookup page.");
   }
   const total = typeof value.count === "number" && Number.isSafeInteger(value.count) ? value.count : null;
