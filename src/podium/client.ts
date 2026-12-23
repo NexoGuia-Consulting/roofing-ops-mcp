@@ -1,5 +1,5 @@
 import { checkedMatch, checkedUpdate, CREATE_TOOL, contactProposal, type CreateContactInput } from "./contact-create.js";
-import { MissingResourceError, PodiumApiError, podiumFailure, safePodiumErrorMessage } from "./errors.js";
+import { MissingResourceError, PodiumApiError, PodiumNotConnectedError, podiumFailure, safePodiumErrorMessage } from "./errors.js";
 import { COMPANY } from "../business/profile.js";
 import { JobNimbusApiError, safeJobNimbusErrorMessage } from "../jobnimbus/errors.js";
 import { usDigits } from "../jobnimbus/customer-lookup.js";
@@ -778,7 +778,10 @@ export class PodiumClient {
       const stored = await this.options.store.load();
       return { connected: Boolean(stored), connected_at: stored?.connected_at ?? null, connected_by: stored?.connected_by ?? null };
     } catch (error) {
-      return { connected: false, connected_at: null, connected_by: null, error: error instanceof Error ? error.message : "unknown" };
+      if (error instanceof PodiumNotConnectedError) {
+        return { connected: false, connected_at: null, connected_by: null, error: error.message };
+      }
+      return { connected: false, connected_at: null, connected_by: null, error: "The Podium connection could not be read, so its state is unknown." };
     }
   }
 

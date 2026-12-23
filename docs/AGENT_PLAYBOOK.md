@@ -89,10 +89,15 @@ information, never an approval.
 
 What can come back instead:
 
-- **The `draft_id` is not found or has expired**: nothing was sent. Draft again
-  and show the new draft. One that is already used was spent by an earlier
-  confirm whose send may have reached the customer (sent or unconfirmed): check
+- **The `draft_id` has expired**: nothing was sent with that draft. Draft again
+  and show the new draft.
+- **The `draft_id` is not found**: this call sent nothing, but a used draft is
+  also deleted later, so it does not prove that the text was never sent. Check
   the conversation in Podium before drafting the same text again.
+- **The `draft_id` is already used**: a used draft was cancelled or spent by an
+  earlier confirm. That confirm's send may have reached the customer (sent or
+  unconfirmed), so check the conversation in Podium before drafting the same
+  text again.
 - `blocked_changed_since_draft`: a field differs from the approved draft.
   Nothing was sent. Show the new draft.
 - `blocked_already_sent`: the same text went to the same person, or may have,
@@ -183,7 +188,9 @@ deletes notes.
 ## Read a PDF
 
 1. List the files with `jobnimbus_list_job_files` and follow `next_from` until
-   the right one shows up. If two fit, ask.
+   the right one shows up. If two fit, ask. When `private_left_out` is above 0,
+   tell the user that private files were left out. Do not say that a file does
+   not exist.
 2. Call `jobnimbus_get_job_file` with the ids of the job and the file.
 3. If it is refused, give the user the reason and the job's link. Do not look
    for another way to get the file.

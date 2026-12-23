@@ -1794,7 +1794,7 @@ describe("podium_update_contact on stored drafts", () => {
     const patches = [first, second].flatMap(({ fetchMock }) => methods(fetchMock).filter((method) => method === "PATCH"));
     expect(patches).toHaveLength(1);
     const refused = [first, second].find(({ result }) => result instanceof Error);
-    expect(safePodiumErrorMessage(refused?.result)).toBe("This call made no change: this draft was used or expired a moment ago; each draft can be used once. Read the contact with podium_get_contact before drafting the change again.");
+    expect(safePodiumErrorMessage(refused?.result)).toMatch(/^(This call made no change: this draft was used or expired a moment ago; each draft can be used once\. Read the contact with podium_get_contact before drafting the change again\.|This call made no change: this draft was already used at \d{4}-\d{2}-\d{2} \d{2}:\d{2} E[SD]T; each draft can be used once\. Read the contact with podium_get_contact before drafting the change again\.)$/);
   });
 
   it("does not free the draft after an unconfirmed PATCH: the same draft_id is refused", async () => {
@@ -2155,6 +2155,67 @@ describe("Podium MCP tools", () => {
     expect(JSON.parse(text).podium).toMatchObject({ configured: true, connected: true, connected_by: "admin@summit-roofing.example" });
     expect(text).not.toContain("access-1");
     expect(text).not.toContain("refresh-1");
+  });
+
+  it("keeps a storage sentinel out of ops_connection_info and usage, and keeps reconnect guidance", async () => {
+    const { handleMcpRequest } = await import("../src/remote/mcp-handler.js");
+    const SENTINEL = "fictional-storage-sentinel-7f3a";
+    const usage: unknown[][] = [];
+    const auditDb = {
+      prepare: (query: string) => ({
+        bind: (...values: unknown[]) => ({
+          first: async () => null,
+          run: async () => {
+            if (query.includes("tool_usage")) usage.push(values);
+            return { success: true, meta: { changes: 1 } };
+          },
+        }),
+      }),
+    };
+    const roles = JSON.stringify({ "ops@summit-roofing.example": "ops" });
+    const podiumEnv = (kv: MemoryKv, tokenKey = KEY) => ({
+      JOBNIMBUS_API_KEY: "k", USER_ROLES: roles, AUDIT_DB: auditDb, OAUTH_KV: kv,
+      PUBLIC_URL: "https://mcp.example", PODIUM_CLIENT_ID: "podium-client", PODIUM_CLIENT_SECRET: SECRET, PODIUM_TOKEN_KEY: tokenKey,
+    });
+    const callInfo = async (env: ReturnType<typeof podiumEnv>) => {
+      const response = await handleMcpRequest(new Request("https://mcp.example/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "ops_connection_info", arguments: {} } }),
+      }), env as never, "ops@summit-roofing.example", vi.fn());
+      return (await response.json()) as { result: { content: Array<{ text: string }> } };
+    };
+
+    const throwing = new MemoryKv();
+    throwing.get = async () => { throw new Error(SENTINEL); };
+    usage.length = 0;
+    const failed = await callInfo(podiumEnv(throwing));
+    const failedText = JSON.stringify(failed);
+    expect(failedText).not.toContain(SENTINEL);
+    expect(JSON.stringify(usage)).not.toContain(SENTINEL);
+    const failedPodium = JSON.parse(failed.result.content[0]!.text).podium as { connected: boolean; error?: string };
+    expect(failedPodium.connected).toBe(false);
+    expect(failedPodium.error).toMatch(/unknown/i);
+    expect(failedPodium.error).not.toBe(SENTINEL);
+    expect(failedPodium.error!.length).toBeLessThan(200);
+
+    usage.length = 0;
+    const disconnected = await callInfo(podiumEnv(new MemoryKv()));
+    expect(JSON.parse(disconnected.result.content[0]!.text).podium).toMatchObject({ configured: true, connected: false });
+    expect(JSON.parse(disconnected.result.content[0]!.text).podium.error).toBeUndefined();
+
+    const sealed = new MemoryKv();
+    await new PodiumTokenStore(sealed, KEY).save({
+      access_token: "access-1", refresh_token: "refresh-1", expires_at: Date.now() + 3600_000,
+      connected_by: "admin@summit-roofing.example", connected_at: "2026-11-04T00:00:00.000Z",
+    });
+    usage.length = 0;
+    const reconnect = await callInfo(podiumEnv(sealed, "a-different-key-a-different-key-12345"));
+    const reconnectText = JSON.stringify(reconnect);
+    expect(reconnectText).toContain("/podium/connect");
+    expect(reconnectText).toMatch(/must reconnect/);
+    expect(JSON.parse(reconnect.result.content[0]!.text).podium).toMatchObject({ connected: false });
+    expect(reconnectText).not.toContain(SENTINEL);
   });
 
   it("validates tool input and returns errors as isError", async () => {

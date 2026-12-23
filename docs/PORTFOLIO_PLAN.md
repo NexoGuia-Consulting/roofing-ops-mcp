@@ -15,8 +15,8 @@ acceptance check still applies.
 | --- | --- | --- | --- |
 | 1 | R02-01 message eligibility | Now | Merged |
 | 2 | R02-02 and R02-05 Podium reads | PR 1 is merged | Merged |
-| 3 | R02-03, 04, 06, 07, 08, 09 and one intermittent test | Now. Merge after PR 2 | Ready |
-| 4 | P08 offline AI evaluation cases | PRs 1 to 3 are merged | Pending |
+| 3 | R02-03, 04, 06, 07, 08, 09 and one intermittent test | Now. Merge after PR 2 | Merged |
+| 4 | P08 offline AI evaluation cases | PRs 1 to 3 are merged | Ready |
 | 5 | P10 interview walkthrough | PR 4 is merged | Pending |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit

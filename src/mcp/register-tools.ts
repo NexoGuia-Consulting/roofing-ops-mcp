@@ -95,14 +95,14 @@ const DESTRUCTIVE_ANNOTATIONS = {
   openWorldHint: true,
 };
 
-const jnidSchema = {
+const jnidSchema = z.strictObject({
   jnid: z
     .string()
     .min(1)
     .max(64)
     .regex(/^[A-Za-z0-9_-]+$/)
     .describe("JobNimbus jnid"),
-};
+});
 
 const relatedIdSchema = z
   .string()
@@ -125,9 +125,10 @@ const TASK_TYPE_HELP = "Task type of this JobNimbus account (e.g. \"Task\", \"Ap
 // Input schemas of the tools defined in this file, built once per isolate
 // rather than on every request (the Worker builds a new server per request).
 
-const noInputSchema = {};
+const noInputSchema = z.strictObject({});
+const referenceInputSchema = z.strictObject(referenceSchema);
 
-const createTaskInputSchema = {
+const createTaskInputSchema = z.strictObject({
   title: z.string().min(1).max(256),
   date_start: taskStartSchema,
   record_type_name: z
@@ -140,10 +141,10 @@ const createTaskInputSchema = {
   priority: z.number().int().min(0).max(100).optional(),
   owner_ids: ownerIdsSchema.optional(),
   description: descriptionSchema.min(1).optional().describe("Task description (plain text). Omit the field when there is no description; an empty string is rejected"),
-};
+});
 
-const updateTaskInputSchema = {
-  ...jnidSchema,
+const updateTaskInputSchema = z.strictObject({
+  jnid: jnidSchema.shape.jnid,
   title: z.string().min(1).max(256).optional(),
   date_start: taskStartSchema.optional(),
   date_end: taskEndSchema.optional(),
@@ -153,9 +154,9 @@ const updateTaskInputSchema = {
   related_id: relatedIdSchema.optional(),
   owner_ids: ownerIdsSchema.optional(),
   description: descriptionSchema.optional().describe("Replaces the task description (plain text). Omit it to keep the current text; an empty string clears it"),
-};
+});
 
-const createNoteInputSchema = {
+const createNoteInputSchema = z.strictObject({
   note: z
     .string()
     .min(1)
@@ -174,21 +175,21 @@ const createNoteInputSchema = {
     .describe(
       "Optional JobNimbus account user ids for activity owners. Non-durable for mentions — prefer @FirstLast in note text. Prefer account user ids, not contact jnids.",
     ),
-};
+});
 
-const updateNoteInputSchema = {
-  ...jnidSchema,
+const updateNoteInputSchema = z.strictObject({
+  jnid: jnidSchema.shape.jnid,
   note: z.string().min(1).max(8_000),
-};
+});
 
-const updateJobStatusInputSchema = {
-  ...jnidSchema,
+const updateJobStatusInputSchema = z.strictObject({
+  jnid: jnidSchema.shape.jnid,
   status_name: z
     .string()
     .min(1)
     .max(128)
     .describe("Status of the job's own workflow (case and punctuation ignored); an unknown one returns the valid names"),
-};
+});
 
 /** Compact JSON; every Unix date also gets a readable office-time `<field>_local` sibling. */
 function success(value: unknown) {
@@ -299,7 +300,7 @@ export function registerTools(
   if (allow("jobnimbus_list_job_files")) {
     tools.registerTool("jobnimbus_list_job_files", {
       title: "List files attached to a JobNimbus job",
-      description: "Lists files attached to one job (id, name, type, size, dates). Metadata only; to read a PDF use jobnimbus_get_job_file. Use the exact job jnid from jobnimbus_search_jobs. Check incomplete and next_from before saying a file is missing.",
+      description: "Lists files attached to one job (id, name, type, size, dates). Metadata only; to read a PDF use jobnimbus_get_job_file. Private files are left out and counted in private_left_out. Use the exact job jnid from jobnimbus_search_jobs. Check incomplete and next_from before saying a file is missing.",
       inputSchema: jobFilesSchema, annotations: READ_ONLY_ANNOTATIONS,
     }, async (input) => { try { return success(await client.listJobFiles(input)); } catch (error) { return failure(error); } });
   }
@@ -532,7 +533,7 @@ export function registerTools(
         title: "Business reference: workflows, statuses, task types, users, rules",
         description:
           "Lists the exact names to use before searching or writing: job workflows with statuses in workflow order and a category per status (open, closed_won, closed, lost), contact workflows, task types, lead sources, active users (id and name only), the office time zone and the company's business rules. Call it once per conversation instead of guessing names; section returns one part. Inactive workflows and statuses are flagged is_active=false. Check incomplete and warnings: a section that could not be read is null, not empty. Read-only.",
-        inputSchema: referenceSchema,
+        inputSchema: referenceInputSchema,
         annotations: READ_ONLY_ANNOTATIONS,
       },
       async (input) => {

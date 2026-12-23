@@ -372,6 +372,8 @@ describe("job context files section: documents listed, photos counted", () => {
     const result = await runFiles(routed({ count: 38, files: [file] }, { count: 10, files: [photo] }));
     expect(result).toMatchObject({ incomplete: true, files: { data: { documents_total: 38, has_more: true, incomplete: true } } });
     expect(result.incomplete_reasons.some((r: string) => r.startsWith("files:"))).toBe(true);
+    expect(JSON.stringify(result.files)).toContain("jobnimbus_list_job_files lists every file that is not private, photos included.");
+    expect(JSON.stringify(result.files)).not.toMatch(/than the \d+ shown/);
   });
 
   it("gives an unknown photo count, never zero, when the count read fails", async () => {
@@ -388,6 +390,31 @@ describe("job context files section: documents listed, photos counted", () => {
   it("turns a failed document read into a files section error", async () => {
     const result = await runFiles(routed(new Response("x", { status: 403 }), { count: 1, files: [photo] }));
     expect(result).toMatchObject({ partial: true, notes: { status: "ok" }, files: { status: "error" } });
+  });
+
+  it("leaves private documents out, keeps provider totals, and ignores a private name for truncation", async () => {
+    const privateDoc = { ...file, jnid: "file-private", filename: `${"P".repeat(600)}.pdf`, is_private: true };
+    const oddPrivate = { ...file, jnid: "file-odd", filename: "Odd private.pdf", is_private: "true" };
+    const openDoc = { ...file, jnid: "file-open", filename: "Open permit.pdf", is_private: false };
+    const privatePhoto = { ...photo, jnid: "file-priv-photo", filename: "Private photo.jpg", is_private: true };
+    const result = await runFiles(routed({ count: 3, files: [privateDoc, oddPrivate, openDoc] }, { count: 4, files: [privatePhoto] }));
+    expect(result).toMatchObject({
+      incomplete: true,
+      files: { status: "ok", data: { documents_total: 3, photos_count: 4, private_left_out: 2, returned: 1, display_text_truncated: false, incomplete: true, results: [{ jnid: "file-open", filename: "Open permit.pdf" }] } },
+    });
+    expect(result.files).toMatchObject({ data: { how_counted: expect.stringMatching(/include private/i) } });
+    expect(JSON.stringify(result.files)).toContain("2 private file(s) were left out.");
+    expect(JSON.stringify(result.files)).not.toMatch(/file-private|file-odd|Odd private|Private photo|file-priv-photo/);
+    expect(JSON.stringify(result.files)).not.toMatch(/than the \d+ shown/);
+  });
+
+  it("counts a private photo in photos_count, not in private_left_out", async () => {
+    const privatePhoto = { ...photo, jnid: "file-priv-photo", filename: "Private photo.jpg", is_private: true };
+    const result = await runFiles(routed({ count: 1, files: [file] }, { count: 1, files: [privatePhoto] }));
+    expect(result).toMatchObject({
+      files: { status: "ok", data: { photos_count: 1, private_left_out: 0, returned: 1, results: [{ jnid: "file-1", filename: "contract.pdf" }] } },
+    });
+    expect(JSON.stringify(result.files)).not.toMatch(/Private photo|file-priv-photo/);
   });
 });
 

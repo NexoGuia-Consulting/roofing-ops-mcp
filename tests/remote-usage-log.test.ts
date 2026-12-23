@@ -37,7 +37,7 @@ class MemoryDb implements AuditStore {
             const { table, row } = insertedRow(query, values);
             expect(table).toBe("tool_usage");
             this.usage.push(row);
-            return {};
+            return { success: true, meta: { changes: 1 } };
           },
         }),
       };
@@ -54,7 +54,7 @@ class MemoryDb implements AuditStore {
           } else {
             Object.assign(this.audit.find((row) => row.id === values[3]) ?? {}, { outcome: values[1] });
           }
-          return {};
+          return { success: true, meta: { changes: 1 } };
         },
       }),
     };

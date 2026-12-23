@@ -89,6 +89,38 @@ describe("job files metadata", () => {
   it.each([{ jnid: "../bad" }, { jnid: "job-1", limit: 0 }, { jnid: "job-1", from: 9981 }, { jnid: "job-1", download: true }])("rejects invalid file input before HTTP", async (input) => {
     const fetchMock = fixture(); await expect(new JobNimbusClient(config, fetchMock).listJobFiles(input as never)).rejects.toThrow("Invalid operational"); expect(fetchMock).not.toHaveBeenCalled();
   });
+  it("leaves private files out, counts them, and pages by the rows JobNimbus returned", async () => {
+    const mixed = [
+      { ...file, jnid: "file-priv-true", filename: "Private settlement.pdf", is_private: true },
+      { ...file, jnid: "file-priv-str", filename: "Private mark true.pdf", is_private: "true" },
+      { ...file, jnid: "file-priv-one", filename: "Private mark 1.pdf", is_private: 1 },
+      { ...file, jnid: "file-priv-false-str", filename: "Private mark false.pdf", is_private: "false" },
+      { ...file, jnid: "file-priv-obj", filename: "Private mark object.pdf", is_private: {} },
+      { ...file, jnid: "file-null", filename: "Null privacy.pdf", is_private: null },
+      { ...file, jnid: "file-absent", filename: "Absent privacy.pdf", is_private: undefined },
+      { ...file, jnid: "file-false", filename: "Public roof.pdf", is_private: false },
+    ].map((row) => { if (row.is_private === undefined) { const { is_private: _, ...rest } = row; return rest; } return row; });
+    const listed = await new JobNimbusClient(config, fixture({ "/api1/files": { count: 8, files: mixed } })).listJobFiles({ jnid: "job-1", limit: 20 });
+    expect(listed).toMatchObject({ returned: 3, private_left_out: 5, incomplete: true, has_more: false, next_from: null });
+    expect(listed.results.map((row) => row.jnid)).toEqual(["file-null", "file-absent", "file-false"]);
+    expect(JSON.stringify(listed)).not.toMatch(/Private settlement|Private mark|file-priv-/);
+
+    const onlyPrivate = mixed.filter((row) => String(row.jnid).startsWith("file-priv-"));
+    const permitted = { ...file, jnid: "file-open", filename: "Open permit.pdf", is_private: false };
+    const pages = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      const parsed = new URL(String(url));
+      if (parsed.pathname === "/api1/jobs/job-1") return new Response(JSON.stringify(job));
+      if (parsed.pathname !== "/api1/files") throw new Error("Unexpected URL");
+      const from = Number(parsed.searchParams.get("from"));
+      const size = Number(parsed.searchParams.get("size"));
+      const all = [...onlyPrivate, permitted];
+      return new Response(JSON.stringify({ count: all.length, files: all.slice(from, from + size) }));
+    });
+    const first = await new JobNimbusClient(config, pages).listJobFiles({ jnid: "job-1", limit: 5 });
+    expect(first).toMatchObject({ returned: 0, private_left_out: 5, has_more: true, next_from: 5, incomplete: true, results: [] });
+    const second = await new JobNimbusClient(config, pages).listJobFiles({ jnid: "job-1", limit: 5, from: first.next_from! });
+    expect(second).toMatchObject({ returned: 1, private_left_out: 0, has_more: false, next_from: null, results: [{ jnid: "file-open", filename: "Open permit.pdf" }] });
+  });
 });
 
 describe("operational read failures and MCP registration", () => {
@@ -126,5 +158,59 @@ describe("operational read failures and MCP registration", () => {
     const client = await connect(fixture(),["jobnimbus_search_jobs"]);
     expect((await client.listTools()).tools.map(t=>t.name)).toEqual(["jobnimbus_search_jobs"]);
     await expect(client.callTool({name:"jobnimbus_get_users",arguments:{}})).rejects.toMatchObject({ code: -32602 });
+  });
+  it("keeps private file names and ids out of the list, the files section and a download", async () => {
+    const privateName = "Private settlement letter.pdf";
+    const privateId = "file-private-1";
+    const publicName = "Open permit.pdf";
+    const publicId = "file-open-1";
+    const privateFile = { ...file, jnid: privateId, filename: privateName, is_private: true };
+    const publicFile = { ...file, jnid: publicId, filename: publicName, is_private: false };
+    const photo = { ...file, jnid: "file-photo-1", filename: "roof.jpg", record_type_name: "Photo", content_type: "image/jpeg", is_private: false };
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      const parsed = new URL(String(url));
+      if (parsed.pathname === "/api1/jobs/job-1") return new Response(JSON.stringify(job));
+      if (parsed.pathname === "/api1/contacts/contact-1") return new Response(JSON.stringify({ jnid: "contact-1", display_name: "Client" }));
+      if (parsed.pathname === "/api1/activities") return new Response(JSON.stringify({ count: 0, activity: [] }));
+      if (parsed.pathname === "/api1/tasks") return new Response(JSON.stringify({ count: 0, results: [] }));
+      if (parsed.pathname === "/api1/account/settings") return new Response(JSON.stringify(SETTINGS));
+      if (parsed.pathname === "/api1/files") {
+        const filter = parsed.searchParams.get("filter") ?? "";
+        if (filter.includes("\"jnid\"")) {
+          const wanted = JSON.parse(filter).must.find((rule: { term?: { jnid?: string } }) => rule.term?.jnid)?.term?.jnid;
+          const row = wanted === privateId ? privateFile : wanted === publicId ? publicFile : null;
+          return new Response(JSON.stringify(row ? { count: 1, files: [row] } : { count: 0, files: [] }));
+        }
+        if (filter.includes("must_not")) return new Response(JSON.stringify({ count: 2, files: [privateFile, publicFile] }));
+        if (filter.includes("Photo")) return new Response(JSON.stringify({ count: 1, files: [photo] }));
+        return new Response(JSON.stringify({ count: 2, files: [privateFile, publicFile] }));
+      }
+      throw new Error(`Unexpected URL ${parsed.pathname}`);
+    });
+    const client = await connect(fetchMock);
+    const listed = await client.callTool({ name: "jobnimbus_list_job_files", arguments: { jnid: "job-1" } });
+    const listedText = JSON.stringify(listed);
+    expect(listed.isError).not.toBe(true);
+    expect(listedText).toContain(publicName);
+    expect(listedText).toContain(publicId);
+    expect(listedText).not.toContain(privateName);
+    expect(listedText).not.toContain(privateId);
+    expect(JSON.parse((listed.content as Array<{ text: string }>)[0]!.text)).toMatchObject({ private_left_out: 1, returned: 1, incomplete: true });
+
+    const context = await client.callTool({ name: "jobnimbus_get_job_context", arguments: { jnid: "job-1", include: ["files"] } });
+    const contextText = JSON.stringify(context);
+    expect(context.isError).not.toBe(true);
+    expect(contextText).toContain(publicName);
+    expect(contextText).toContain(publicId);
+    expect(contextText).not.toContain(privateName);
+    expect(contextText).not.toContain(privateId);
+    expect(JSON.parse((context.content as Array<{ text: string }>)[0]!.text).files.data).toMatchObject({
+      documents_total: 2, photos_count: 1, private_left_out: 1, returned: 1, incomplete: true,
+    });
+
+    const download = await client.callTool({ name: "jobnimbus_get_job_file", arguments: { job_jnid: "job-1", file_jnid: privateId } });
+    expect(download.isError).toBe(true);
+    expect(JSON.stringify(download)).toContain("This file is private in JobNimbus, so it is never returned.");
+    expect(JSON.stringify(download)).not.toContain(privateName);
   });
 });
