@@ -3,7 +3,7 @@ import {
   JobNimbusClient,
   type CreateNoteInput,
 } from "../jobnimbus/client.js";
-import { CONFIRMATION_ACTIONS, CONFIRMATION_TTL_MS, type ConfirmationStore } from "../jobnimbus/confirmations.js";
+import { CONFIRMATION_TTL_MS, type ConfirmationStore } from "../jobnimbus/confirmations.js";
 import { JobNimbusApiError, safeJobNimbusErrorMessage } from "../jobnimbus/errors.js";
 import { PodiumApiError, safePodiumErrorMessage } from "../podium/errors.js";
 import { REPEAT_SEND_WINDOW_MS, RepeatSendError, type DraftLog, type DraftRecord, type RecentWrite, type RecentWriteLookup, type WriteAuditor } from "../podium/client.js";
@@ -139,7 +139,7 @@ export class AuditingJobNimbusClient extends JobNimbusClient {
         .prepare("INSERT INTO audit_log (id, started_at, email, action, target_id, outcome, trace_id) VALUES (?, ?, ?, ?, ?, 'pending', ?)")
         .bind(id, this.now().toISOString(), this.email, action, targetId, currentTraceId())
         .run();
-      if (CONFIRMATION_ACTIONS.some((name) => name === action) && !changedOne(attempt)) {
+      if (!changedOne(attempt)) {
         throw new Error("Missing audit attempt.");
       }
     } catch {

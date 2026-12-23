@@ -299,7 +299,7 @@ export function registerTools(
   if (allow("jobnimbus_list_job_files")) {
     tools.registerTool("jobnimbus_list_job_files", {
       title: "List files attached to a JobNimbus job",
-      description: "Lists files attached to one job (id, name, type, size, dates). Metadata only; to read a PDF use jobnimbus_get_job_file. Use the exact job jnid from jobnimbus_search_jobs. Check incomplete and next_from before saying a file is missing.",
+      description: "Lists files attached to one job (id, name, type, size, dates). Metadata only; to read a PDF use jobnimbus_get_job_file. Private files are left out and counted in private_left_out. Use the exact job jnid from jobnimbus_search_jobs. Check incomplete and next_from before saying a file is missing.",
       inputSchema: jobFilesSchema, annotations: READ_ONLY_ANNOTATIONS,
     }, async (input) => { try { return success(await client.listJobFiles(input)); } catch (error) { return failure(error); } });
   }

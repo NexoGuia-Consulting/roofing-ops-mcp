@@ -177,7 +177,7 @@ describe("jobnimbus_update_task", () => {
 describe("task write audit", () => {
   function memoryStore() {
     const rows: unknown[][] = [];
-    const store: AuditStore = { prepare: (query) => ({ bind: (...values) => ({ run: async () => { if (query.startsWith("INSERT")) rows.push(values); return {}; }, first: async () => null }) }) };
+    const store: AuditStore = { prepare: (query) => ({ bind: (...values) => ({ run: async () => { if (query.startsWith("INSERT")) rows.push(values); return { success: true, meta: { changes: 1 } }; }, first: async () => null }) }) };
     return { store, actions: () => rows.map((r) => [r[3], r[4]]) };
   }
 

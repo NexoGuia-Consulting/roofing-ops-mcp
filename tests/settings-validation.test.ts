@@ -47,7 +47,7 @@ class MemoryAudit implements AuditStore {
         run: async () => {
           if (query.startsWith("INSERT")) this.rows.push({ id: values[0], action: values[3], target_id: values[4], outcome: "pending" });
           else Object.assign(this.rows.find((row) => row.id === values[3]) ?? {}, { outcome: values[1] });
-          return {};
+          return { success: true, meta: { changes: 1 } };
         },
       }),
     };

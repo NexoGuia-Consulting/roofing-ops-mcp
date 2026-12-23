@@ -89,6 +89,22 @@ describe("Podium send wording", () => {
     expect(playbook).toContain("One that is already used was spent by an earlier confirm whose send may have reached the customer (sent or unconfirmed): check the conversation in Podium before drafting the same text again.");
   });
 
+  it("separates an expired message draft from one that is not found", () => {
+    const playbook = readFileSync(new URL("../docs/AGENT_PLAYBOOK.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+    expect(playbook).not.toMatch(/not found or has expired/);
+    expect(playbook).toMatch(/expired[^.]*nothing was sent/i);
+    expect(playbook).toMatch(/not found[^.]*does not prove/i);
+    expect(playbook).toContain("check the conversation in Podium before drafting the same text again");
+  });
+
+  it("does not promise a replacement draft for every blocked_changed_since_draft result", () => {
+    const tools = readFileSync(new URL("../docs/TOOLS.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+    expect(tools).not.toMatch(/blocked_changed_since_draft` \| The record or the fields differ from the approved draft\. Nothing was written; a new draft is included\./);
+    expect(tools).toContain("podium_create_contact");
+    expect(tools).toMatch(/podium_create_contact[^.]*no new draft/i);
+    expect(tools).toMatch(/fresh approval/i);
+  });
+
   it("has no commanding phrase in the Podium client's texts", () => {
     const source = readFileSync(new URL("../src/podium/client.ts", import.meta.url), "utf8");
     for (const pattern of COMMANDING) expect(source).not.toMatch(pattern);

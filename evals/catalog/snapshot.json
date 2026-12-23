@@ -108,7 +108,7 @@
             "openWorldHint": true,
             "readOnlyHint": true
           },
-          "description": "Lists files attached to one job (id, name, type, size, dates). Metadata only; to read a PDF use jobnimbus_get_job_file. Use the exact job jnid from jobnimbus_search_jobs. Check incomplete and next_from before saying a file is missing.",
+          "description": "Lists files attached to one job (id, name, type, size, dates). Metadata only; to read a PDF use jobnimbus_get_job_file. Private files are left out and counted in private_left_out. Use the exact job jnid from jobnimbus_search_jobs. Check incomplete and next_from before saying a file is missing.",
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "additionalProperties": false,
@@ -3127,7 +3127,7 @@
             "openWorldHint": true,
             "readOnlyHint": true
           },
-          "description": "Lists files attached to one job (id, name, type, size, dates). Metadata only; to read a PDF use jobnimbus_get_job_file. Use the exact job jnid from jobnimbus_search_jobs. Check incomplete and next_from before saying a file is missing.",
+          "description": "Lists files attached to one job (id, name, type, size, dates). Metadata only; to read a PDF use jobnimbus_get_job_file. Private files are left out and counted in private_left_out. Use the exact job jnid from jobnimbus_search_jobs. Check incomplete and next_from before saying a file is missing.",
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "additionalProperties": false,
@@ -5277,7 +5277,7 @@
             "openWorldHint": true,
             "readOnlyHint": true
           },
-          "description": "Lists files attached to one job (id, name, type, size, dates). Metadata only; to read a PDF use jobnimbus_get_job_file. Use the exact job jnid from jobnimbus_search_jobs. Check incomplete and next_from before saying a file is missing.",
+          "description": "Lists files attached to one job (id, name, type, size, dates). Metadata only; to read a PDF use jobnimbus_get_job_file. Private files are left out and counted in private_left_out. Use the exact job jnid from jobnimbus_search_jobs. Check incomplete and next_from before saying a file is missing.",
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "additionalProperties": false,

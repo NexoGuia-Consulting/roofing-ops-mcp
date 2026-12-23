@@ -4,7 +4,7 @@ import { countUpstreamRequest } from "../request-count.js";
 import { BUSINESS_PROFILE } from "../business/profile.js";
 import { JobNimbusApiError } from "./errors.js";
 import { jobAppUrl } from "./job-context.js";
-import { filePage, idSchema, parse, record, type Read } from "./operational-reads.js";
+import { filePage, idSchema, isPrivateFile, parse, record, type Read } from "./operational-reads.js";
 import { key } from "./settings.js";
 
 /**
@@ -62,7 +62,7 @@ export async function getJobFile(input: JobFileInput, access: JobFileAccess, rea
   if (!file) throw refuse("That file is not an active file of this job; check both ids with jobnimbus_list_job_files.");
 
   // Only false or no value at all counts as not private.
-  if (file.is_private !== false && file.is_private !== null && file.is_private !== undefined) throw refuse("This file is private in JobNimbus, so it is never returned.");
+  if (isPrivateFile(file.is_private)) throw refuse("This file is private in JobNimbus, so it is never returned.");
   const type = typeof file.record_type_name === "string" ? file.record_type_name.trim().toLowerCase() : "";
   if (key(type) === PHOTO_TYPE) throw refuse("Photos are not returned by this tool; open the job in JobNimbus to see them.");
   if (!OPEN_TYPES.has(type) && !access.finance) {

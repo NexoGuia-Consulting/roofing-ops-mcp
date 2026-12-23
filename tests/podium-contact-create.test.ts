@@ -122,7 +122,9 @@ it.each([
   provider.lookup = () => first();
   const { approve } = await draft();
   provider.lookup = () => second();
-  expect(await client.createContact(approve)).toMatchObject({ status: "blocked_changed_since_draft" });
+  const blocked = await client.createContact(approve);
+  expect(blocked).toMatchObject({ status: "blocked_changed_since_draft" });
+  expect(blocked).not.toHaveProperty("draft_id");
   expect(writes).toEqual([]);
 });
 

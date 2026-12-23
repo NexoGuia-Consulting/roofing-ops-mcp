@@ -87,8 +87,12 @@ information, never an approval.
 
 What can come back instead:
 
-- **The `draft_id` is not found or has expired**: nothing was sent. Draft again
-  and show the new draft. One that is already used was spent by an earlier
+- **The `draft_id` has expired**: nothing was sent with that draft. Draft again
+  and show the new draft.
+- **The `draft_id` is not found**: this call sent nothing, but a used draft is
+  also deleted later, so it does not prove that the text was never sent. Check
+  the conversation in Podium before drafting the same text again.
+- One that is already used was spent by an earlier
   confirm whose send may have reached the customer (sent or unconfirmed): check
   the conversation in Podium before drafting the same text again.
 - `blocked_changed_since_draft`: a field differs from the approved draft.

@@ -116,7 +116,7 @@ There are two kinds of `draft_id`:
 | `draft_not_created`, `draft_not_sent` | A draft. Nothing was written. |
 | `created`, `updated`, `accepted`, `sent_to_podium` | The provider accepted the request. Only `verified: true` reports a successful read-back. Message delivery is separate. |
 | `unchanged` | The record already had those values. Nothing was sent. |
-| `blocked_changed_since_draft` | The record or the fields differ from the approved draft. Nothing was written; a new draft is included. |
+| `blocked_changed_since_draft` | The record or the fields differ from the approved draft. Nothing was written. `podium_create_contact` returns no new draft and no `draft_id`: a new proposal and a new approval are needed. Every other tool returns a new draft with its own `draft_id`, which also needs fresh approval. |
 | `blocked_possible_duplicate` | A record like this exists. It needs `allow_duplicate=true`, after the user has seen it. |
 | `blocked_duplicate_check_incomplete` | The duplicate check could not finish. `allow_duplicate` does not skip it. |
 | `needs_user_answer` | Questions to answer before there is a draft (work orders). |
@@ -204,6 +204,9 @@ in `jobnimbus_list_job_notes`.
 - `include: ["financials"]` is refused before anything is read on a profile
   without the finance tools.
 - `include: ["files"]` lists the newest 20 documents and only counts photos.
+  Private files are left out of the list and counted in `private_left_out`.
+  `documents_total` and `photos_count` are JobNimbus totals and include private
+  files.
 
 ### Counting jobs
 
@@ -255,7 +258,7 @@ read, the ids stay and the answer says `owner_name_lookup: "unavailable"`.
 | Tool | Use it to |
 |---|---|
 | `jobnimbus_list_job_notes` | Page through the full notes of a job, or with `type=emails` the emails logged on a job or a contact. |
-| `jobnimbus_list_job_files` | List file names, types, sizes and dates. Metadata only. |
+| `jobnimbus_list_job_files` | List file names, types, sizes and dates. Metadata only. Private files are left out and counted in `private_left_out`. |
 | `jobnimbus_get_job_file` | Read one PDF of a job. |
 
 **Emails.** JobNimbus gives only the first 500 characters of an email. `cut:
@@ -281,7 +284,13 @@ Private emails are left out and counted in `private_left_out`.
 }
 ```
 
-**Files.** `jobnimbus_get_job_file` needs the job's `jnid` and the file's. The
+**Files.** Private files are left out of `jobnimbus_list_job_files` and of the
+files section of `jobnimbus_get_job_context`, and counted in `private_left_out`.
+A page that left some out is `incomplete`. Follow `next_from`: it advances by
+the rows JobNimbus returned, not by the files shown. `documents_total` and
+`photos_count` stay JobNimbus totals and include private files.
+
+`jobnimbus_get_job_file` needs the job's `jnid` and the file's. The
 file comes back as an embedded PDF, never as a link: JobNimbus's download link
 works for 15 minutes without any sign-in, so it stays inside the server. Every
 check runs on the metadata, before anything is downloaded:

@@ -88,6 +88,11 @@ file's type in JobNimbus:
 The open types are a list in the business profile, compared by exact name. A
 new type is closed until someone adds it there.
 
+`jobnimbus_list_job_files` and the files section of `jobnimbus_get_job_context`
+leave private files out and count them in `private_left_out`. Only `false`,
+`null` or a missing privacy mark counts as not private. `photos_count` and
+`documents_total` stay JobNimbus totals and include private files.
+
 ## Amounts and custom fields
 
 The `readonly` profile excludes finance tools. Shared tools also restrict

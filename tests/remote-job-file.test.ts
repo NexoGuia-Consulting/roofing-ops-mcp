@@ -233,7 +233,7 @@ describe("on the remote server", () => {
               audit.push({ email: values[2], action: values[3], target: values[4] });
             }
             if (query.startsWith("UPDATE audit_log")) Object.assign(audit.at(-1)!, { outcome: values[1], detail: values[2] });
-            return {};
+            return { success: true, meta: { changes: 1 } };
           },
         }),
       }),
