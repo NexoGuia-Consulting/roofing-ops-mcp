@@ -88,7 +88,13 @@ file's type in JobNimbus:
 The open types are a list in the business profile, compared by exact name. A
 new type is closed until someone adds it there.
 
-Only `false`, `null` or a missing privacy mark counts as not private.
+Only `false`, `null` or a missing privacy mark counts as not private. The same
+rule governs emails: `jobnimbus_list_job_notes` with `type=emails` and the
+received-emails section of recent activity leave out and count every other
+mark.
+
+`jobnimbus_get_job_file` looks up a file only after JobNimbus marks that job
+active.
 
 `jobnimbus_list_job_files` leaves every private file on that page out, photos
 included, and counts them in `private_left_out`. The files section of

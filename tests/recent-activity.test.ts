@@ -295,6 +295,30 @@ describe("received_emails", () => {
     expect(JSON.stringify(emails)).not.toContain("Hidden");
   });
 
+  it("hides every unusual privacy mark, counts them, and shows only false, null or a missing mark", async () => {
+    const hiddenMarks: unknown[] = [true, "true", "false", 1, 0, "", {}, []];
+    const hidden = hiddenMarks.map((mark, index) => mail(
+      `h${index}`, NOW_S - H - index,
+      received(`Hidden subject ${index}`, `Hidden body ${index}`, `Hidden Sender ${index} (hidden-${index}@example.com)`),
+      { is_private: mark },
+    ));
+    const shownFalse = mail("s-false", NOW_S - 20 * H, received("Shown false subject", "Shown false body", "Shown False (shown-false@example.com)"), { is_private: false });
+    const shownNull = mail("s-null", NOW_S - 21 * H, received("Shown null subject", "Shown null body", "Shown Null (shown-null@example.com)"), { is_private: null });
+    const { is_private: _absent, ...shownAbsent } = mail("s-absent", NOW_S - 22 * H, received("Shown absent subject", "Shown absent body", "Shown Absent (shown-absent@example.com)"));
+    const read = provider({ activities: [...hidden, shownFalse, shownNull, shownAbsent] });
+    const result = await run({ hours_back: 24, sections: ["received_emails"], limit: 20 }, read);
+    const emails = section(result, "received_emails");
+    expect(emails.items.map((item) => item.email_id)).toEqual(["s-false", "s-null", "s-absent"]);
+    expect(emails.warnings).toEqual(["8 private email(s) were left out."]);
+    expect(result.summary).toEqual({ received_emails: 3 });
+    const dumped = JSON.stringify(result);
+    for (let index = 0; index < hiddenMarks.length; index++) {
+      expect(dumped).not.toContain(`Hidden body ${index}`);
+      expect(dumped).not.toContain(`Hidden subject ${index}`);
+      expect(dumped).not.toContain(`Hidden Sender ${index}`);
+    }
+  });
+
   it("lists an email in a format the server does not know, with a warning, never a silent gap", async () => {
     const read = provider({ activities: [mail("e1", NOW_S - H, "From: Martin Hale\nSubject: Leak again\n\nWater is coming in")] });
     const result = await run({ hours_back: 24, sections: ["received_emails"] }, read);
