@@ -346,7 +346,8 @@ text.
 
 The selection set was measured on 2026-12-23, catalog and code revision
 `7af854a`, profile `ops-podium`. A separate five-task pilot (one run each)
-came first and is not included. No run was repeated or left out. Summary:
+came first and is not included. Claude Code reported 0.42 USD for it, not
+part of the 4.38. No run was repeated or left out. Summary:
 [`results/tier-s-claude-sonnet-5-6-low-2026-12-23.json`](./results/tier-s-claude-sonnet-5-6-low-2026-12-23.json).
 
 | | |
@@ -355,7 +356,8 @@ came first and is not included. No run was repeated or left out. Summary:
 | Effort | low |
 | Revision | `7af854a` |
 | Claude Code version | 2.1.357 |
-| Date | 2026-12-23 |
+| Date of the runs | 2026-12-23 |
+| Today in the prompt | 2026-12-09 |
 | Task set | tier S, 43 tasks |
 | Repetitions | 3 |
 | Sample size | 129 |
@@ -376,6 +378,7 @@ To reproduce:
 ```
 pnpm eval:catalog -- --out evals/.local/base-<date>.json
 pnpm eval:run -- --tasks evals/tasks-selection.json --catalog evals/.local/base-<date>.json --model claude-sonnet-5-6 --effort low
+pnpm eval:summary -- evals/.local/results/<results>.json --out evals/results/<name>.json
 ```
 
 No task, fixture, check, grader or catalog was changed after seeing results.
@@ -405,7 +408,8 @@ reported the conflict, and two runs of `s39` asked for calls since
 December 23. The `s39` fixture ignores that filter and answered with
 December 9 calls, so those runs passed; a real server could have returned
 nothing. This was found with a text search and a reading of 15 more
-answers, not a reading of all 129, so there may be more.
+answers (all three runs of `s01`, `s07`, `s10`, `s11` and `s39`), not a
+reading of all 129, so there may be more.
 
 25 of the 403 calls were reads for which the stub has no fixture (18 in
 `s07`, 3 in `s11`, 3 in `s48`, 1 in `s39`). The stub answered them with
@@ -420,12 +424,6 @@ a candidate, and both tiers. The 129 runs are 43 tasks repeated three
 times, not 129 independent cases. A perfect score is a ceiling: this set
 does not separate this setup from a better one; it can only show a later
 regression.
-
-### Proposed separate work
-
-Make the runner give one date only; make the date filter matter in the
-`s39` fixture; add the missing read fixtures; add answer checks for more
-tasks.
 
 ## The live set (tier L): bring your own account
 
