@@ -242,6 +242,9 @@ unchanged.
   record data counts as a missing record. Any other 404, including
   another code, an unreadable body, a write or token renewal, does not
   show whether the record exists.
+- A read needs HTTP 200, the expected shape and a usable identifier.
+  Anything else is a failed read or the error of its section, never an
+  empty result. A cursor means that more results exist.
 - Podium has no search by name. Contacts are found by phone, email or
   conversation.
 - Message bodies are cut at 1,000 characters and voicemail transcripts at

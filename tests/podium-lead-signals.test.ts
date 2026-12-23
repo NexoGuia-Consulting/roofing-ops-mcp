@@ -181,6 +181,15 @@ describe("podium_get_conversation lead_signals", () => {
     }
   });
 
+  it("reports an incomplete Podium contact read as an error, not as no attributes", async () => {
+    const jn = vi.fn<typeof fetch>();
+    const { result } = await run(() => json(podiumContact([{ label: "JNID", value: JNID }]), 206), jn);
+    await sameAsBaseline(result);
+    expect(jn).not.toHaveBeenCalled();
+    expect(result.lead_signals).toMatchObject({ status: "error", jobnimbus_contact: { status: "error", jnid: null } });
+    expect(result.lead_signals!.jobnimbus_contact.status).not.toBe("not_linked");
+  });
+
   it("keeps the conversation when the Podium contact read fails", async () => {
     const jn = vi.fn<typeof fetch>();
     const { result, requests } = await run(() => json({ code: "internal_server_error" }, 500), jn);

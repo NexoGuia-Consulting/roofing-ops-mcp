@@ -168,6 +168,28 @@ describe("ops_customer_360", () => {
     expect(result.podium.contact).toMatchObject({ status: "error", error: expect.stringMatching(/no contact record/) });
   });
 
+  it("reports an incomplete Podium contact read as a section error, not not_found", async () => {
+    const jnFetch = vi.fn<typeof fetch>().mockResolvedValue(json({ count: 0, results: [] }));
+    const podiumFetch = vi.fn<typeof fetch>().mockResolvedValue(json({ data: { uid: "p1", name: "Nora", channels: [{ type: "phone", identifier: "+15555550146" }], conversations: [{ uid: CONVERSATION }] }, metadata: {} }, 206));
+    const { jobnimbus, podium } = await clients(jnFetch, podiumFetch);
+    const result = await customer360({ phone: "5555550146" }, jobnimbus, podium);
+    expect(result.podium.contact).toMatchObject({ status: "error" });
+    expect(result.podium.contact).not.toMatchObject({ status: "not_found" });
+    expect(result.podium.latest_conversation).toMatchObject({ status: "skipped" });
+  });
+
+  it("reports an incomplete Podium conversation read as a section error", async () => {
+    const jnFetch = vi.fn<typeof fetch>().mockResolvedValue(json({ count: 0, results: [] }));
+    const podiumFetch = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ data: { uid: "p1", name: "Nora", channels: [{ type: "phone", identifier: "+15555550146" }], conversations: [{ uid: CONVERSATION }] }, metadata: {} }))
+      .mockResolvedValueOnce(json({ data: { uid: CONVERSATION, contactName: "Nora" }, metadata: {} }, 206));
+    const { jobnimbus, podium } = await clients(jnFetch, podiumFetch);
+    const result = await customer360({ phone: "5555550146" }, jobnimbus, podium);
+    expect(result.podium.contact).toMatchObject({ status: "ok" });
+    expect(result.podium.latest_conversation).toMatchObject({ status: "error" });
+    expect(result.podium.latest_conversation).not.toMatchObject({ status: "not_found" });
+  });
+
   it("requires a phone or email", async () => {
     const { jobnimbus, podium } = await clients(vi.fn<typeof fetch>(), vi.fn<typeof fetch>());
     await expect(customer360({}, jobnimbus, podium)).rejects.toThrow(/phone or email/);

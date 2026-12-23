@@ -23,7 +23,7 @@ const conversation = (n: number, overrides: Row = {}): Row => ({
   ...overrides,
 });
 const message = (source: "inbound" | "outbound", at: string, overrides: Row = {}, item: Row = {}): Row => ({
-  uid: `m-${at}`, createdAt: at, body: source === "inbound" ? "Hello, any update on my roof?" : "We will call you tomorrow.",
+  uid: `m-${at.replace(/[^a-zA-Z0-9_-]/g, "")}`, createdAt: at, body: source === "inbound" ? "Hello, any update on my roof?" : "We will call you tomorrow.",
   senderUid: null, failureReason: null,
   items: [{ type: "message", sourceType: source, deliveryStatus: source === "inbound" ? "received" : "sent", createdAt: at, ...item }],
   ...overrides,
@@ -34,11 +34,11 @@ function fakeGet(fake: Fake) {
   const calls: Array<{ path: string; query: Record<string, unknown> }> = [];
   const get: PodiumGet = async (path, query) => {
     calls.push({ path, query });
-    if (path === "/conversations") return { data: fake.conversations, metadata: { nextCursor: fake.nextCursor ?? null } };
+    if (path === "/conversations") return { httpStatus: 200, data: fake.conversations, metadata: { nextCursor: fake.nextCursor ?? null } };
     const id = decodeURIComponent(path.split("/")[2]!);
     const value = fake.messages[id] ?? [];
     if (value instanceof Error) throw value;
-    return { data: value, metadata: { nextCursor: fake.messageCursor?.[id] ?? null } };
+    return { httpStatus: 200, data: value, metadata: { nextCursor: fake.messageCursor?.[id] ?? null } };
   };
   return { get, calls };
 }

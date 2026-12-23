@@ -9,8 +9,8 @@ import { GET_BUDGET_TIMEOUTS, GET_RETRY_MIN_WINDOW_MS, GET_RETRY_PAUSE_MS, type 
 import { officeDateTime } from "../jobnimbus/office-time.js";
 import { countUpstreamRequest } from "../request-count.js";
 import {
-  requireListData, sanitizeCall, sanitizeContact, sanitizeConversation, sanitizeLocation, sanitizeMessage,
-  sanitizeUser, sanitizeVoicemail,
+  listCursor, requireRecord, requireRows, sanitizeCall, sanitizeContact, sanitizeConversation,
+  sanitizeLocation, sanitizeMessage, sanitizeUser, sanitizeVoicemail,
 } from "./sanitize.js";
 import type { StoredConnection } from "./tokens.js";
 import { unansweredConversations, type UnansweredInput } from "./unanswered.js";
@@ -185,8 +185,8 @@ interface Envelope {
 }
 
 function listResult<T>(envelope: Envelope, map: (item: unknown) => T) {
-  const data = requireListData(envelope.data);
-  const next = typeof envelope.metadata.nextCursor === "string" && envelope.metadata.nextCursor ? envelope.metadata.nextCursor : null;
+  const data = requireRows(envelope);
+  const next = listCursor(envelope.metadata);
   return {
     count: data.length,
     next_cursor: next,
@@ -931,10 +931,7 @@ export class PodiumClient {
   async getContact(identifier: string) {
     const id = normalizeContactIdentifier(identifier);
     const envelope = await this.request("GET", `/contacts/${encodeURIComponent(id)}`);
-    if (!isRecord(envelope.data) || typeof envelope.data.uid !== "string" || !envelope.data.uid.trim()) {
-      throw new PodiumApiError("Podium returned no contact record.");
-    }
-    return { contact: sanitizeContact(envelope.data) };
+    return { contact: sanitizeContact(requireRecord(envelope, "Podium returned no contact record.")) };
   }
 
   async listContacts(input: ListContactsInput) {
@@ -959,6 +956,11 @@ export class PodiumClient {
   async getConversation(input: GetConversationInput, options?: GetConversationOptions) {
     const uid = encodeURIComponent(input.uid);
     const conversation = await this.request("GET", `/conversations/${uid}`);
+    // Check the conversation before its messages: a bad record is not a conversation with a failed messages page.
+    const raw = requireRecord(conversation, "Podium returned no conversation record.");
+    if (String(raw.uid).toLowerCase() !== input.uid.toLowerCase()) {
+      throw new PodiumApiError("Podium returned a different conversation than the one asked for.");
+    }
     const limit = Math.min(Math.max(input.message_limit ?? 10, 1), MESSAGES_PAGE);
     let messages: ConversationMessages | { status: "error"; error: string };
     try {
@@ -969,7 +971,7 @@ export class PodiumClient {
     } catch (error) {
       messages = { status: "error", error: safePodiumErrorMessage(error) };
     }
-    const sanitized = sanitizeConversation(conversation.data);
+    const sanitized = sanitizeConversation(raw);
     const result = {
       conversation: sanitized,
       messages,
@@ -994,11 +996,20 @@ export class PodiumClient {
 
   async getCall(uid: string) {
     const id = encodeURIComponent(uid);
-    const call = sanitizeCall((await this.request("GET", `/calls/${id}`)).data);
+    const raw = requireRecord(await this.request("GET", `/calls/${id}`), "Podium returned no call record.");
+    if (String(raw.uid).toLowerCase() !== uid.toLowerCase()) {
+      throw new PodiumApiError("Podium returned a different call than the one asked for.");
+    }
+    const call = sanitizeCall(raw);
     let voicemail: ReturnType<typeof sanitizeVoicemail> | null | { status: "error"; error: string } = null;
     if (call.has_voicemail) {
       try {
-        voicemail = sanitizeVoicemail((await this.request("GET", `/calls/${id}/voicemail`)).data);
+        const envelope = await this.request("GET", `/calls/${id}/voicemail`);
+        const record = requireRecord(envelope, "Voicemail could not be read.");
+        if (!(record.transcript === undefined || record.transcript === null || typeof record.transcript === "string")) {
+          throw new PodiumApiError("Voicemail could not be read.");
+        }
+        voicemail = sanitizeVoicemail(record);
       } catch (error) {
         voicemail = error instanceof MissingResourceError ? null : { status: "error", error: "Voicemail could not be read." };
       }
@@ -1121,8 +1132,13 @@ export class PodiumClient {
       if (error instanceof PodiumApiError) throw new PodiumApiError(`${unread} ${safePodiumErrorMessage(error)}`);
       throw error;
     }
-    if (!Array.isArray(envelope.data)) throw new PodiumApiError(`${unread} Podium returned no list.`);
-    const page = listResult(envelope, sanitizeLocation);
+    let page: ReturnType<typeof listResult<ReturnType<typeof sanitizeLocation>>>;
+    try {
+      page = listResult(envelope, sanitizeLocation);
+    } catch (error) {
+      if (error instanceof PodiumApiError) throw new PodiumApiError(`${unread} ${safePodiumErrorMessage(error)}`);
+      throw error;
+    }
     const active = page.results.filter((location) => location.archived !== true);
     if (active.some((location) => location.uid === null || !UUID.test(location.uid))) throw new PodiumApiError(`${unread} Podium returned a location without a uid.`);
     if (active.length === 1 && !page.incomplete) return active[0]!.uid!;
@@ -1141,6 +1157,9 @@ export class PodiumClient {
       if (error instanceof MissingResourceError) throw new PodiumApiError(`No Podium conversation with this conversation_uid was found. ${NOTHING_SAVED}`);
       if (error instanceof PodiumApiError) throw new PodiumApiError(`The Podium conversation could not be read, so the recipient could not be checked. ${NOTHING_SAVED} ${safePodiumErrorMessage(error)}`);
       throw error;
+    }
+    if (envelope.httpStatus !== 200 || !isRecord(envelope.data)) {
+      throw new PodiumApiError(`The Podium conversation could not be read, so the recipient could not be checked. ${NOTHING_SAVED}`);
     }
     const conversation = sanitizeConversation(envelope.data);
     if (conversation.uid?.toLowerCase() !== uid) {
