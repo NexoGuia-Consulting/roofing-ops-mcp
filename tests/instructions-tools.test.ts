@@ -13,6 +13,7 @@ import {
   TOOL_NAME_IN_TEXT,
 } from "../src/mcp/permissions.js";
 import type { PodiumClient } from "../src/podium/client.js";
+import { PODIUM_TOOL_SCOPES } from "../src/podium/tools.js";
 import { createServer } from "../src/server.js";
 import { DEMO_START, startDemo } from "./support/demo-server.js";
 
@@ -27,6 +28,7 @@ const ALL_TOOLS = [
 const READ_SCOPES = ["read_locations", "read_organizations", "read_users", "read_contacts", "read_messages", "read_phones"];
 const MESSAGE_SCOPES = ["read_messages", "write_messages"];
 const CONTACT_SCOPES = ["read_contacts", "write_contacts"];
+const ALL_PODIUM_SCOPES = [...new Set(Object.values(PODIUM_TOOL_SCOPES))];
 
 const neverFetch: typeof fetch = async () => {
   throw new Error("No upstream request expected");
@@ -157,16 +159,16 @@ describe("server instructions name only tools the connection has", () => {
   });
 
   it("keeps every named tool for an allowlist of each single tool", async () => {
-    leaveDemo = enterDemoMode();
     for (const name of ALL_TOOLS) {
-      const demo = await startDemo({ OPS_MCP_PROFILE: "ops", OPS_MCP_ALLOWED_TOOLS: name });
+      const session = await connect(opsConfig(name), podiumWith(ALL_PODIUM_SCOPES));
       try {
-        const listed = await listedNames(demo.client);
-        // ops_customer_360 alone does not enable Podium, so that connection lists no tool.
-        if (listed.size > 0) expect([...listed]).toEqual([name]);
-        expectNamedToolsAreListed(demo.client.getInstructions() ?? "", listed);
+        const listed = await listedNames(session.client);
+        // ops_customer_360 alone does not enable Podium, so that one tool lists none.
+        if (name === "ops_customer_360") expect([...listed]).toEqual([]);
+        else expect([...listed]).toEqual([name]);
+        expectNamedToolsAreListed(session.client.getInstructions() ?? "", listed);
       } finally {
-        await demo.close();
+        await session.close();
       }
     }
   });
