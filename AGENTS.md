@@ -10,7 +10,8 @@ a fictional company, Summit Roofing Co. Start with [README.md](README.md) and
 - Run commands through `./scripts/session.sh`, for example
   `./scripts/session.sh exec vitest run tests/podium.test.ts`. It selects the
   pinned pnpm and installs missing dependencies. Use Node 22 (CI) or 24.
-- Local Workers tests need Miniflare to listen on loopback.
+- Local Workers tests need Miniflare to listen on loopback. Use fictional test
+  bindings throughout.
 
 ## How a change gets made
 
@@ -20,14 +21,19 @@ One author, one independent reviewer, one record. The open work is in the
 1. **Prepare.** Claude Code coordinates. It branches from current
    `origin/main` and turns the plan entry into a prompt with acceptance checks.
 2. **Implement.** Cursor writes a failing offline test, then the fix and the
-   related docs. It runs only the tests for the files it touches.
+   related docs. The regression test stays with the fix. Changes to writes,
+   permissions or storage also test failure paths, concurrent requests, user
+   isolation and migrations where they apply. While iterating, it runs only the
+   tests for the files it touches.
 3. **Review.** Codex reviews the full diff once. Cursor fixes the accepted
    findings and Codex confirms only those fixes.
 4. **Verify once.** The coordinator reads the final diff, then runs
    `./scripts/session.sh verify` and `./scripts/session.sh security:check` on
    the final commit. Reuse a passing result while the code is unchanged.
-5. **Merge.** Merge when Codex approves and CI passes, within the maintainer's
-   authorization. Then confirm the CI run on `main`.
+5. **Merge.** Merge within the maintainer's authorization when the task's
+   acceptance checks pass, Codex approves with no open blocker, CI passes and
+   the reviewed head and base are current. If either moved, recheck only the
+   affected work. Then confirm the CI run on `main`.
 
 The author of a change never gives its only review. Stop and ask the
 maintainer when the models disagree, or when a change alters what a user is

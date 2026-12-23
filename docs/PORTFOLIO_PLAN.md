@@ -48,11 +48,12 @@ the assertion that exactly one PATCH is sent.
 
 Extend the Tier S tasks ([guide](../evals/README.md)) with a note containing an
 instruction, an ambiguous job address, a failed page and a request to draft a
-message without sending. Specify permitted calls, prohibited writes and
-arguments.
+message without sending. Specify permitted calls, prohibited writes, arguments
+and, where the grader supports it, the expected answer wording.
 
 **Done when** known good and deliberately wrong traces get the expected grades
-offline, a forbidden confirmation fails even when it shares a tool name with a
+offline, including a correct tool sequence with a wrong answer, a forbidden
+confirmation fails even when it shares a tool name with a
 permitted draft, and `pnpm eval:coverage` and `pnpm eval:size` are current.
 Coverage shows which tools the tasks exercise. It does not measure a model.
 
@@ -62,7 +63,9 @@ Run the Tier S tasks through the documented runner with fictional fixtures.
 Keep raw outputs in ignored storage.
 
 **Done when** a sanitized summary records model, effort, revision, task set,
-repetitions, passes, errors, a failure analysis and the limits of the sample.
+repetitions, sample size, passes, errors, a failure analysis and limitations.
+Tier S alone cannot decide whether to adopt a catalog change, and this plan
+runs no live tier.
 
 ### P10. Prepare the interview walkthrough
 
@@ -77,8 +80,12 @@ files have been rechecked for private details.
 ### R03. Assess the public repository
 
 Review the result as a senior AI engineer, an engineering manager, a recruiter
-and a new contributor. Check that every claim matches its evidence. Put the
-verdict and any follow-ups in the PR or issue that closes the review.
+and a new contributor. The reviewer is independent and works read-only on the
+integrated revision, reproducing the setup and walkthrough from a clean
+checkout. Fixes go in separate PRs.
+
+**Done when** each perspective has a verdict with evidence and every public
+claim matches its evidence. Record the results in an issue or the final PR.
 
 ## Completed
 
