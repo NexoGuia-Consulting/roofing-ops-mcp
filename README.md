@@ -46,6 +46,16 @@ are outside the demo. To ask the question yourself,
 [connect an MCP client](docs/DEMO.md#connect-a-client) and try the
 [nine office scenarios](docs/DEMO.md#a-tour-in-nine-scenes).
 
+For an interview, follow the
+[three-minute walkthrough](docs/DEMO.md#three-minute-walkthrough): one
+command, a refused send, and the test that explains it.
+[PR #29](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/29)
+is the before-and-after example. Before, any 404 from the opt-out lookup
+counted as "not opted out", so an approved message could be sent without a
+real check. Now an inconclusive lookup blocks the send.
+[evals/coverage.md](evals/coverage.md) and [evals/README.md](evals/README.md)
+describe offline grading of sample traces. No model has been measured.
+
 ## Who approves a change?
 
 Suppose the office wants to change the shingle color on that job from
@@ -171,7 +181,7 @@ transitive dependencies. Use `pnpm security:prod` for a production-only view.
 
 | Document | What it covers |
 |---|---|
-| [DEMO](docs/DEMO.md) | Run the demo, connect a client, nine scenes |
+| [DEMO](docs/DEMO.md) | Three-minute walkthrough, run the demo, connect a client, nine scenes |
 | [TOOLS](docs/TOOLS.md) | Tool reference with fictional demo responses |
 | [JOB_SEARCH](docs/JOB_SEARCH.md) | How partial and misspelled addresses are found |
 | [AGENT_PLAYBOOK](docs/AGENT_PLAYBOOK.md) | Recipes for the assistant |

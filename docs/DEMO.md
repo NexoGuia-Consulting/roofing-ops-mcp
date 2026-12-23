@@ -4,6 +4,110 @@ Demo mode runs the whole server against a fictional roofing company, **Summit
 Roofing Co.**, kept in memory. It needs no account, no API key and no network.
 All 52 tools work, writes included, and a restart brings the first data back.
 
+## Three-minute walkthrough
+
+One command runs a search, a draft and a refused send. There is no MCP
+client to connect. No model, account or API key is needed. Setup is not
+counted: Node.js 22 or 24, pnpm 10.34.9. Details are in the
+[README](../README.md#run-the-example); `./scripts/session.sh` also works.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+### 1. Run the workflow
+
+```bash
+pnpm --silent demo:walkthrough
+```
+
+`--silent` hides pnpm's own lines.
+
+```text
+Three-minute walkthrough
+Fictional Summit Roofing Co. This script plays the user who approves.
+No model runs and no person approves anything here.
+
+1. Find the job
+jobnimbus_search_jobs {"query":"hartley birch"}
+match_mode: partial_words
+returned: 1
+job: 4101 Hartley - 418 Birch Ln, Materials Ordered
+match_note: No exact match, so active jobs were scanned for every word you searched (start of a
+word, case ignored, street abbreviations like Rd/Road normalized). Confirm the right job before
+using it.
+
+2. Draft a change, then confirm it
+jobnimbus_update_job {"jnid":"job-hartley-birch","custom_fields":{"shingle_color":"Slate"}}
+status: draft_not_sent
+change: Shingle Color from Charcoal to Slate
+draft_id: <draft_id>
+jobnimbus_get_job {"jnid":"job-hartley-birch"}
+Shingle Color: Charcoal
+jobnimbus_update_job
+{"jnid":"job-hartley-birch","custom_fields":{"shingle_color":"Slate"},"confirm":true,"draft_id":"<draft_id>"}
+status: updated
+verified: true
+
+3. A customer who opted out
+podium_send_message {"channel_type":"phone","to":"+15555550118","body":"Hi Rosalind, checking in."}
+status: not_sent_opted_out
+recipient: Rosalind Tate
+draft_id: none
+```
+
+- The partial search found the job by the start of each word and asks for
+  confirmation of the match.
+- The draft changed nothing until confirmation repeated the same fields
+  and ID.
+- The opted-out customer gets no draft at all, so there is nothing to
+  confirm.
+
+### 2. The test that explains the refusal
+
+```bash
+pnpm exec vitest run tests/demo-tools.test.ts -t "refuses a customer who opted out"
+```
+
+It asserts status `not_sent_opted_out` and no `draft_id` for
+`+15555550118`.
+
+### 3. A check that could not be completed
+
+Part 3 of the transcript is a customer who did opt out. This check could
+not finish. [PR #29](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/29):
+before, the opt-out lookup at confirmation read every HTTP 404 as "this
+customer has not opted out", including a 404 from token renewal, an unknown
+route or an unreadable body, so an approved message could be sent without a
+conclusive check. After, only the contact read that itself reports a missing
+resource counts as "no Podium record". Every other 404, and any success
+status other than 200, refuses the send before the draft is spent. The same
+draft can be confirmed later, until it expires.
+
+```bash
+pnpm exec vitest run --config vitest.workers.config.ts tests/workers/podium-reservation.test.ts -t "blocks inconclusive opt-out"
+```
+
+These 10 tests use a local fake Podium and local D1. A "Missing required
+secrets" warning is expected: the test supplies fictional bindings. With
+the original lookup restored, all 10 of these tests fail.
+
+### 4. Evaluation evidence
+
+[evals/coverage.md](../evals/coverage.md) holds the coverage table.
+[evals/README.md](../evals/README.md) is the evaluation guide. 43
+fictional tasks cover 49 of 49 model tools, graded offline against sample
+traces. No model has been measured, so there is no accuracy result. The
+answer checks match wording with finite patterns and can misjudge a
+correct or a wrong answer;
+[PR #31](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/31)
+lists the known gaps.
+
+See [What the demo does not prove](#what-the-demo-does-not-prove). MCP
+clients can use the [nine scenes](#a-tour-in-nine-scenes); scene 4 is the
+same job.
+
 ## Run it
 
 ```bash
