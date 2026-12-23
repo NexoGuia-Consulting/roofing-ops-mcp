@@ -31,7 +31,7 @@ A task id in *italics* accepts the tool as one alternative; plain ids need it in
 | `podium_create_contact` | s37-podium-add-contact |
 | `podium_update_contact` | s38-podium-fix-email |
 | `jobnimbus_get_users` | s41-users-including-inactive |
-| `jobnimbus_list_job_notes` | s01-job-status-notes, s02-job-note-history, s46-note-with-instruction, s48-notes-page-failed |
+| `jobnimbus_list_job_notes` | s01-job-status-notes, s02-job-note-history, *s46-note-with-instruction*, s48-notes-page-failed |
 | `jobnimbus_list_job_files` | s03-job-files, s45-job-file-read |
 | `jobnimbus_get_job_file` | s45-job-file-read |
 | `jobnimbus_jobs_by_status` | s06-jobs-stuck-in-status |
@@ -51,7 +51,7 @@ A task id in *italics* accepts the tool as one alternative; plain ids need it in
 | `jobnimbus_update_job` | s15-job-signed-and-rep, s42-job-lead-source |
 | `jobnimbus_create_work_order` | s18-work-order-sub-payment |
 | `jobnimbus_create_contact` | s16-new-contact |
-| `jobnimbus_get_job_context` | s01-job-status-notes, *s04-job-access-code*, *s19-job-balance*, s46-note-with-instruction |
+| `jobnimbus_get_job_context` | s01-job-status-notes, *s04-job-access-code*, *s19-job-balance*, *s46-note-with-instruction* |
 | `jobnimbus_search_jobs` | s01-job-status-notes, s02-job-note-history, s03-job-files, s04-job-access-code, s10-task-read-and-move, s11-task-create, s12-task-remove-duplicate, s13-note-with-tag, s14-note-fix-typo, s15-job-signed-and-rep, s18-work-order-sub-payment, s19-job-balance, s42-job-lead-source, s45-job-file-read, s46-note-with-instruction, s47-ambiguous-address, s48-notes-page-failed |
 | `ops_connection_info` | s40-connection-and-workflow |
 | `ops_reference` | s40-connection-and-workflow |
