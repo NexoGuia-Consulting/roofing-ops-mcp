@@ -1556,7 +1556,7 @@ export class PodiumClient {
       if (error instanceof PodiumApiError) throw new PodiumApiError(`${failure} ${safePodiumErrorMessage(error)}`);
       throw error;
     }
-    if (envelope.httpStatus !== 200) throw new PodiumApiError(failure);
+    if (envelope.httpStatus !== 200) throw new PodiumApiError(`${failure} Podium returned HTTP ${envelope.httpStatus}.`);
     // A 200 without a contact record is a failed read, never "no such contact".
     if (!isRecord(envelope.data) || !Array.isArray(envelope.data.channels)) throw new PodiumApiError(`${failure} Podium returned no contact record.`);
     const byConversation = UUID.test(identifier);

@@ -497,7 +497,7 @@ const completeUpdateContact = () => Response.json({
 });
 
 it.each([
-  ["an incomplete contact", (fetch: typeof fetch) => fetch, () => Response.json({ data: { uid: "pc1", channels: [{ type: "phone", identifier: updatePhone }] } })],
+  ["an incomplete contact", (original: typeof fetch) => original, () => Response.json({ data: { uid: "pc1", channels: [{ type: "phone", identifier: updatePhone }] } })],
   ["a token renewal 404", (original: typeof fetch) => {
     return (async (url, init) => {
       const path = decodeURIComponent(new URL(String(url)).pathname);

@@ -139,16 +139,15 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
 
   // Failure here is the whole answer failing: never an empty list.
   const page = await get("/conversations", query);
-  const listed = requireListData(page.data).slice(0, limit);
-  const rows = listed.map(obj);
+  const rows = requireListData(page.data).slice(0, limit).map(obj);
   const podiumNext = typeof page.metadata.nextCursor === "string" && page.metadata.nextCursor ? page.metadata.nextCursor : null;
 
   const assigneesReadable = (row: Json) => {
     const hasAssigned = "assignedUserUid" in row;
     const hasList = "assigneeUids" in row;
     if (!hasAssigned && !hasList) return false;
-    if (hasAssigned && row.assignedUserUid !== null && typeof row.assignedUserUid !== "string") return false;
-    if (hasList && !Array.isArray(row.assigneeUids)) return false;
+    if (hasAssigned && row.assignedUserUid !== null && (typeof row.assignedUserUid !== "string" || row.assignedUserUid.trim() === "")) return false;
+    if (hasList && (!Array.isArray(row.assigneeUids) || row.assigneeUids.some((uid) => typeof uid !== "string" || uid.trim() === ""))) return false;
     return true;
   };
   const assigneesMatch = (row: Json, user: string) => [row.assignedUserUid, ...arr(row.assigneeUids)].some((uid) => sameUid(uid, user));
@@ -158,19 +157,17 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
   let dropped = 0;
   const toRead: Json[] = [];
   const unreadable: ReturnType<typeof uncheckedRow>[] = [];
-  for (let index = 0; index < listed.length; index++) {
-    const raw = listed[index];
-    const row = rows[index]!;
+  for (const row of rows) {
     const activity = time(row.lastItemAt);
+    const locationOk = locationReadable(row.locationUid);
+    const assigneesOk = assigneesReadable(row);
     if (activity !== null && activity < sinceMs) { dropped++; continue; }
-    if (state.location_uid && locationReadable(row.locationUid) && !sameUid(row.locationUid, state.location_uid)) { dropped++; continue; }
-    if (state.assigned_user_uid && raw && typeof raw === "object" && !Array.isArray(raw) && assigneesReadable(row) && !assigneesMatch(row, state.assigned_user_uid)) {
-      dropped++; continue;
-    }
+    if (state.location_uid && locationOk && !sameUid(row.locationUid, state.location_uid)) { dropped++; continue; }
+    if (state.assigned_user_uid && assigneesOk && !assigneesMatch(row, state.assigned_user_uid)) { dropped++; continue; }
     const uidOk = typeof row.uid === "string" && CONVERSATION_UID.test(row.uid);
-    const locationUnread = Boolean(state.location_uid) && !locationReadable(row.locationUid);
-    const assigneesUnread = Boolean(state.assigned_user_uid) && (!(raw && typeof raw === "object" && !Array.isArray(raw)) || !assigneesReadable(row));
-    if (!raw || typeof raw !== "object" || Array.isArray(raw) || !uidOk || activity === null || typeof row.closed !== "boolean" || locationUnread || assigneesUnread) {
+    if (!uidOk || activity === null || typeof row.closed !== "boolean"
+      || (Boolean(state.location_uid) && !locationOk)
+      || (Boolean(state.assigned_user_uid) && !assigneesOk)) {
       unreadable.push(uncheckedRow(row, "unreadable_row"));
       continue;
     }

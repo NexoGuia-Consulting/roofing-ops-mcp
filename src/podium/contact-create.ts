@@ -33,6 +33,7 @@ export type CreateContactInput = z.infer<typeof createInput>;
 const uid = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
 const text = (max: number) => z.string().max(max).nullish();
 const identifier = z.string().trim().min(1).max(256);
+const updateIdentifier = z.string().max(256).trim().min(1);
 const locations = z.array(z.object({ uid })).max(50);
 const contactAddress = z.object({
   addressLine1: text(512), addressLine2: text(512), city: text(128),
@@ -60,7 +61,7 @@ const updateRecord = z.object({
   name: z.string().max(512).nullable(),
   channels: z.array(z.object({
     type: z.union([z.string().max(32), z.null()]).optional(),
-    identifier,
+    identifier: updateIdentifier,
   })).max(20),
   locations,
 });
@@ -73,15 +74,12 @@ export function checkedMatch(data: unknown, changingAddress: boolean) {
   return parsed.data;
 }
 
-/** Raw contact for an update: complete enough to compare, before display limits shorten it. */
+/** Validates a raw contact for an update before display limits shorten it. */
 export function checkedUpdate(data: unknown, changingAddress: boolean, allowEmptyChannels: boolean) {
   const parsed = updateRecord.safeParse(data);
-  const address = changingAddress && data && typeof data === "object" && !Array.isArray(data) && "address" in data
-    ? contactAddress.safeParse((data as { address: unknown }).address)
-    : null;
-  if (!parsed.success || (!allowEmptyChannels && parsed.data.channels.length === 0)
-    || (changingAddress && (!address || !address.success))) {
+  const raw = data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, unknown> : null;
+  const addressOk = !changingAddress || Boolean(raw && "address" in raw && contactAddress.safeParse(raw.address).success);
+  if (!parsed.success || (!allowEmptyChannels && parsed.data.channels.length === 0) || !addressOk) {
     throw new PodiumApiError("Podium's contact record is incomplete or over the limits this server can compare, so the contact must be edited in Podium.");
   }
-  return parsed.data;
 }

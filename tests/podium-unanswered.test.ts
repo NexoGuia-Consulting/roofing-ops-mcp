@@ -238,12 +238,40 @@ describe("podium_unanswered_conversations logic", () => {
   it.each([
     ["location", { location_uid: LOCATION }, conversation(1, { locationUid: 12 })],
     ["assigned user", { assigned_user_uid: USER }, conversation(1, { assignedUserUid: 12, assigneeUids: "nope" })],
+    ["an object assignee entry", { assigned_user_uid: USER }, conversation(1, { assignedUserUid: null, assigneeUids: [{ uid: USER }] })],
+    ["a null assignee entry", { assigned_user_uid: USER }, conversation(1, { assignedUserUid: null, assigneeUids: [null] })],
+    ["a blank assignedUserUid", { assigned_user_uid: USER }, conversation(1, { assignedUserUid: "  ", assigneeUids: [] })],
+    ["both assignee keys absent", { assigned_user_uid: USER }, conversation(1, { assignedUserUid: undefined, assigneeUids: undefined })],
+    ["a matching user with another malformed assignee", { assigned_user_uid: USER }, conversation(1, { assignedUserUid: USER, assigneeUids: [{ uid: USER }] })],
   ] as const)("lists an unreadable %s filter field as unreadable_row", async (_case, input, row) => {
-    const { get, calls } = fakeGet({ conversations: [row, conversation(2, { assignedUserUid: USER })], messages: { [uid(2)]: [message("inbound", hoursAgo(2))] } });
+    const listed = { ...row };
+    if (_case === "both assignee keys absent") {
+      delete listed.assignedUserUid;
+      delete listed.assigneeUids;
+    }
+    const { get, calls } = fakeGet({ conversations: [listed, conversation(2, { assignedUserUid: USER })], messages: { [uid(2)]: [message("inbound", hoursAgo(2))] } });
     const result = await unansweredConversations(input, get, now);
     expect(result.could_not_check).toEqual([expect.objectContaining({ conversation_uid: uid(1), reason: "unreadable_row" })]);
     expect(result.waiting.map((entry) => entry.conversation_uid)).toEqual([uid(2)]);
     expect(result.complete).toBe(false);
+    expect(calls.some((call) => call.path.includes(uid(1)))).toBe(false);
+  });
+
+  it.each([
+    ["an empty assignee list", { assignedUserUid: null, assigneeUids: [] }],
+    ["an absent assignee list", { assignedUserUid: null, assigneeUids: undefined }],
+  ] as const)("drops an unassigned row with %s and keeps the page complete", async (_case, overrides) => {
+    const row = conversation(1, overrides);
+    if (_case === "an absent assignee list") delete row.assigneeUids;
+    const { get, calls } = fakeGet({
+      conversations: [row, conversation(2, { assignedUserUid: USER })],
+      messages: { [uid(2)]: [message("inbound", hoursAgo(2))] },
+    });
+    const result = await unansweredConversations({ assigned_user_uid: USER }, get, now);
+    expect(result.checked.dropped_out_of_scope).toBe(1);
+    expect(result.waiting.map((entry) => entry.conversation_uid)).toEqual([uid(2)]);
+    expect(result.could_not_check).toEqual([]);
+    expect(result.complete).toBe(true);
     expect(calls.some((call) => call.path.includes(uid(1)))).toBe(false);
   });
 

@@ -488,7 +488,8 @@ message read fails. If only some reads fail, it keeps the other results,
 sets `complete` to `false` and lists the affected conversations under
 `could_not_check` with reason `read_failed`. A listed row that cannot be
 read (no usable uid, no activity time, a closed flag that is not true or
-false, or a filter field that cannot be read) is `unreadable_row`. A
+false, a filter field that cannot be read, or an entry that is not an
+object) is `unreadable_row`. A
 valid empty message page gets `no_messages`.
 
 Follow `next_cursor` when present to check older conversations. A later

@@ -1819,8 +1819,9 @@ describe("podium_update_contact on stored drafts", () => {
     ["21 channels", { channels: manyChannels(21) }, INCOMPLETE],
     ["51 locations", { locations: manyLocations(51) }, INCOMPLETE],
     ["an over-long identifier", { channels: [{ type: "phone", identifier: "+15555550100" }, { type: "email", identifier: `${"a".repeat(250)}@old.example` }] }, INCOMPLETE],
+    ["a 257-character identifier that is 256 after trimming", { channels: [{ type: "phone", identifier: "+15555550100" }, { type: "facebook", identifier: `${"x".repeat(256)} ` }] }, INCOMPLETE],
     ["a channel without an identifier", { channels: [{ type: "phone", identifier: "+15555550100" }, { type: "email" }] }, INCOMPLETE],
-    ["HTTP 206", () => json({ data: contactRecord(), metadata: {} }, 206), /could not be read/],
+    ["HTTP 206", () => json({ data: contactRecord(), metadata: {} }, 206), /could not be read.*Podium returned HTTP 206/],
     ["a different contact", { channels: [{ type: "phone", identifier: "+15555550199" }] }, DIFFERENT],
   ];
   const answerOf = (overrides: Record<string, unknown> | (() => Response)) => typeof overrides === "function" ? overrides() : contactAnswer(overrides);
@@ -1830,6 +1831,7 @@ describe("podium_update_contact on stored drafts", () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => answerOf(overrides));
     const error = await (await clientWith(fetchMock, draftsFor(db))).updateContact(CHANGE).catch((caught) => caught);
     expect(safePodiumErrorMessage(error)).toMatch(message);
+    expect(safePodiumErrorMessage(error)).not.toMatch(MISSING_WORDING);
     expect(safePodiumErrorMessage(error)).not.toMatch(/Ana B|\+15555550199|old\.example/);
     expect(methods(fetchMock).every((method) => method === "GET")).toBe(true);
     expect(db.rows.size).toBe(0);
@@ -1841,6 +1843,7 @@ describe("podium_update_contact on stored drafts", () => {
     const { result, fetchMock, calls } = await confirmed(draftId, drafts, {}, answerOf(overrides));
     expect(safePodiumErrorMessage(result)).toMatch(/The draft was not used/);
     expect(safePodiumErrorMessage(result)).toMatch(message);
+    expect(safePodiumErrorMessage(result)).not.toMatch(MISSING_WORDING);
     expect(methods(fetchMock)).toEqual(["GET"]);
     expect(calls).toHaveLength(0);
     expect(db.rows.get(draftId)).toMatchObject({ used_at: null });
