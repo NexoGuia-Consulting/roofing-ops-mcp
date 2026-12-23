@@ -35,7 +35,7 @@ const limit = z.number().int().min(1).max(100).optional().describe("Records per 
 const cursor = z.string().min(1).max(2048).optional().describe("next_cursor from the previous page. When set, Podium ignores the other filters.");
 const dateTime = (what: string) => z.string().datetime({ offset: true }).optional().describe(`${what} (ISO 8601 date-time, e.g. 2026-11-01T00:00:00Z)`);
 const contactIdentifier = z.string().min(3).max(256).describe("Phone (US numbers like (555) 555-5555 are converted to +15555555555), email, or conversation uid");
-const address = z.object({
+const address = z.strictObject({
   line1: z.string().max(256).optional(),
   line2: z.string().max(256).optional(),
   city: z.string().max(128).optional(),
@@ -133,7 +133,7 @@ export function registerPodiumTools(tools: ToolRegistrar, podium: PodiumClient, 
   ) => {
     if (!available(name)) return;
     // SDK v2 types accept a raw shape only when it is not generic, so the helper passes the object.
-    tools.registerTool(name, { title, description, inputSchema: z.object(inputSchema), annotations }, (async (input: z.infer<z.ZodObject<S>>, ctx: ServerContext) => {
+    tools.registerTool(name, { title, description, inputSchema: z.strictObject(inputSchema), annotations }, (async (input: z.infer<z.ZodObject<S>>, ctx: ServerContext) => {
       try {
         return ok(await run(input, ctx));
       } catch (error) {

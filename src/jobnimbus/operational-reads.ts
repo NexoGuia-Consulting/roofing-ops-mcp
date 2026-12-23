@@ -93,7 +93,7 @@ export async function jobFilesOverview(jnid: string, maxPageSize: number, read: 
   if (photosResult.status === "fulfilled" && photosResult.value.total !== null) photosCount = photosResult.value.total;
   else warnings.push("The photo count could not be read; photos_count is unknown, not zero.");
   const more = docs.total === null ? null : docs.rows.length < docs.total;
-  if (more !== false) warnings.push(more ? `More documents exist than the ${limit} shown; jobnimbus_list_job_files lists every file, photos included.` : "JobNimbus did not return a document total; completeness cannot be confirmed.");
+  if (more !== false) warnings.push(more ? "More documents exist than this page lists; jobnimbus_list_job_files lists every file that is not private, photos included." : "JobNimbus did not return a document total; completeness cannot be confirmed.");
   const results = visible.map((row) => ({ jnid: row.jnid, filename: out.text(row.filename), content_type: out.text(row.content_type), size_bytes: numeric(row.size), record_type_name: out.text(row.record_type_name), is_private: typeof row.is_private === "boolean" ? row.is_private : null, date_created: numeric(row.date_created), date_updated: numeric(row.date_updated) }));
   if (out.clipped) warnings.push("Some file names were shortened to 512 characters.");
   return {

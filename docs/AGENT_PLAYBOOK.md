@@ -183,7 +183,9 @@ deletes notes.
 ## Read a PDF
 
 1. List the files with `jobnimbus_list_job_files` and follow `next_from` until
-   the right one shows up. If two fit, ask.
+   the right one shows up. If two fit, ask. When `private_left_out` is above 0,
+   tell the user that private files were left out. Do not say that a file does
+   not exist.
 2. Call `jobnimbus_get_job_file` with the ids of the job and the file.
 3. If it is refused, give the user the reason and the job's link. Do not look
    for another way to get the file.

@@ -106,9 +106,9 @@ The current `pnpm eval:size` estimates are below. The historical
 
 | Catalog | Tools the model sees | Estimated tokens |
 |---|---|---|
-| `readonly` | 16 | 6,632 |
-| `ops` | 34 | 16,205 |
-| `ops` with Podium | 49 | 22,259 |
+| `readonly` | 16 | 6,683 |
+| `ops` | 34 | 16,300 |
+| `ops` with Podium | 49 | 22,455 |
 
 Three more tools belong to the message card and are hidden from the model, which
 is why the demo lists 52. Answers follow the same idea: five results by default,

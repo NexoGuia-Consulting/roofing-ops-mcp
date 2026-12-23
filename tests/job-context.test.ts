@@ -372,6 +372,8 @@ describe("job context files section: documents listed, photos counted", () => {
     const result = await runFiles(routed({ count: 38, files: [file] }, { count: 10, files: [photo] }));
     expect(result).toMatchObject({ incomplete: true, files: { data: { documents_total: 38, has_more: true, incomplete: true } } });
     expect(result.incomplete_reasons.some((r: string) => r.startsWith("files:"))).toBe(true);
+    expect(JSON.stringify(result.files)).toContain("jobnimbus_list_job_files lists every file that is not private, photos included.");
+    expect(JSON.stringify(result.files)).not.toMatch(/than the \d+ shown/);
   });
 
   it("gives an unknown photo count, never zero, when the count read fails", async () => {
@@ -403,6 +405,7 @@ describe("job context files section: documents listed, photos counted", () => {
     expect(result.files).toMatchObject({ data: { how_counted: expect.stringMatching(/include private/i) } });
     expect(JSON.stringify(result.files)).toContain("2 private file(s) were left out.");
     expect(JSON.stringify(result.files)).not.toMatch(/file-private|file-odd|Odd private|Private photo|file-priv-photo/);
+    expect(JSON.stringify(result.files)).not.toMatch(/than the \d+ shown/);
   });
 });
 
