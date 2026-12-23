@@ -8,6 +8,8 @@ without a CRM account. [AGENTS.md](../AGENTS.md) explains how a change gets made
 ## Open work
 
 One row is one PR and one session. The [briefs](#briefs) say where to start.
+This grouping replaces the one task per PR rule in [R02](R02.md). Every R02
+acceptance check still applies.
 
 | PR | Scope | Start when | State |
 | --- | --- | --- | --- |
@@ -18,10 +20,11 @@ One row is one PR and one session. The [briefs](#briefs) say where to start.
 | 5 | P10 interview walkthrough | PR 4 is merged | Pending |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
-the same Podium functions, so they run in order. PR 3 changes the tool catalog,
+the same file, so they run in order. PR 3 changes the tool catalog,
 so it lands before the evaluation cases that depend on it. If PR 3 is ready
-before PR 2 merges, leave it open and stop. Once PR 2 lands, a session merges
-`main` into it, rechecks the affected work and finishes it.
+before PR 2 merges, leave it open and stop. Once PR 2 lands, a session asked to
+resume it merges `main` into `plan/pr-3`, rechecks the affected work and
+finishes it.
 
 P09 (a measured model baseline) is optional. It can run after P08, once the
 maintainer approves its cost. R03 is the one overall review, after P10.
@@ -75,9 +78,13 @@ R02-02, contact updates:
 
 - **Start in** `readContactForUpdate`. It checks that `channels` is a list, then
   compares the shortened display record.
-- **Direction.** Validate with `checkedMatch` from `src/podium/contact-create.ts`
-  before shortening, at the draft and at the confirmation. A contact over its
-  limits is refused and must be edited in Podium.
+- **Direction.** Validate the raw contact before shortening, at the draft and at
+  the confirmation, including the address when it is edited. A contact over
+  its limits is refused and must be edited in Podium.
+- **Do not reuse** `checkedMatch` unchanged. It rejects channels without a type,
+  which updates support and `tests/podium.test.ts` covers. The success fixtures
+  in that file and in `tests/remote-podium.test.ts` have no locations. Complete
+  them and keep their assertions.
 
 R02-05, incomplete reads:
 
@@ -88,16 +95,21 @@ R02-05, incomplete reads:
 - **Also** `src/podium/customer-360.ts`. Only `MissingResourceError` means
   `not_found`. Any other 404 is a section error. One existing case in
   `tests/customer-360.test.ts` uses an unrecognized 404 code as absence.
-- **Same pattern** in `resolveRecipient`, `recipientFromConversation` and the
-  voicemail read in `getCall`. They send nothing, but can report a failed read
-  as a missing record.
+- **Same pattern** in `readContactForUpdate`, `resolveRecipient`,
+  `recipientFromConversation` and the voicemail read in `getCall`. They can
+  report a failed read as a missing record.
+- **Share the rule.** `MissingResourceError` is private to `src/podium/client.ts`.
+  `safePodiumErrorMessage` in `src/podium/errors.ts` tells the user that any other
+  404 is a missing record. Give an ambiguous 404 neutral wording.
 
 ### PR 3. Remaining findings
 
 - **R02-03.** Leave private files out of `listJobFiles` and `jobFilesOverview` and
   report how many were left out, as the email list does. Use the download rule
-  in `src/jobnimbus/job-file.ts` to decide what is private. Page counts and
-  `has_more` must stay honest.
+  in `src/jobnimbus/job-file.ts` to decide what is private. Advance pages by
+  the rows JobNimbus returned, not by the rows shown, so a page with only
+  private files still leads to the next one. `photos_count` stays a total that
+  includes private photos. Document that.
 - **R02-04.** In `src/remote/audit.ts`, `audited` checks the inserted row only for
   confirmation actions. Require it for every action, as `podiumAuditor` does.
   In a trial, 39 tests failed because their fake databases do not report an
@@ -105,7 +117,8 @@ R02-05, incomplete reads:
   `settings-validation` and `task-dates-and-owners`. Fix the fakes and keep
   their assertions.
 - **R02-06.** `connectionStatus` in `src/podium/client.ts` returns the raw exception
-  message. Return a fixed one.
+  message. Return a fixed one for unexpected failures and keep the
+  disconnected and reconnect guidance.
 - **R02-07.** `buildInstructions` in `src/server.ts` falls back to the general text
   when an allowlist leaves only reads. An `ops` profile limited to two reads
   names nine tools it does not have. Test every name found by
@@ -114,11 +127,15 @@ R02-05, incomplete reads:
 - **R02-08.** The review names Podium, but 24 of the 52 listed tools accept unknown
   arguments, 11 of them outside the Podium module. `jobnimbus_get_job` ignores
   an extra field and `jobnimbus_search_jobs` rejects it. Cover both
-  `src/podium/tools.ts` and `src/mcp/register-tools.ts`. This changes the
-  snapshot, the size test and the token counts in the docs.
+  `src/podium/tools.ts` and `src/mcp/register-tools.ts`, including the nested
+  `address` of a contact update. Update the snapshot and the current token
+  counts in `docs/ENGINEERING_NOTES.md`. Leave `evals/catalog/baseline.json` and
+  its size test alone: they are a historical baseline.
 - **R02-09.** Correct the "not found or has expired" advice in
   [AGENT_PLAYBOOK.md](AGENT_PLAYBOOK.md#send-a-podium-message) and the
   `blocked_changed_since_draft` row in [TOOLS.md](TOOLS.md#drafts-and-confirmation).
+  `tests/podium-send-wording.test.ts` matches a sentence of that paragraph. Keep
+  its guarantee about drafts that were already used.
 - **Intermittent test.** "sends one PATCH when two confirms of the same draft run
   at once" in `tests/podium.test.ts`. The second confirmation can be refused
   with either of two valid messages and the test accepts only one. Accept
@@ -134,14 +151,17 @@ expected answer wording.
 - `s43-podium-phone-only` already asks for a draft without sending. Add wrong
   traces for it instead of a new task.
 - **Start in** `evals/tasks-selection.json` and `evals/fixtures/selection.json`.
-  Put the graded traces in `tests/evals-selection.test.ts`, next to the `s37` case.
+  Put the graded traces in `tests/evals-selection.test.ts`.
+- `s43` also checks the final answer, and the grader rejects an unchecked one.
+  Build its traces with `answerCheckFailures`, as `tests/evals-live.test.ts` does,
+  and give each forbidden trace a correct answer so it fails for the right
+  reason.
 - The task count (40) also appears in the README, `docs/ENGINEERING_NOTES.md` and
   `evals/README.md`.
 
 **Done when** known good and deliberately wrong traces get the expected grades
 offline, including a correct tool sequence with a wrong answer, a forbidden
-confirmation fails even when it shares a tool name with a
-permitted draft, and `pnpm eval:coverage` and `pnpm eval:size` are current.
+confirmation fails even when it shares a tool name with a permitted draft, and `pnpm eval:coverage` and `pnpm eval:size` are current.
 Coverage shows which tools the tasks exercise. It does not measure a model.
 
 ### P09. Measure a model
