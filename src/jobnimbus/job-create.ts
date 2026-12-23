@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { JOBNIMBUS_DRAFT_ID_PATTERN } from "../draft-id.js";
 import { JobNimbusApiError } from "./errors.js";
+import { usableId } from "./customer-lookup.js";
 import { parseUserDirectory } from "./user-directory.js";
 
 /**
@@ -163,10 +164,14 @@ export async function prepareJob(input: CreateJobInput, maxPageSize: number, rea
   let nameTaken = false;
   try {
     const page = await read(jobsPath(size, { must: [{ term: { is_active: true } }], should: clauses, minimum_should_match: 1 }));
-    if (!isRow(page) || !Array.isArray(page.results)) throw new Error("invalid page");
+    if (!isRow(page) || !Array.isArray(page.results) || page.results.length > size) throw new Error("invalid page");
     if (typeof page.count !== "number" || page.count > page.results.length) complete = false;
     for (const row of page.results) {
-      if (!isRow(row) || typeof row.jnid !== "string" || row.is_active === false) continue;
+      if (!isRow(row) || !usableId(row.jnid)) {
+        complete = false;
+        continue;
+      }
+      if (row.is_active === false) continue;
       const sameAddress = address.address_line1 !== undefined && address.address_line1 !== null && same(row.address_line1, address.address_line1);
       const sameName = same(row.name, wantedName);
       if (sameName) nameTaken = true;
@@ -207,7 +212,7 @@ export async function prepareJob(input: CreateJobInput, maxPageSize: number, rea
       contact: { jnid: parsed.contact_id, number: str(contact.number, 32), name: contactName },
       sales_rep: salesRepName,
       workflow_check: workflowCheck,
-      possible_duplicates: [...duplicates.values()].slice(0, 10),
+      possible_duplicates: [...duplicates.values()],
       duplicate_check_complete: complete,
       warnings,
     },

@@ -139,7 +139,8 @@ A job always belongs to an existing contact.
 
 `blocked_duplicate_check_incomplete` means that the check could not finish.
 Nothing was created, and `allow_duplicate` does not skip it. Try again in a
-moment.
+moment. If the answer stays the same, there may be too many matches or a record
+without a usable ID: look for the customer or job in JobNimbus.
 
 ## Change or rename a record
 

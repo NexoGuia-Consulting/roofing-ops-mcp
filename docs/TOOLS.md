@@ -120,7 +120,7 @@ There are two kinds of `draft_id`:
 | `unchanged` | The record already had those values. Nothing was sent. |
 | `blocked_changed_since_draft` | The record or the fields differ from the approved draft. Nothing was written. `podium_create_contact` returns no new draft and no `draft_id`: a new proposal and a new approval are needed. Every other tool returns a new draft with its own `draft_id`, which also needs fresh approval. |
 | `blocked_possible_duplicate` | A record like this exists. It needs `allow_duplicate=true`, after the user has seen it. |
-| `blocked_duplicate_check_incomplete` | The duplicate check could not finish. `allow_duplicate` does not skip it. |
+| `blocked_duplicate_check_incomplete` | The duplicate check could not finish, or could not read every match. `allow_duplicate` does not skip it. |
 | `needs_user_answer` | Questions to answer before there is a draft (work orders). |
 | `blocked_already_sent` | The same Podium text went out, or may have, within the last 15 minutes. |
 | `not_sent_opted_out` | The customer opted out in Podium. |

@@ -24,7 +24,7 @@ const SETTINGS = {
 const CONTACT = { jnid: "c1", number: "9106", is_active: true, display_name: "Betty Ann Lambert", first_name: "Betty Ann", last_name: "Lambert", address_line1: "7 Juniper Place", city: "Cedar Ridge", state_text: "OH", zip: "00128" };
 const USERS = { users: [{ id: "rep1", first_name: "Dale", last_name: "B", is_active: true }, { id: "old", first_name: "Old", last_name: "Rep", is_active: false }] };
 
-type Outcome = { status: string; draft_id?: string; job?: Record<string, unknown>; possible_duplicates?: Record<string, unknown>[]; warnings: string[]; next_step?: string; sales_rep?: string | null };
+type Outcome = { status: string; draft_id?: string; job?: Record<string, unknown>; possible_duplicates?: Record<string, unknown>[]; warnings: string[]; next_step?: string; sales_rep?: string | null; duplicate_check_complete?: boolean };
 
 function provider(options: { jobs?: unknown[]; created?: Record<string, unknown>; contact?: unknown; lookupStatus?: number } = {}) {
   return vi.fn<typeof fetch>(async (input, init) => {
@@ -180,6 +180,90 @@ describe("jobnimbus create job", () => {
     await expect(create(fetchMock, { contact_id: "c1", workflow: "Retail", sales_rep_id: "old", ...confirm })).rejects.toThrow(/active/);
     await expect(create(provider({ contact: { ...CONTACT, address_line1: "" } }), { contact_id: "c1", workflow: "Retail", ...confirm })).rejects.toThrow(/no address/);
     expect(fetchMock.mock.calls.some((call) => call[1]?.method === "POST")).toBe(false);
+  });
+
+  const JOB_INPUT = { contact_id: "c1", workflow: "Retail" };
+  const sameAddressJob = (jnid: unknown, extra: Record<string, unknown> = {}) => ({
+    jnid, name: "7 Juniper Place", address_line1: "7 Juniper Place", city: "Cedar Ridge",
+    record_type_name: "Retail", status_name: "Lead", is_active: true, primary: { id: "c1", name: "Betty Ann Lambert" }, ...extra,
+  });
+  const twelveJobs = (ids = Array.from({ length: 12 }, (_, i) => `j${String(i + 1).padStart(2, "0")}`)) =>
+    ids.map((id) => sameAddressJob(id, { number: id }));
+  const UNUSABLE_JOB_ROWS: [string, unknown][] = [
+    ["missing", { name: "7 Juniper Place", address_line1: "7 Juniper Place", is_active: true }],
+    ["null", sameAddressJob(null)],
+    ["empty", sameAddressJob("")],
+    ["blank", sameAddressJob("   ")],
+    ["padded", sameAddressJob(" j1 ")],
+    ["number", sameAddressJob(12)],
+    ["invalid characters", sameAddressJob("j/1")],
+    ["65 characters", sameAddressJob("a".repeat(65))],
+    ["not an object", "not-a-row"],
+  ];
+
+  it.each(UNUSABLE_JOB_ROWS)("blocks a confirm when a returned job has an unusable ID (%s), even with allow_duplicate", async (_label, row) => {
+    const draft = await create(provider(), JOB_INPUT);
+    expect(draft.status).toBe("draft_not_created");
+    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
+    const failing = provider({ jobs: [row] });
+    const blocked = await create(failing, { ...JOB_INPUT, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(blocked.status).toBe("blocked_duplicate_check_incomplete");
+    expect(blocked.duplicate_check_complete).toBe(false);
+    expect(POSTS(failing)).toHaveLength(0);
+  });
+
+  it("keeps a readable match when an unusable job ID sits beside it, and still blocks the confirm", async () => {
+    const draft = await create(provider(), JOB_INPUT);
+    const failing = provider({ jobs: [sameAddressJob("j1"), sameAddressJob(null)] });
+    const blocked = await create(failing, { ...JOB_INPUT, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(blocked.status).toBe("blocked_duplicate_check_incomplete");
+    expect(blocked.duplicate_check_complete).toBe(false);
+    expect(blocked.possible_duplicates).toEqual([expect.objectContaining({ jnid: "j1" })]);
+    expect(POSTS(failing)).toHaveLength(0);
+  });
+
+  it("lists all 12 same-address jobs on a complete draft", async () => {
+    const draft = await create(provider({ jobs: twelveJobs() }), JOB_INPUT);
+    expect(draft.status).toBe("draft_not_created");
+    expect(draft.duplicate_check_complete).toBe(true);
+    expect(draft.possible_duplicates).toHaveLength(12);
+    expect(draft.possible_duplicates?.map((row) => row.jnid).sort()).toEqual(twelveJobs().map((row) => row.jnid).sort());
+  });
+
+  it.each([
+    ["a 13th match appears", twelveJobs([...Array.from({ length: 12 }, (_, i) => `j${String(i + 1).padStart(2, "0")}`), "j13"])],
+    ["the 12th disappears", twelveJobs(Array.from({ length: 11 }, (_, i) => `j${String(i + 1).padStart(2, "0")}`))],
+    ["the 12th is replaced", twelveJobs([...Array.from({ length: 11 }, (_, i) => `j${String(i + 1).padStart(2, "0")}`), "j99"])],
+  ])("blocks a confirm when %s after a 12-job draft, even with allow_duplicate", async (_label, laterJobs) => {
+    const draft = await create(provider({ jobs: twelveJobs() }), JOB_INPUT);
+    expect(draft.possible_duplicates).toHaveLength(12);
+    const later = provider({ jobs: [...laterJobs] });
+    const blocked = await create(later, { ...JOB_INPUT, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(blocked.status).toBe("blocked_changed_since_draft");
+    expect(blocked.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
+    expect(blocked.draft_id).not.toBe(draft.draft_id);
+    expect(POSTS(later)).toHaveLength(0);
+  });
+
+  it("creates once when 12 unchanged jobs return in a different order, and refuses a replay", async () => {
+    const jobs = twelveJobs();
+    const draft = await create(provider({ jobs }), JOB_INPUT);
+    expect(draft.possible_duplicates).toHaveLength(12);
+    const later = provider({ jobs: [...jobs].reverse() });
+    const created = await create(later, { ...JOB_INPUT, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(created.status).toBe("created");
+    expect(POSTS(later)).toHaveLength(1);
+    await expect(create(later, { ...JOB_INPUT, confirm: true, draft_id: draft.draft_id, allow_duplicate: true })).rejects.toThrow(/already used/);
+    expect(POSTS(later)).toHaveLength(1);
+  });
+
+  it("blocks a confirm when the job page has more rows than requested", async () => {
+    const draft = await create(provider(), JOB_INPUT);
+    const oversized = provider({ jobs: twelveJobs(Array.from({ length: 21 }, (_, i) => `j${String(i + 1).padStart(2, "0")}`)) });
+    const blocked = await create(oversized, { ...JOB_INPUT, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(blocked.status).toBe("blocked_duplicate_check_incomplete");
+    expect(blocked.duplicate_check_complete).toBe(false);
+    expect(POSTS(oversized)).toHaveLength(0);
   });
 });
 

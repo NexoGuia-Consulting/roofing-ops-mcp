@@ -10,7 +10,7 @@ import type { AuditStore } from "../src/remote/audit.js";
 let confirmations: ReturnType<typeof localConfirmations>;
 beforeEach(() => { confirmations = localConfirmations(); });
 const config = loadConfig({ JOBNIMBUS_API_KEY: "private-test-key", OPS_MCP_PROFILE: "ops" });
-type Outcome = { status: string; draft_id?: string; contact?: unknown; workflow_check?: string; possible_duplicates?: Record<string, unknown>[]; next_step?: string; warnings: string[] };
+type Outcome = { status: string; draft_id?: string; contact?: unknown; workflow_check?: string; possible_duplicates?: Record<string, unknown>[]; next_step?: string; warnings: string[]; duplicate_check_complete?: boolean };
 const create = (client: JobNimbusClient, input: Parameters<JobNimbusClient["createContact"]>[0]) => client.createContact(input) as Promise<Outcome>;
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 /** Drafts, then confirms with the draft's draft_id (and any extra confirm fields). */
@@ -34,8 +34,10 @@ const BETTY = {
   home_phone: "(555) 555-0167",
 };
 
-/** Answers GETs by path; records every request. */
-function provider(options: { duplicates?: unknown[]; nameMatches?: unknown[]; created?: unknown; settingsStatus?: number; lookupStatus?: number } = {}) {
+const BETTY_EMAIL = { ...BETTY, email: "betty.lambert@example.com" };
+
+/** Answers GETs by path; records every request. Phone, email and name lookups can be answered separately. */
+function provider(options: { duplicates?: unknown[]; phoneMatches?: unknown[]; emailMatches?: unknown[]; nameMatches?: unknown[]; created?: unknown; settingsStatus?: number; lookupStatus?: number } = {}) {
   return vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input));
     if (init?.method === "POST") return json(options.created ?? { jnid: "new-contact", type: "contact", first_name: "Betty Ann", last_name: "Lambert", record_type_name: "Customer", status_name: "Active", home_phone: "5555550167" });
@@ -43,7 +45,11 @@ function provider(options: { duplicates?: unknown[]; nameMatches?: unknown[]; cr
     if (url.pathname.endsWith("/contacts")) {
       if (options.lookupStatus) return json({}, options.lookupStatus);
       const filter = url.searchParams.get("filter") ?? "";
-      const rows = filter.includes("display_name") ? options.nameMatches ?? [] : options.duplicates ?? [];
+      const rows = filter.includes("display_name")
+        ? options.nameMatches ?? []
+        : filter.includes("email")
+          ? options.emailMatches ?? options.duplicates ?? []
+          : options.phoneMatches ?? options.duplicates ?? [];
       return json({ count: rows.length, results: rows });
     }
     if (url.pathname.endsWith("/jobs")) return json({ count: 0, results: [] });
@@ -220,6 +226,107 @@ describe("jobnimbus create contact", () => {
     const draft = await create(new JobNimbusClient(config, provider({ settingsStatus: 403 })), BETTY);
     expect(draft.workflow_check).toBe("not_verified");
     expect(draft.warnings.join(" ")).toContain("not checked");
+  });
+
+  const namedContact = (jnid: unknown, extra: Record<string, unknown> = {}) => ({
+    jnid, display_name: "Betty Ann Lambert", city: "Cedar Ridge", ...extra,
+  });
+  const phoneContact = (jnid: string) => ({ jnid, display_name: `Phone ${jnid}`, home_phone: "5555550167" });
+  const UNUSABLE_NAME_ROWS: [string, unknown][] = [
+    ["missing", { display_name: "Betty Ann Lambert" }],
+    ["null", namedContact(null)],
+    ["empty", namedContact("")],
+    ["blank", namedContact("   ")],
+    ["padded", namedContact(" c1 ")],
+    ["number", namedContact(12)],
+    ["invalid characters", namedContact("c/1")],
+    ["65 characters", namedContact("a".repeat(65))],
+    ["not an object", "not-a-row"],
+  ];
+  const eightPhone = Array.from({ length: 8 }, (_, i) => phoneContact(`p${i + 1}`));
+  const fourName = Array.from({ length: 4 }, (_, i) => namedContact(`n${i + 1}`));
+  const twelveCombined = { phoneMatches: eightPhone, nameMatches: fourName };
+
+  it.each(UNUSABLE_NAME_ROWS)("blocks a confirm when a name lookup row has an unusable ID (%s), even with allow_duplicate", async (_label, row) => {
+    const draft = await create(quick(provider()), BETTY);
+    expect(draft.status).toBe("draft_not_created");
+    expect(draft.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
+    const failing = provider({ nameMatches: [row] });
+    const blocked = await create(quick(failing), { ...BETTY, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(blocked.status).toBe("blocked_duplicate_check_incomplete");
+    expect(blocked.duplicate_check_complete).toBe(false);
+    expect(POSTS(failing)).toHaveLength(0);
+  });
+
+  it("keeps a readable name match when an unusable ID sits beside it, and still blocks the confirm", async () => {
+    const draft = await create(quick(provider()), BETTY);
+    const failing = provider({ nameMatches: [namedContact("c2"), namedContact(null)] });
+    const blocked = await create(quick(failing), { ...BETTY, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(blocked.status).toBe("blocked_duplicate_check_incomplete");
+    expect(blocked.duplicate_check_complete).toBe(false);
+    expect(blocked.possible_duplicates).toEqual([expect.objectContaining({ jnid: "c2", matched_on: ["name"] })]);
+    expect(POSTS(failing)).toHaveLength(0);
+  });
+
+  it("blocks a confirm when the phone lookup returns an unusable ID, with email and name lookups clean", async () => {
+    const draft = await create(quick(provider()), BETTY_EMAIL);
+    const failing = provider({ phoneMatches: [{ jnid: null, home_phone: "5555550167" }], emailMatches: [], nameMatches: [] });
+    const blocked = await create(quick(failing), { ...BETTY_EMAIL, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(blocked.status).toBe("blocked_duplicate_check_incomplete");
+    expect(blocked.duplicate_check_complete).toBe(false);
+    expect(POSTS(failing)).toHaveLength(0);
+  });
+
+  it("blocks a confirm when the email lookup returns an unusable ID, with phone and name lookups clean", async () => {
+    const draft = await create(quick(provider()), BETTY_EMAIL);
+    const failing = provider({ phoneMatches: [], emailMatches: [{ jnid: " c9 ", email: "betty.lambert@example.com" }], nameMatches: [] });
+    const blocked = await create(quick(failing), { ...BETTY_EMAIL, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(blocked.status).toBe("blocked_duplicate_check_incomplete");
+    expect(blocked.duplicate_check_complete).toBe(false);
+    expect(POSTS(failing)).toHaveLength(0);
+  });
+
+  it("lists every combined phone and name match on a complete draft", async () => {
+    const draft = await create(quick(provider(twelveCombined)), BETTY);
+    expect(draft.status).toBe("draft_not_created");
+    expect(draft.duplicate_check_complete).toBe(true);
+    expect(draft.possible_duplicates).toHaveLength(12);
+    expect(draft.possible_duplicates?.map((row) => row.jnid).sort()).toEqual(["n1", "n2", "n3", "n4", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"]);
+  });
+
+  it.each([
+    ["a match after the tenth is added", { phoneMatches: eightPhone, nameMatches: [...fourName, namedContact("n5")] }],
+    ["a match after the tenth disappears", { phoneMatches: eightPhone, nameMatches: fourName.slice(0, 3) }],
+    ["a match after the tenth is replaced", { phoneMatches: eightPhone, nameMatches: [...fourName.slice(0, 3), namedContact("n9")] }],
+  ])("blocks a confirm when %s, even with allow_duplicate", async (_label, later) => {
+    const draft = await create(quick(provider(twelveCombined)), BETTY);
+    expect(draft.possible_duplicates).toHaveLength(12);
+    const failing = provider(later);
+    const blocked = await create(quick(failing), { ...BETTY, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(blocked.status).toBe("blocked_changed_since_draft");
+    expect(blocked.draft_id).toMatch(/^d[0-9a-f]{8}_[0-9a-f]{32}$/);
+    expect(blocked.draft_id).not.toBe(draft.draft_id);
+    expect(POSTS(failing)).toHaveLength(0);
+  });
+
+  it("creates once when the unchanged combined set returns in a different order, and refuses a replay", async () => {
+    const draft = await create(quick(provider(twelveCombined)), BETTY);
+    expect(draft.possible_duplicates).toHaveLength(12);
+    const later = provider({ phoneMatches: [...eightPhone].reverse(), nameMatches: [...fourName].reverse() });
+    const created = await create(quick(later), { ...BETTY, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(created.status).toBe("created");
+    expect(POSTS(later)).toHaveLength(1);
+    await expect(create(quick(later), { ...BETTY, confirm: true, draft_id: draft.draft_id, allow_duplicate: true })).rejects.toThrow(/already used/);
+    expect(POSTS(later)).toHaveLength(1);
+  });
+
+  it("blocks a confirm when the name page has more rows than requested", async () => {
+    const draft = await create(quick(provider()), BETTY);
+    const oversized = provider({ nameMatches: Array.from({ length: 11 }, (_, i) => namedContact(`n${i + 1}`)) });
+    const blocked = await create(quick(oversized), { ...BETTY, confirm: true, draft_id: draft.draft_id, allow_duplicate: true });
+    expect(blocked.status).toBe("blocked_duplicate_check_incomplete");
+    expect(blocked.duplicate_check_complete).toBe(false);
+    expect(POSTS(oversized)).toHaveLength(0);
   });
 });
 
