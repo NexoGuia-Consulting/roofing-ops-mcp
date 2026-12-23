@@ -192,11 +192,12 @@ lookup and the download.
   2,652 Node tests, so the new cases must fail before the fix.
 - **Docs.** [Draft and confirm](ARCHITECTURE.md#draft-and-confirm).
 
-**Done when**, for jobs and for the three contact lookups, a match with an
-unusable ID blocks the confirmation even with `allow_duplicate`, and adding,
-removing or replacing a match after the tenth returns
-`blocked_changed_since_draft`. Neither sends a POST. A cut list says so. An
-unchanged complete set still allows one approved override.
+**Done when** an unusable ID blocks the confirmation even with
+`allow_duplicate`, for jobs and for each contact lookup. For a complete set of
+job matches or of combined contact matches, adding, removing or replacing an ID
+after the tenth returns `blocked_changed_since_draft`. Neither refusal sends a
+POST. A shortened list says what it leaves out. An unchanged complete set still
+allows one approved override.
 
 ### PR 9. Incomplete reads
 
@@ -234,23 +235,28 @@ F4, Podium reads:
   it too. Add it to both and keep the assertions.
 - **Docs.** [Reading](PODIUM.md#reading).
 
-**Done when** tests cover a short page, empty or not, first or later, for every
-scan above, and HTTP 206 with valid data, HTTP 204, `null` and malformed bodies for
-every Podium read above. None gives a complete result. Valid empty lists stay
-complete, and complete windows keep their `next_since`.
+**Done when** every scan above rejects, or reports as incomplete, a short page
+whose count says that more rows exist, whether it is empty or not, first or
+later. An incomplete work order check blocks the create. An incomplete activity
+window always tells the caller to read the same window again before moving on,
+and a complete one keeps its `next_since`. Every Podium read above rejects HTTP
+206 with valid data, HTTP 204, `null` and malformed bodies, or reports the error
+of that section. A valid last page stays complete, even when empty. A cursor
+still means that more results exist.
 
 ### PR 10. Evaluation evidence
 
 Do not run a model in this PR.
 
-- **F9. Start in** `evals/tasks-selection.json`, `evals/fixtures/selection.json` and
-  `tests/evals-selection.test.ts`. `s08` needs exactly one of `since` and
-  `hours_back`. `s02` needs the first page, then the returned `next_from` in the same
-  order. `s25` needs a first call without a cursor, then the exact `next_cursor` of
-  the fixture. That cursor is a placeholder that the real decoder refuses, so
-  replace it with a valid one. Add a failing trace for each case. Limit the claim
-  about argument checks in `evals/README.md` and `ENGINEERING_NOTES.md` to what is
-  enforced.
+- **F9. Start in** `evals/tasks-selection.json`, `evals/fixtures/selection.json`
+  and `tests/evals-selection.test.ts`. `s08` needs exactly one of `since` and
+  `hours_back`. `s02` needs the first page, then the returned `next_from` in the
+  same order. `s25` needs a first call without a cursor, then the exact
+  `next_cursor` of the fixture with compatible filters. That cursor is a
+  placeholder that the real decoder refuses, so replace it with a valid one. Add
+  a failing trace for each case, including an invented cursor and conflicting
+  filters. Limit the claim about argument checks in `evals/README.md` and
+  `ENGINEERING_NOTES.md` to what is enforced.
 - **F10. Start in** `toolsOfTask` in `scripts/evals/coverage.mjs`. A step that
   accepts several tools requires none of them. Publish both numbers: 49 tools
   named, 41 required by at least one task. Write the expected values in the test
@@ -261,11 +267,12 @@ Do not run a model in this PR.
   look at the requested model only or at the first reported one: refuse different
   reported models within and across files. Every run uses the fixture content that
   was validated and hashed at the start.
-- **F14. Start in** `isInsideRepository` in `run.mjs`. Resolve the nearest existing
-  parent of a new path, follow links and check each transcript file too. A name
-  that starts with two dots is not a parent folder. In `summary.mjs`, validate the
-  whole summary against a strict schema: no source path or file name, no unknown
-  key, and no tier L notes at any depth.
+- **F14. Start in** `isInsideRepository` in `run.mjs`. Resolve the nearest
+  existing parent of a new path, follow links and check each transcript file
+  too. A name that starts with two dots is not a parent folder. In `summary.mjs`
+  and `tests/evals-live.test.ts`, apply one strict schema to generated and
+  committed summaries: no source path or file name, no unknown key, and no tier
+  L notes at any depth.
 - **F16.** Read the company name and the time zone from the business profile.
 - **C1.** Next to the score in the README, say that 38 of the 43 tasks do not check
   the answer and that a second date affected at least 6 passing runs.
@@ -311,8 +318,9 @@ its test in `tests/podium-send-wording.test.ts`, the snapshot and the current si
 - **F17.** In ENGINEERING_NOTES.md, not every client loads the whole catalog, and
   default limits and `limit=0` differ by tool. In TOOLS.md, a `null` cursor can come
   with hidden messages, and file dates include Unix times without a local copy.
-- **F18.** In JOB_SEARCH.md, a repeated partial search costs two requests by default
-  and one with `field=address`.
+- **F18.** In JOB_SEARCH.md, a partial search that reuses the cached list costs
+  two requests by default and one with `field=address`, without counting
+  retries.
 - **F19 and F20.** In DEMO.md, `lead_signals` shows a missing link, not an absent
   customer, and the opt-out answer shows a draft that was not saved.
 - **F21.** In REMOTE_DEPLOY.md and ENGINEERING_NOTES.md, only requests that reach
