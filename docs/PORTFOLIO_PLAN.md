@@ -19,6 +19,11 @@ acceptance check still applies.
 | 4 | P08 offline AI evaluation cases | PRs 1 to 3 are merged | Merged |
 | 5 | P10 interview walkthrough | PR 4 is merged | Merged |
 | 6 | P09 measured model baseline | PR 4 is merged and the maintainer approves the cost | Merged |
+| 7 | R03 F1 and F5 private emails and job files | Now | Ready |
+| 8 | R03 F2 duplicate check | Now | Ready |
+| 9 | R03 F3 and F4 incomplete reads | PR 7 is merged | Waiting |
+| 10 | R03 F9, F10, F11, F14, F16 and C1 evaluation evidence | Now | Ready |
+| 11 | R03 F6, F8, F12, F13, F15, F17 to F21 and C2 to C4 wording, setup and CI | PRs 7 to 10 are merged | Waiting |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
@@ -28,8 +33,16 @@ resume it merges `main` into `plan/pr-3`, rechecks the affected work and
 finishes it.
 
 P09 (a measured model baseline) ran as PR 6. The result is in the
-[measured baseline](../evals/README.md#measured-baseline-tier-s). R03 is
-the one overall review, after P10.
+[measured baseline](../evals/README.md#measured-baseline-tier-s). R03, the one
+overall review, is recorded in
+[issue #34](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/issues/34).
+PRs 7 to 11 are its fixes, in priority order. PRs 7, 8 and 10 can run at the
+same time in separate worktrees. PRs 7 and 9 edit the same file, so they run in
+order. PR 11 comes last because it describes the final behavior.
+
+**For the maintainer (R03 F7).** Turn on private vulnerability reporting in the
+repository settings and check it from another account. `SECURITY.md` already
+sends reporters there. It is a setting, so no PR covers it.
 
 **To start a session,** use this prompt with the row number:
 
@@ -55,9 +68,11 @@ its acceptance check. The open work table shows their state.
 
 ## Briefs
 
-The R02 links hold the acceptance checks. The notes below add what a new session
-would otherwise have to rediscover. They come from reading the code at
-`cea9a9f` and are starting points to confirm with a failing test.
+The notes below add what a new session would otherwise have to rediscover. They
+are starting points to confirm with a failing test. For PRs 1 to 3 the R02 links
+hold the acceptance checks and the notes come from reading the code at
+`cea9a9f`. For PRs 7 to 11 the evidence is in issue #34, the "Done when" lines
+are the acceptance checks and the notes come from `5b206d0`.
 
 ### PR 1. Message eligibility
 
@@ -143,6 +158,138 @@ R02-05, incomplete reads:
   with either of two valid messages and the test accepts only one. Accept
   both and keep the assertion that exactly one PATCH is sent.
 
+### PR 7. Private emails and job files
+
+- **F1. Start in** `src/jobnimbus/job-emails.ts`, `listRecordEmails`, and
+  `src/jobnimbus/recent-activity.ts`, `receivedEmails`. Both hide an email only
+  when `is_private` is exactly `true`.
+- **Direction.** Use `isPrivateFile` from `src/jobnimbus/operational-reads.ts`,
+  under a name that fits both. Only `false`, `null` or a missing mark counts as
+  not private. Count what is hidden in the existing private totals.
+- **F5. Start in** `getJobFile` in `src/jobnimbus/job-file.ts`. It refuses a job
+  only when `is_active` is `false`. Require `true`.
+- A trial of both changes passed all 2,652 Node tests, so the new cases must fail
+  before the fix.
+- **Docs.** The privacy rule in [PERMISSIONS.md](PERMISSIONS.md#job-files).
+
+**Done when** both email paths hide and count every value other than those three,
+and a missing, `null` or malformed `is_active` on the job stops before the file
+lookup and the download.
+
+### PR 8. Duplicate check
+
+- **F2. Start in** `prepareJob` in `src/jobnimbus/job-create.ts` and its
+  counterpart in `src/jobnimbus/contact-create.ts`. Both skip a row without an ID
+  and cut the list to 10 before `createDraftParts` binds it to the approval.
+- **Direction.** A row that cannot be read makes the check incomplete, which
+  already blocks the confirmation. Bind every match to the approval. If the
+  answer still shows 10, add a warning with the total. Check each contact lookup:
+  phone, email and name.
+- A trial that marked these rows incomplete and removed the cut passed all 2,652
+  Node tests, so the new cases must fail before the fix.
+- **Docs.** [Draft and confirm](ARCHITECTURE.md#draft-and-confirm).
+
+**Done when**, for jobs and contacts, a match without an ID blocks the
+confirmation even with `allow_duplicate`, a change in the eleventh match returns
+`blocked_changed_since_draft`, a cut list says so, and none of these cases sends
+a POST.
+
+### PR 9. Incomplete reads
+
+F3, JobNimbus scans:
+
+- **Start in** `scanAll` in `src/jobnimbus/jobs-by-status.ts` and `scan` in
+  `src/jobnimbus/recent-activity.ts`. A short page ends the scan as complete even
+  when its count says that more rows exist.
+- **Direction.** Return that case as incomplete, with its own reason. The callers'
+  warnings say "More than N were found", which would be false here. `scanAll` also
+  serves contacts, tasks, the schedule, the sales report and the partial job
+  search, so check each one. An incomplete job list must not be cached as a
+  complete one.
+- `recentActivity` gives `next_since` for an incomplete window too. Tell the caller
+  to read that window again before moving on.
+- A trial of the scan change passed all 2,652 Node tests.
+
+F4, Podium reads:
+
+- **Start in** `listResult` and `getCall` in `src/podium/client.ts`, and the two
+  reads in `src/podium/unanswered.ts`. Require HTTP 200 for a list or a record, and
+  an identifier in a call. `upsertPreview` is the model.
+- In a trial, 27 tests failed because the fake reads for `unansweredConversations`
+  return no status. Add it to the fakes and keep their assertions.
+- A voicemail that cannot be read stays an error of its section.
+- **Docs.** [Reading](PODIUM.md#reading) and `next_since` in [TOOLS.md](TOOLS.md).
+
+**Done when** no contradictory count, HTTP 206 or empty successful body gives a
+complete result, for each caller of the scans and each Podium list, call and
+conversation read.
+
+### PR 10. Evaluation evidence
+
+Do not run a model in this PR.
+
+- **F9. Start in** `evals/tasks-selection.json` and `tests/evals-selection.test.ts`.
+  Add failing traces: `s08` with both `since` and `hours_back`, `s02` with the same
+  page twice, and `s25` with an invented cursor. `s02` must read from the first
+  page and then from the fixture's `next_from`. `s25` must send the fixture's
+  `next_cursor`.
+- **F10. Start in** `toolsOfTask` in `scripts/evals/coverage.mjs`. A step that
+  accepts several tools requires none of them. Publish both numbers: 49 tools
+  named, 41 required by at least one task. Write the expected values in the test
+  by hand.
+- **F11. Start in** the checks of `scripts/evals/run.mjs`. Compare the exact tool
+  names, and make missing server status, tool listing or first-turn usage an
+  error. Refuse runs that report different models. Use one validated copy of the
+  fixtures for the whole session.
+- **F14. Start in** `isInsideRepository` in the same file. Resolve the real parent
+  of a path that does not exist yet. Validate the whole summary against a strict
+  schema, without the name of the results file.
+- **F16.** Read the company name and the time zone from the business profile.
+- **C1.** Next to the score in the README, say that 38 of the 43 tasks do not check
+  the answer and that a second date affected at least 6 passing runs.
+- **Keep** the published summary as a historical record. A strict schema must
+  still accept it or name the exception. Say in `evals/README.md` that the checks
+  changed after the measurement. In the raw results kept outside Git, all nine
+  runs of `s02`, `s08` and `s25` already used valid arguments and the right next
+  page.
+
+**Done when** each new wrong trace fails, the right ones still pass, coverage
+separates named from required tools, and a test covers each integrity and path
+check.
+
+### PR 11. Wording, setup and CI
+
+Change the documents, not the behavior.
+
+- **F6. Decided by the maintainer:** correct the sentence and keep the block as it
+  is. The block covers the same message: location, channel, recipient, text,
+  subject, contact name and sender name. A different sender name is a different
+  message. Correct rule 5 in [PODIUM.md](PODIUM.md#rules-for-sending),
+  [DEMO.md](DEMO.md#between-takes), [TOOLS.md](TOOLS.md#podium-writes), the
+  `blocked_already_sent` entries and the same claim in
+  [ENGINEERING_NOTES.md](ENGINEERING_NOTES.md#unconfirmed-is-an-outcome).
+- **F8.** In [SECURITY.md](../SECURITY.md#private-data), list what the audit keeps:
+  record IDs, draft IDs and masked recipients. Say that amounts can appear in free
+  text. Correct the same claim in [REMOTE_DEPLOY.md](REMOTE_DEPLOY.md#how-access-works).
+- **F12.** In [AGENT_PLAYBOOK.md](AGENT_PLAYBOOK.md#general-rules), rule 1: every
+  draft needs approval of that draft. In PODIUM.md, the client keeps the card's
+  helper tools from the model. The server cannot tell who called them.
+- **F13.** In TOOLS.md, say that a create continues with a warning when the account
+  settings cannot be read, and that JobNimbus then checks the names.
+- **F15.** Require Node 22.12 or later in the 22 line, or 24 or later, in
+  `package.json`, the README, DEMO.md and REMOTE_DEPLOY.md.
+- **F17 to F21.** Correct each sentence named in the issue.
+- **C2.** Add a status line at the top of [R01.md](R01.md) and [R02.md](R02.md):
+  findings merged, text kept as written.
+- **C3.** Add a short `CONTRIBUTING.md` for a person without the models that
+  `AGENTS.md` names: setup, checks, fictional data and what a PR needs.
+- **C4.** Run `verify` in CI. Keep the job name `check`, because the branch rule
+  requires it. Update [SECURITY.md](../SECURITY.md#dependency-audits).
+
+**Done when** each sentence matches the code it describes, a clean install works on
+the lowest Node version the documents accept, and CI runs the build and the three
+smoke profiles.
+
 ### P08. Evaluate the assistant's choices
 
 Extend the Tier S tasks ([guide](../evals/README.md)) with a note containing an
@@ -201,6 +348,10 @@ checkout. Fixes go in separate PRs.
 
 **Done when** each perspective has a verdict with evidence and every public
 claim matches its evidence. Record the results in an issue or the final PR.
+
+**Result.** Assessed at `5b206d0` in
+[issue #34](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/issues/34). The
+claims do not all match yet. PRs 7 to 11 and the F7 setting close that gap.
 
 ## Completed
 
