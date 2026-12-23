@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { JobNimbusClient } from "../jobnimbus/client.js";
 import { safeJobNimbusErrorMessage } from "../jobnimbus/errors.js";
 import { normalizePhone, type PodiumClient } from "./client.js";
-import { PodiumApiError, safePodiumErrorMessage } from "./errors.js";
+import { MissingResourceError, PodiumApiError, safePodiumErrorMessage } from "./errors.js";
 import { JNID_ATTRIBUTE_LABEL, jobnimbusJnidFromAttributes, readJobNimbusContactLink, type JobNimbusLinkStatus } from "./lead-signals.js";
 import type { LeadSource } from "../jobnimbus/lead-source.js";
 
@@ -37,7 +37,7 @@ export async function customer360(input: Customer360Input, jobnimbus: JobNimbusC
         try {
           return { status: "ok", data: (await podium.getContact(identifier)).contact };
         } catch (error) {
-          if (error instanceof PodiumApiError && error.status === 404) continue;
+          if (error instanceof MissingResourceError) continue;
           lastError = error;
         }
       }

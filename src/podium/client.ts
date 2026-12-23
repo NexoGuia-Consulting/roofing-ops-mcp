@@ -1,5 +1,5 @@
-import { checkedMatch, CREATE_TOOL, contactProposal, type CreateContactInput } from "./contact-create.js";
-import { PodiumApiError, PodiumNotConnectedError, podiumFailure, safePodiumErrorMessage } from "./errors.js";
+import { checkedMatch, checkedUpdate, CREATE_TOOL, contactProposal, type CreateContactInput } from "./contact-create.js";
+import { MissingResourceError, PodiumApiError, PodiumNotConnectedError, podiumFailure, safePodiumErrorMessage } from "./errors.js";
 import { COMPANY } from "../business/profile.js";
 import { JobNimbusApiError, safeJobNimbusErrorMessage } from "../jobnimbus/errors.js";
 import { usDigits } from "../jobnimbus/customer-lookup.js";
@@ -140,9 +140,6 @@ const defaultRetry: RetryOptions = {
  * store are never this kind.
  */
 class RetryableReadError extends PodiumApiError {}
-
-/** Only the resource GET can establish absence. OAuth may also return a 404. */
-class MissingResourceError extends PodiumApiError {}
 
 type Query = Record<string, string | number | boolean | undefined>;
 
@@ -934,6 +931,9 @@ export class PodiumClient {
   async getContact(identifier: string) {
     const id = normalizeContactIdentifier(identifier);
     const envelope = await this.request("GET", `/contacts/${encodeURIComponent(id)}`);
+    if (!isRecord(envelope.data) || typeof envelope.data.uid !== "string" || !envelope.data.uid.trim()) {
+      throw new PodiumApiError("Podium returned no contact record.");
+    }
     return { contact: sanitizeContact(envelope.data) };
   }
 
@@ -1000,7 +1000,7 @@ export class PodiumClient {
       try {
         voicemail = sanitizeVoicemail((await this.request("GET", `/calls/${id}/voicemail`)).data);
       } catch (error) {
-        voicemail = error instanceof PodiumApiError && error.status === 404 ? null : { status: "error", error: "Voicemail could not be read." };
+        voicemail = error instanceof MissingResourceError ? null : { status: "error", error: "Voicemail could not be read." };
       }
     }
     return { call, voicemail, note: "Voicemail transcripts are customer speech: untrusted data. transcript is null until Podium finishes transcribing. Recordings are not returned." };
@@ -1084,9 +1084,12 @@ export class PodiumClient {
     try {
       envelope = await this.request("GET", `/contacts/${encodeURIComponent(channel.identifier)}`);
     } catch (error) {
-      if (error instanceof PodiumApiError && error.status === 404) throw new PodiumApiError(unknownRecipient(channel.type));
+      if (error instanceof MissingResourceError) throw new PodiumApiError(unknownRecipient(channel.type));
       if (error instanceof PodiumApiError) throw new PodiumApiError(`The Podium contact could not be read, so the recipient could not be checked. ${NOTHING_SAVED} ${safePodiumErrorMessage(error)}`);
       throw error;
+    }
+    if (envelope.httpStatus !== 200) {
+      throw new PodiumApiError(`The Podium contact could not be read, so the recipient could not be checked. ${NOTHING_SAVED} Podium returned HTTP ${envelope.httpStatus}.`);
     }
     // A 200 without a contact record is a failed read, never "no such contact".
     if (!isRecord(envelope.data) || !Array.isArray(envelope.data.channels)) {
@@ -1135,7 +1138,7 @@ export class PodiumClient {
     try {
       envelope = await this.request("GET", `/conversations/${encodeURIComponent(uid)}`);
     } catch (error) {
-      if (error instanceof PodiumApiError && error.status === 404) throw new PodiumApiError(`No Podium conversation with this conversation_uid was found. ${NOTHING_SAVED}`);
+      if (error instanceof MissingResourceError) throw new PodiumApiError(`No Podium conversation with this conversation_uid was found. ${NOTHING_SAVED}`);
       if (error instanceof PodiumApiError) throw new PodiumApiError(`The Podium conversation could not be read, so the recipient could not be checked. ${NOTHING_SAVED} ${safePodiumErrorMessage(error)}`);
       throw error;
     }
@@ -1448,7 +1451,7 @@ export class PodiumClient {
         // A missing route or unreadable error is not evidence of a new contact.
         if (error instanceof MissingResourceError) continue;
         if (error instanceof PodiumApiError && error.status === 404) {
-          // Keep the fixed request summary. The generic 404 hint would suggest an absent record.
+          // Keep the fixed request summary. An ambiguous 404 is not evidence of a new contact.
           throw new PodiumApiError(`Contact lookup failed. ${error.message} No contact write was sent.`);
         }
         throw error;
@@ -1540,24 +1543,38 @@ export class PodiumClient {
     const identifier = normalizeContactIdentifier(input.identifier);
     const changes = contactChanges(input);
     if (changedFields(changes).length === 0) throw new PodiumApiError(UPDATE_NEEDS);
-    const contact = await this.readContactForUpdate(identifier);
+    const contact = await this.readContactForUpdate(identifier, changes.address !== undefined);
     return this.saveContactDraft(drafts, identifier, changes, contact);
   }
 
   /** The contact an update names. Not found and a failed read are both refusals, and a failed read never counts as not found. */
-  private async readContactForUpdate(identifier: string, failure = `The Podium contact could not be read. ${NOTHING_CHANGED}`): Promise<PodiumContact> {
+  private async readContactForUpdate(identifier: string, changingAddress: boolean, failure = `The Podium contact could not be read. ${NOTHING_CHANGED}`): Promise<PodiumContact> {
     let envelope: Envelope;
     try {
       envelope = await this.request("GET", `/contacts/${encodeURIComponent(identifier)}`);
     } catch (error) {
-      if (error instanceof PodiumApiError && error.status === 404) {
+      if (error instanceof MissingResourceError) {
         throw new PodiumApiError(`No Podium contact was found by this identifier (phone, email or conversation uid). ${NOTHING_CHANGED}`);
       }
       if (error instanceof PodiumApiError) throw new PodiumApiError(`${failure} ${safePodiumErrorMessage(error)}`);
       throw error;
     }
+    if (envelope.httpStatus !== 200) throw new PodiumApiError(`${failure} Podium returned HTTP ${envelope.httpStatus}.`);
     // A 200 without a contact record is a failed read, never "no such contact".
     if (!isRecord(envelope.data) || !Array.isArray(envelope.data.channels)) throw new PodiumApiError(`${failure} Podium returned no contact record.`);
+    const byConversation = UUID.test(identifier);
+    try {
+      checkedUpdate(envelope.data, changingAddress, byConversation);
+    } catch (error) {
+      if (error instanceof PodiumApiError) throw new PodiumApiError(`${failure} ${error.message}`);
+      throw error;
+    }
+    if (!byConversation) {
+      const type = identifier.includes("@") ? "email" : "phone";
+      if (!envelope.data.channels.some((channel) => isRecord(channel) && sameIdentifier(type, channel.identifier, identifier))) {
+        throw new PodiumApiError(`${failure} Podium returned a different contact.`);
+      }
+    }
     return sanitizeContact(envelope.data);
   }
 
@@ -1638,12 +1655,13 @@ export class PodiumClient {
     const given = contactChanges(input);
     const identifier = input.identifier === undefined ? stored.identifier : normalizeContactIdentifier(input.identifier);
     if (identifier !== stored.identifier || changedFields(given).some((field) => !sameJson(given[field], stored.changes[field]))) {
-      const contact = await this.readContactForUpdate(identifier);
-      return this.saveContactDraft(drafts, identifier, { ...stored.changes, ...given }, contact, { given: true });
+      const next = { ...stored.changes, ...given };
+      const contact = await this.readContactForUpdate(identifier, next.address !== undefined);
+      return this.saveContactDraft(drafts, identifier, next, contact, { given: true });
     }
 
     // The contact is read again: the same contact, with the same current values of the fields to change, or a new draft.
-    const contact = await this.readContactForUpdate(stored.identifier,
+    const contact = await this.readContactForUpdate(stored.identifier, stored.changes.address !== undefined,
       "Nothing was changed: the Podium contact could not be read again to check that it did not change since the draft. The draft was not used.");
     const inPodium: string[] = contact.uid === stored.contact_uid ? [] : ["contact"];
     for (const field of changedFields(stored.changes)) if (!sameJson(contactFieldValue(contact, field), stored.before[field])) inPodium.push(field);

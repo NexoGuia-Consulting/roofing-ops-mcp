@@ -335,7 +335,7 @@ describe("Podium tools over the remote MCP handler", () => {
   });
 
   /** Podium's answer to a contact read for podium_update_contact (invented data). */
-  const updateContact = (email = "ana@old.example") => json({ data: { uid: "pc1", name: "Ana B", channels: [{ type: "phone", identifier: "+15555550100" }, { type: "email", identifier: email }] }, metadata: {} });
+  const updateContact = (email = "ana@old.example") => json({ data: { uid: "pc1", name: "Ana B", channels: [{ type: "phone", identifier: "+15555550100" }, { type: "email", identifier: email }], locations: [{ uid: "11111111-1111-4111-8111-111111111111" }] }, metadata: {} });
   const UPDATE = { identifier: "+15555550100", email: "ana.private@new.example" };
 
   it("stores a podium_update_contact draft for the signed-in coworker, applies it with only confirm and draft_id, and audits no value", async () => {

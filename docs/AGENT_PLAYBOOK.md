@@ -56,6 +56,8 @@ A contact by the number shown in JobNimbus is `jobnimbus_find_contacts` with
 1. Call `podium_unanswered_conversations`. Follow `next_cursor` when present.
    Keep track of `could_not_check` across pages. If `complete` is `false`
    with no cursor, report the uncertainty even when nobody is listed as waiting.
+   A row with reason `unreadable_row` may have no conversation uid; check it
+   in Podium.
 2. Read the one that matters with `podium_get_conversation`. If
    `messages.hidden_in_page` is above zero, follow `next_step` to read the rest.
 3. Use `lead_signals` to find the JobNimbus contact, then look at the job if
@@ -118,6 +120,8 @@ For an edit, a new phone or email changes where future messages go.
 3. After approval, call again with `confirm=true` and the `draft_id`.
 4. Podium applies the change a moment later. Read it back with
    `podium_get_contact`.
+5. If the server refuses the draft or the confirm because the contact
+   record is incomplete or over its limits, make the change in Podium.
 
 ## Create a contact or a job
 
