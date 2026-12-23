@@ -21,6 +21,7 @@
     "smoke": "node scripts/smoke.mjs",
     "smoke:ops": "OPS_MCP_SMOKE_PROFILE=ops node scripts/smoke.mjs",
     "smoke:demo": "node scripts/demo-smoke.mjs",
+    "demo:walkthrough": "node scripts/demo-walkthrough.mjs",
     "test": "vitest run tests",
     "test:watch": "vitest",
     "test:workers": "vitest run --config vitest.workers.config.ts",
