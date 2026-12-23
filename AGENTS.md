@@ -18,8 +18,10 @@ a fictional company, Summit Roofing Co. Start with [README.md](README.md) and
 One author, one independent reviewer, one record. The open work is in the
 [plan](docs/PORTFOLIO_PLAN.md).
 
-1. **Prepare.** Claude Code coordinates. It branches from current
-   `origin/main` and turns the plan entry into a prompt with acceptance checks.
+1. **Prepare.** Claude Code coordinates. It checks for an open PR on the same
+   plan row, branches from current `origin/main` in its own worktree and turns
+   the brief into a prompt with acceptance checks. A draft PR, opened with the
+   first commit, shows other sessions that the row is taken.
 2. **Implement.** Cursor writes a failing offline test, then the fix and the
    related docs. The regression test stays with the fix. Changes to writes,
    permissions or storage also test failure paths, concurrent requests, user
