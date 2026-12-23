@@ -116,6 +116,58 @@ describe("ops_customer_360", () => {
     expect(partial.podium.contact).toMatchObject({ status: "not_found" });
   });
 
+  it.each([
+    ["route_not_found", () => json({ code: "route_not_found" }, 404)],
+    ["a non-JSON body", () => new Response("not json", { status: 404 })],
+    ["resource_not_found with record data", () => json({ code: "resource_not_found", data: { uid: "p1" } }, 404)],
+  ] as const)("reports an ambiguous Podium 404 (%s) as a section error, not not_found", async (_case, answer) => {
+    const jnFetch = vi.fn<typeof fetch>().mockResolvedValue(json({ count: 0, results: [] }));
+    const { jobnimbus, podium } = await clients(jnFetch, vi.fn<typeof fetch>().mockImplementation(async () => answer()));
+    const result = await customer360({ phone: "5555550146" }, jobnimbus, podium);
+    expect(result.podium.contact).toMatchObject({ status: "error" });
+    expect(JSON.stringify(result.podium.contact)).not.toMatch(/did not find|does not exist/i);
+  });
+
+  it("reports an error when the phone lookup is ambiguous and the email is missing", async () => {
+    const jnFetch = vi.fn<typeof fetch>().mockResolvedValue(json({ count: 0, results: [] }));
+    const podiumFetch = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ code: "route_not_found" }, 404))
+      .mockResolvedValueOnce(json({ code: "resource_not_found" }, 404));
+    const { jobnimbus, podium } = await clients(jnFetch, podiumFetch);
+    const result = await customer360({ phone: "5555550146", email: "nora@example.com" }, jobnimbus, podium);
+    expect(result.podium.contact).toMatchObject({ status: "error" });
+  });
+
+  it("reports not_found when both the phone and the email are missing", async () => {
+    const jnFetch = vi.fn<typeof fetch>().mockResolvedValue(json({ count: 0, results: [] }));
+    const { jobnimbus, podium } = await clients(jnFetch, vi.fn<typeof fetch>().mockImplementation(async () => json({ code: "resource_not_found" }, 404)));
+    const result = await customer360({ phone: "5555550146", email: "nora@example.com" }, jobnimbus, podium);
+    expect(result.podium.contact).toEqual({ status: "not_found" });
+  });
+
+  it("reports a token renewal 404 as a section error, not not_found", async () => {
+    const store = new PodiumTokenStore(new MemoryKv(), KEY);
+    await store.save({ access_token: "a", refresh_token: "r", expires_at: Date.now() - 1, connected_by: "x", connected_at: "y" });
+    const podiumFetch = vi.fn<typeof fetch>().mockImplementation(async (url) => String(url).includes("/oauth/token")
+      ? json({ code: "resource_not_found" }, 404)
+      : json({ data: { uid: "p1" }, metadata: {} }));
+    const podium = new PodiumClient({
+      tokens: new PodiumTokenManager(store, { clientId: "c", clientSecret: "s", redirectUri: "https://x/podium/callback", timeoutMs: 1_000 }, podiumFetch),
+      store, fetchImplementation: podiumFetch, timeoutMs: 1_000, maxResponseBytes: 65_536,
+    });
+    const jobnimbus = new JobNimbusClient(config, vi.fn<typeof fetch>().mockResolvedValue(json({ count: 0, results: [] })));
+    const result = await customer360({ phone: "5555550146" }, jobnimbus, podium);
+    expect(result.podium.contact).toMatchObject({ status: "error" });
+    expect(JSON.stringify(result.podium.contact)).not.toMatch(/did not find|does not exist/i);
+  });
+
+  it("reports a 200 without a contact record as a section error", async () => {
+    const jnFetch = vi.fn<typeof fetch>().mockResolvedValue(json({ count: 0, results: [] }));
+    const { jobnimbus, podium } = await clients(jnFetch, vi.fn<typeof fetch>().mockResolvedValue(json({ data: { name: "Nora", channels: [] }, metadata: {} })));
+    const result = await customer360({ phone: "5555550146" }, jobnimbus, podium);
+    expect(result.podium.contact).toMatchObject({ status: "error", error: expect.stringMatching(/no contact record/) });
+  });
+
   it("requires a phone or email", async () => {
     const { jobnimbus, podium } = await clients(vi.fn<typeof fetch>(), vi.fn<typeof fetch>());
     await expect(customer360({}, jobnimbus, podium)).rejects.toThrow(/phone or email/);
@@ -256,7 +308,7 @@ describe("ops_customer_360 lead source", () => {
       expect(jnFetch).toHaveBeenCalledTimes(2);
       expect(result.podium.jobnimbus_link).toBeNull();
 
-      const noContact = vi.fn<typeof fetch>().mockResolvedValue(json({ code: "not_found" }, 404));
+      const noContact = vi.fn<typeof fetch>().mockResolvedValue(json({ code: "resource_not_found" }, 404));
       const jn2 = vi.fn<typeof fetch>().mockResolvedValueOnce(json(contactsWith("c1abcd"))).mockResolvedValueOnce(json(noJobs));
       const second = await clients(jn2, noContact);
       const missing = await customer360({ phone: "5555550146" }, second.jobnimbus, second.podium);

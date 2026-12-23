@@ -215,8 +215,33 @@ and processing. Independently approved drafts can each issue a POST.
 Even a preview with no match cannot guarantee a new record. If an
 overwrite would be unacceptable, do not confirm.
 
+## Contact updates
+
+`podium_update_contact` reads the contact by phone, email or conversation
+uid before it stores a draft, and again before it confirms. Both reads
+need HTTP 200 and a complete record: a uid, a name (text or null), at
+most 20 channels, and at most 50 locations with valid uids. A channel
+may omit its type; if a type is present it is at most 32 characters.
+Every channel needs an identifier of at most 256 characters. When the
+lookup is a phone or email, one channel of the record must be that
+identifier. An empty channel list is accepted only for a conversation
+uid. The address is checked only when the update changes it: the field
+must be present, `null` means no address, and an object needs at least
+one recognized field within the length limits.
+
+A missing, incomplete or over-limit record is refused. The contact must
+then be edited in Podium. A record that is not the contact named by the
+identifier is also refused. A refused draft is not stored. A refused
+confirm sends no PATCH, writes no audit row and leaves the draft unused,
+so the same draft can still apply once a later read is complete and
+unchanged.
+
 ## Reading
 
+- Only a resource GET that answers 404 with `resource_not_found` and no
+  record data counts as a missing record. Any other 404, including
+  another code, an unreadable body, a write or token renewal, does not
+  show whether the record exists.
 - Podium has no search by name. Contacts are found by phone, email or
   conversation.
 - Message bodies are cut at 1,000 characters and voicemail transcripts at

@@ -501,7 +501,7 @@ describe("Podium writes are never retried", () => {
   it("sends a PATCH exactly once on 503 and marks it unconfirmed", async () => {
     const { store } = await connected();
     const drafts = d1DraftStore(new MemoryDraftDb(), KEY, "ops@summit-roofing.example");
-    const contact = () => json({ data: { uid: "c1", name: "Ana", channels: [{ type: "phone", identifier: "+15555550100" }] }, metadata: {} });
+    const contact = () => json({ data: { uid: "c1", name: "Ana", channels: [{ type: "phone", identifier: "+15555550100" }], locations: [{ uid: LOCATION }] }, metadata: {} });
     const draftFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(contact());
     const { draft_id: draftId } = await podiumWith(draftFetch, store, undefined, undefined, undefined, undefined, drafts).updateContact({ identifier: "+15555550100", name: "Ana B" }) as { draft_id: string };
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(contact()).mockImplementation(() => fail(503));
@@ -1804,6 +1804,265 @@ describe("podium_update_contact on stored drafts", () => {
     expect(safePodiumErrorMessage(result)).toMatch(/unconfirmed/);
     expect(methods(fetchMock)).toEqual(["GET", "PATCH"]);
     expect(safePodiumErrorMessage((await confirmed(draftId, drafts)).result)).toMatch(/already used at/);
+  });
+
+  const INCOMPLETE = /incomplete or over the limits this server can compare/;
+  const DIFFERENT = /Podium returned a different contact/;
+  const MISSING_WORDING = /did not find|not found|does not exist/i;
+  const phoneAt = (n: number) => `+1555555${String(100 + n).padStart(4, "0")}`;
+  const manyChannels = (count: number) => Array.from({ length: count }, (_, index) => ({ type: "phone", identifier: index === 0 ? "+15555550100" : phoneAt(index) }));
+  const manyLocations = (count: number) => Array.from({ length: count }, (_, index) => ({ uid: `loc-${index + 1}` }));
+  const incompleteCases: Array<[string, Record<string, unknown> | (() => Response), RegExp]> = [
+    ["a missing uid", { uid: undefined }, INCOMPLETE],
+    ["a missing name", { name: undefined }, INCOMPLETE],
+    ["missing locations", { locations: undefined }, INCOMPLETE],
+    ["21 channels", { channels: manyChannels(21) }, INCOMPLETE],
+    ["51 locations", { locations: manyLocations(51) }, INCOMPLETE],
+    ["an over-long identifier", { channels: [{ type: "phone", identifier: "+15555550100" }, { type: "email", identifier: `${"a".repeat(250)}@old.example` }] }, INCOMPLETE],
+    ["a 257-character identifier that is 256 after trimming", { channels: [{ type: "phone", identifier: "+15555550100" }, { type: "facebook", identifier: `${"x".repeat(256)} ` }] }, INCOMPLETE],
+    ["a channel without an identifier", { channels: [{ type: "phone", identifier: "+15555550100" }, { type: "email" }] }, INCOMPLETE],
+    ["HTTP 206", () => json({ data: contactRecord(), metadata: {} }, 206), /could not be read.*Podium returned HTTP 206/],
+    ["a different contact", { channels: [{ type: "phone", identifier: "+15555550199" }] }, DIFFERENT],
+  ];
+  const answerOf = (overrides: Record<string, unknown> | (() => Response)) => typeof overrides === "function" ? overrides() : contactAnswer(overrides);
+
+  it.each(incompleteCases)("refuses a draft when Podium returns %s, stores nothing, and never PATCHes", async (_case, overrides, message) => {
+    const db = new MemoryDraftDb();
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => answerOf(overrides));
+    const error = await (await clientWith(fetchMock, draftsFor(db))).updateContact(CHANGE).catch((caught) => caught);
+    expect(safePodiumErrorMessage(error)).toMatch(message);
+    expect(safePodiumErrorMessage(error)).not.toMatch(MISSING_WORDING);
+    expect(safePodiumErrorMessage(error)).not.toMatch(/Ana B|\+15555550199|old\.example/);
+    expect(methods(fetchMock).every((method) => method === "GET")).toBe(true);
+    expect(db.rows.size).toBe(0);
+  });
+
+  it.each(incompleteCases)("refuses a confirm when Podium returns %s, leaves the draft unused, and applies it once the read is complete", async (_case, overrides, message) => {
+    const db = new MemoryDraftDb();
+    const { draftId, drafts } = await drafted(CHANGE, draftsFor(db));
+    const { result, fetchMock, calls } = await confirmed(draftId, drafts, {}, answerOf(overrides));
+    expect(safePodiumErrorMessage(result)).toMatch(/The draft was not used/);
+    expect(safePodiumErrorMessage(result)).toMatch(message);
+    expect(safePodiumErrorMessage(result)).not.toMatch(MISSING_WORDING);
+    expect(methods(fetchMock)).toEqual(["GET"]);
+    expect(calls).toHaveLength(0);
+    expect(db.rows.get(draftId)).toMatchObject({ used_at: null });
+    const applied = await confirmed(draftId, drafts);
+    expect(applied.result).toMatchObject({ status: "accepted" });
+    expect(methods(applied.fetchMock)).toEqual(["GET", "PATCH"]);
+    expect(applied.calls).toHaveLength(1);
+  });
+
+  it.each([
+    ["a missing address", { address: undefined }],
+    ["an address with an over-long line", { address: { addressLine1: "x".repeat(513), city: "Testville" } }],
+  ] as const)("refuses a draft and a confirm that edit the address when Podium returns %s", async (_case, overrides) => {
+    const change = { identifier: "+15555550100", address: { city: "Newtown" } };
+    const db = new MemoryDraftDb();
+    const draftError = await (await clientWith(vi.fn<typeof fetch>().mockResolvedValueOnce(contactAnswer(overrides)), draftsFor(db))).updateContact(change).catch((caught) => caught);
+    expect(safePodiumErrorMessage(draftError)).toMatch(INCOMPLETE);
+    expect(db.rows.size).toBe(0);
+
+    const { draftId, drafts } = await drafted(change, draftsFor(db));
+    const refused = await confirmed(draftId, drafts, {}, contactAnswer(overrides));
+    expect(safePodiumErrorMessage(refused.result)).toMatch(/The draft was not used/);
+    expect(safePodiumErrorMessage(refused.result)).toMatch(INCOMPLETE);
+    expect(methods(refused.fetchMock)).toEqual(["GET"]);
+    expect(refused.calls).toHaveLength(0);
+    expect(db.rows.get(draftId)).toMatchObject({ used_at: null });
+    expect((await confirmed(draftId, drafts)).result).toMatchObject({ status: "accepted" });
+  });
+
+  it("blocks a confirm when a 21st phone was added after the draft, and PATCHes once when 20 channels and 50 locations are unchanged", async () => {
+    const twenty = { channels: manyChannels(20), locations: manyLocations(50) };
+    const db = new MemoryDraftDb();
+    const { draftId, drafts } = await drafted({ identifier: "+15555550100", name: "Ana C" }, draftsFor(db), contactAnswer(twenty));
+    const blocked = await confirmed(draftId, drafts, {}, contactAnswer({ channels: manyChannels(21), locations: manyLocations(50) }));
+    expect(safePodiumErrorMessage(blocked.result)).toMatch(INCOMPLETE);
+    expect(methods(blocked.fetchMock)).toEqual(["GET"]);
+    expect(blocked.calls).toHaveLength(0);
+    expect(db.rows.get(draftId)).toMatchObject({ used_at: null });
+    const applied = await confirmed(draftId, drafts, {}, contactAnswer(twenty));
+    expect(applied.result).toMatchObject({ status: "accepted" });
+    expect(methods(applied.fetchMock)).toEqual(["GET", "PATCH"]);
+  });
+
+  it.each([
+    ["missing", { address: undefined }],
+    ["odd", { address: { street: "Fictional Lane" } }],
+  ] as const)("does not block a name change when an unedited address is %s", async (_case, overrides) => {
+    const { draftId, drafts } = await drafted({ identifier: "+15555550100", name: "Ana C" }, draftsFor(), contactAnswer(overrides));
+    const { result, fetchMock } = await confirmed(draftId, drafts, {}, contactAnswer(overrides));
+    expect(result).toMatchObject({ status: "accepted" });
+    expect(methods(fetchMock)).toEqual(["GET", "PATCH"]);
+  });
+});
+
+describe("ambiguous Podium 404s are failed reads, not missing records", () => {
+  const MISSING_WORDING = /did not find|does not exist/i;
+  const missing = () => json({ code: "resource_not_found" }, 404);
+  const ambiguous: Array<[string, () => Response]> = [
+    ["route_not_found", () => json({ code: "route_not_found" }, 404)],
+    ["a non-JSON body", () => new Response("not json", { status: 404 })],
+    ["resource_not_found with record data", () => json({ code: "resource_not_found", data: { uid: "c1", channels: [{ type: "phone", identifier: "+15555550100" }] } }, 404)],
+  ];
+  const draftsFor = (db = new MemoryDraftDb()) => d1DraftStore(db, KEY, "ops@summit-roofing.example");
+  const clientWith = async (fetchMock: typeof fetch, drafts?: PendingDraftStore, expired = false) => {
+    const now = Date.now();
+    const { store } = await connected(expired ? { expires_at: now - 1 } : {}, now);
+    return podiumWith(fetchMock, store, undefined, () => now, undefined, undefined, drafts);
+  };
+  const token404 = () => vi.fn<typeof fetch>().mockImplementation(async (url) => String(url).includes("/oauth/token") ? json({ code: "resource_not_found" }, 404) : json({ data: {}, metadata: {} }));
+  const contactRecord = () => ({
+    uid: "c1", name: "Ana B", channels: [{ type: "phone", identifier: "+15555550100" }, { type: "email", identifier: "ana@old.example" }],
+    locations: [{ uid: LOCATION }],
+  });
+  const contactAnswer = () => json({ data: contactRecord(), metadata: {} });
+  const CHANGE = { identifier: "+15555550100", email: "ana@new.example" };
+
+  it.each([
+    ["a missing record", async () => {
+      const { store } = await connected();
+      return podiumWith(vi.fn<typeof fetch>().mockResolvedValue(missing()), store).getContact("+15555550100").catch((caught) => caught);
+    }, "Podium did not find that record (404). Check the exact uid, phone (+15555555555) or email. Podium error code=resource_not_found."],
+    ["route_not_found", async () => {
+      const { store } = await connected();
+      return podiumWith(vi.fn<typeof fetch>().mockResolvedValue(json({ code: "route_not_found" }, 404)), store).getContact("+15555550100").catch((caught) => caught);
+    }, /Podium answered HTTP 404.*does not show whether the record exists.*route_not_found/],
+    ["a non-JSON 404 body", async () => {
+      const { store } = await connected();
+      return podiumWith(vi.fn<typeof fetch>().mockResolvedValue(new Response("not json", { status: 404 })), store).getContact("+15555550100").catch((caught) => caught);
+    }, /Podium answered HTTP 404.*does not show whether the record exists/],
+    ["a token renewal 404", async () => {
+      const now = Date.now();
+      const { store } = await connected({ expires_at: now - 1 }, now);
+      return podiumWith(token404(), store, undefined, () => now).getContact("+15555550100").catch((caught) => caught);
+    }, /Podium answered HTTP 404.*does not show whether the record exists/],
+  ] as const)("words %s in safePodiumErrorMessage", async (_case, run, message) => {
+    const text = safePodiumErrorMessage(await run());
+    if (typeof message === "string") expect(text).toBe(message);
+    else {
+      expect(text).toMatch(message);
+      expect(text).not.toMatch(MISSING_WORDING);
+    }
+  });
+
+  it.each(ambiguous)("does not treat %s as a missing contact on an update draft or confirm", async (_case, answer) => {
+    const db = new MemoryDraftDb();
+    const drafts = draftsFor(db);
+    const draftError = await (await clientWith(vi.fn<typeof fetch>().mockImplementation(async () => answer()), drafts)).updateContact(CHANGE).catch((caught) => caught);
+    expect(safePodiumErrorMessage(draftError)).toMatch(/could not be read/);
+    expect(safePodiumErrorMessage(draftError)).not.toMatch(MISSING_WORDING);
+    expect(db.rows.size).toBe(0);
+
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(contactAnswer());
+    const { draft_id: draftId } = await (await clientWith(fetchMock, drafts)).updateContact(CHANGE) as { draft_id: string };
+    const confirmError = await (await clientWith(vi.fn<typeof fetch>().mockImplementation(async () => answer()), drafts)).updateContact({ confirm: true, draft_id: draftId }).catch((caught) => caught);
+    expect(safePodiumErrorMessage(confirmError)).toMatch(/The draft was not used/);
+    expect(safePodiumErrorMessage(confirmError)).not.toMatch(MISSING_WORDING);
+    expect(db.rows.get(draftId)).toMatchObject({ used_at: null });
+  });
+
+  it("keeps a real resource_not_found as a missing contact on an update draft and confirm", async () => {
+    const db = new MemoryDraftDb();
+    const drafts = draftsFor(db);
+    const draftError = await (await clientWith(vi.fn<typeof fetch>().mockResolvedValue(missing()), drafts)).updateContact(CHANGE).catch((caught) => caught);
+    expect(safePodiumErrorMessage(draftError)).toBe("No Podium contact was found by this identifier (phone, email or conversation uid). Nothing was saved or changed.");
+    const { draft_id: draftId } = await (await clientWith(vi.fn<typeof fetch>().mockResolvedValueOnce(contactAnswer()), drafts)).updateContact(CHANGE) as { draft_id: string };
+    const confirmError = await (await clientWith(vi.fn<typeof fetch>().mockResolvedValue(missing()), drafts)).updateContact({ confirm: true, draft_id: draftId }).catch((caught) => caught);
+    expect(safePodiumErrorMessage(confirmError)).toBe("No Podium contact was found by this identifier (phone, email or conversation uid). Nothing was saved or changed.");
+  });
+
+  it("does not treat a token renewal 404 as a missing contact on an update draft or confirm", async () => {
+    const db = new MemoryDraftDb();
+    const drafts = draftsFor(db);
+    const draftError = await (await clientWith(token404(), drafts, true)).updateContact(CHANGE).catch((caught) => caught);
+    expect(safePodiumErrorMessage(draftError)).toMatch(/could not be read/);
+    expect(safePodiumErrorMessage(draftError)).not.toMatch(MISSING_WORDING);
+    expect(db.rows.size).toBe(0);
+
+    const { draft_id: draftId } = await (await clientWith(vi.fn<typeof fetch>().mockResolvedValueOnce(contactAnswer()), drafts)).updateContact(CHANGE) as { draft_id: string };
+    const confirmError = await (await clientWith(token404(), drafts, true)).updateContact({ confirm: true, draft_id: draftId }).catch((caught) => caught);
+    expect(safePodiumErrorMessage(confirmError)).toMatch(/The draft was not used/);
+    expect(safePodiumErrorMessage(confirmError)).not.toMatch(MISSING_WORDING);
+    expect(db.rows.get(draftId)).toMatchObject({ used_at: null });
+  });
+
+  it.each(ambiguous)("does not treat %s as an unknown recipient or a missing conversation", async (_case, answer) => {
+    const drafts = draftsFor();
+    const contactError = await (await clientWith(vi.fn<typeof fetch>().mockImplementation(async () => answer()), drafts))
+      .sendMessage({ location_uid: LOCATION, channel_type: "phone", to: "+15555550100", body: "Hello" }).catch((caught) => caught);
+    expect(safePodiumErrorMessage(contactError)).toMatch(/could not be read, so the recipient could not be checked/);
+    expect(safePodiumErrorMessage(contactError)).not.toMatch(/No Podium contact has this phone/);
+
+    const conversationError = await (await clientWith(vi.fn<typeof fetch>().mockImplementation(async () => answer()), drafts))
+      .sendMessage({ conversation_uid: CONVERSATION, body: "Hello" }).catch((caught) => caught);
+    expect(safePodiumErrorMessage(conversationError)).toMatch(/could not be read, so the recipient could not be checked/);
+    expect(safePodiumErrorMessage(conversationError)).not.toMatch(/No Podium conversation with this conversation_uid was found/);
+  });
+
+  it("keeps a real resource_not_found as an unknown recipient and a missing conversation", async () => {
+    const drafts = draftsFor();
+    const contactError = await (await clientWith(vi.fn<typeof fetch>().mockResolvedValue(missing()), drafts))
+      .sendMessage({ location_uid: LOCATION, channel_type: "phone", to: "+15555550100", body: "Hello" }).catch((caught) => caught);
+    expect(safePodiumErrorMessage(contactError)).toMatch(/^No Podium contact has this phone number/);
+    const conversationError = await (await clientWith(vi.fn<typeof fetch>().mockResolvedValue(missing()), drafts))
+      .sendMessage({ conversation_uid: CONVERSATION, body: "Hello" }).catch((caught) => caught);
+    expect(safePodiumErrorMessage(conversationError)).toBe("No Podium conversation with this conversation_uid was found. Nothing was saved or sent.");
+  });
+
+  it("treats a contact read that is not HTTP 200 as a failed recipient check, not an unknown recipient", async () => {
+    const drafts = draftsFor();
+    const error = await (await clientWith(vi.fn<typeof fetch>().mockResolvedValue(json({ data: { uid: "c1", channels: [{ type: "phone", identifier: "+15555550100" }] }, metadata: {} }, 206)), drafts))
+      .sendMessage({ location_uid: LOCATION, channel_type: "phone", to: "+15555550100", body: "Hello" }).catch((caught) => caught);
+    expect(safePodiumErrorMessage(error)).toMatch(/could not be read, so the recipient could not be checked/);
+    expect(safePodiumErrorMessage(error)).not.toMatch(/No Podium contact has this phone/);
+  });
+
+  it("does not treat a token renewal 404 as an unknown recipient or a missing conversation", async () => {
+    const drafts = draftsFor();
+    const contactError = await (await clientWith(token404(), drafts, true))
+      .sendMessage({ location_uid: LOCATION, channel_type: "phone", to: "+15555550100", body: "Hello" }).catch((caught) => caught);
+    expect(safePodiumErrorMessage(contactError)).toMatch(/could not be read, so the recipient could not be checked/);
+    expect(safePodiumErrorMessage(contactError)).not.toMatch(/No Podium contact has this phone/);
+    const conversationError = await (await clientWith(token404(), drafts, true))
+      .sendMessage({ conversation_uid: CONVERSATION, body: "Hello" }).catch((caught) => caught);
+    expect(safePodiumErrorMessage(conversationError)).toMatch(/could not be read, so the recipient could not be checked/);
+    expect(safePodiumErrorMessage(conversationError)).not.toMatch(/No Podium conversation with this conversation_uid was found/);
+  });
+
+  const callWithVoicemail = () => json({ data: { uid: "call-1", status: "missed_call", direction: "inbound", hasVoicemail: true, customerPhoneNumber: "+15555550100" }, metadata: {} });
+
+  it.each(ambiguous)("reports a voicemail %s as an error, not as no voicemail", async (_case, answer) => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(callWithVoicemail()).mockImplementation(async () => answer());
+    const result = await (await clientWith(fetchMock)).getCall("call-1");
+    expect(result.voicemail).toEqual({ status: "error", error: "Voicemail could not be read." });
+  });
+
+  it("keeps a real voicemail resource_not_found as no voicemail", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(callWithVoicemail()).mockResolvedValueOnce(missing());
+    const result = await (await clientWith(fetchMock)).getCall("call-1");
+    expect(result.voicemail).toBeNull();
+  });
+
+  it("reports a token renewal 404 on the voicemail read as an error", async () => {
+    const now = Date.now();
+    const { store } = await connected({ expires_at: now - 1 }, now);
+    const podium = podiumWith(vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ access_token: "access-2", expires_in: 3600 }))
+      .mockResolvedValueOnce(callWithVoicemail())
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(json({ code: "resource_not_found" }, 404)), store, undefined, () => now);
+    const result = await podium.getCall("call-1");
+    expect(result.voicemail).toEqual({ status: "error", error: "Voicemail could not be read." });
+  });
+
+  it("throws when a contact GET 200 has no record with a non-blank uid", async () => {
+    const { store } = await connected();
+    for (const data of [null, {}, { uid: "  ", name: "Ana" }, { name: "Ana", channels: [] }]) {
+      await expect(podiumWith(vi.fn<typeof fetch>().mockResolvedValue(json({ data, metadata: {} })), store).getContact("+15555550100"))
+        .rejects.toThrow("Podium returned no contact record.");
+    }
   });
 });
 
