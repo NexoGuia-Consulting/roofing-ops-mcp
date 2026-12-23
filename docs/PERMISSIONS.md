@@ -88,9 +88,12 @@ file's type in JobNimbus:
 The open types are a list in the business profile, compared by exact name. A
 new type is closed until someone adds it there.
 
-`jobnimbus_list_job_files` and the files section of `jobnimbus_get_job_context`
-leave private files out and count them in `private_left_out`. Only `false`,
-`null` or a missing privacy mark counts as not private. `photos_count` and
+Only `false`, `null` or a missing privacy mark counts as not private.
+
+`jobnimbus_list_job_files` leaves every private file on that page out, photos
+included, and counts them in `private_left_out`. The files section of
+`jobnimbus_get_job_context` counts only private documents among the newest
+ones read. A private photo is only part of `photos_count`. `photos_count` and
 `documents_total` stay JobNimbus totals and include private files.
 
 ## Amounts and custom fields

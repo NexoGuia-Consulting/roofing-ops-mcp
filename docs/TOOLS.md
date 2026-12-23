@@ -206,9 +206,6 @@ in `jobnimbus_list_job_notes`.
 - `include: ["financials"]` is refused before anything is read on a profile
   without the finance tools.
 - `include: ["files"]` lists the newest 20 documents and only counts photos.
-  Private files are left out of the list and counted in `private_left_out`.
-  `documents_total` and `photos_count` are JobNimbus totals and include private
-  files.
 
 ### Counting jobs
 
@@ -260,7 +257,7 @@ read, the ids stay and the answer says `owner_name_lookup: "unavailable"`.
 | Tool | Use it to |
 |---|---|
 | `jobnimbus_list_job_notes` | Page through the full notes of a job, or with `type=emails` the emails logged on a job or a contact. |
-| `jobnimbus_list_job_files` | List file names, types, sizes and dates. Metadata only. Private files are left out and counted in `private_left_out`. |
+| `jobnimbus_list_job_files` | List file names, types, sizes and dates. Metadata only. |
 | `jobnimbus_get_job_file` | Read one PDF of a job. |
 
 **Emails.** JobNimbus gives only the first 500 characters of an email. `cut:
@@ -286,12 +283,16 @@ Private emails are left out and counted in `private_left_out`.
 }
 ```
 
-**Files.** Private files are left out of `jobnimbus_list_job_files` and of the
-files section of `jobnimbus_get_job_context`, and counted in `private_left_out`.
-A page that left some out is `incomplete`. Follow `next_from`: it advances by
-the rows JobNimbus returned, not by the files shown. `total_matches` of
-`jobnimbus_list_job_files` also counts private files. `documents_total` and
-`photos_count` stay JobNimbus totals and include private files.
+**Files.** `jobnimbus_list_job_files` leaves every private file on that page
+out, photos included, and counts them in `private_left_out`. A page that left
+some out is `incomplete`. Follow `next_from`: it advances by the rows
+JobNimbus returned, not by the files shown. `total_matches` also counts
+private files.
+
+The files section of `jobnimbus_get_job_context` counts only private documents
+among the newest ones read in `private_left_out`. A private photo is only part
+of `photos_count`. `documents_total` and `photos_count` stay JobNimbus totals
+and include private files.
 
 `jobnimbus_get_job_file` needs the job's `jnid` and the file's. The
 file comes back as an embedded PDF, never as a link: JobNimbus's download link

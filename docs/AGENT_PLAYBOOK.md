@@ -92,9 +92,10 @@ What can come back instead:
 - **The `draft_id` is not found**: this call sent nothing, but a used draft is
   also deleted later, so it does not prove that the text was never sent. Check
   the conversation in Podium before drafting the same text again.
-- One that is already used was spent by an earlier
-  confirm whose send may have reached the customer (sent or unconfirmed): check
-  the conversation in Podium before drafting the same text again.
+- **The `draft_id` is already used**: a used draft was cancelled or spent by an
+  earlier confirm. That confirm's send may have reached the customer (sent or
+  unconfirmed), so check the conversation in Podium before drafting the same
+  text again.
 - `blocked_changed_since_draft`: a field differs from the approved draft.
   Nothing was sent. Show the new draft.
 - `blocked_already_sent`: the same text went to the same person, or may have,

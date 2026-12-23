@@ -30,6 +30,20 @@ function opsConfig(): AppConfig {
   };
 }
 
+/** One markdown bullet, including its wrapped lines, as a single spaced sentence. */
+function markdownBullet(markdown: string, prefix: string): string {
+  const lines = markdown.split("\n");
+  const start = lines.findIndex((line) => line.startsWith(prefix));
+  expect(start, prefix).toBeGreaterThanOrEqual(0);
+  const collected = [lines[start]!];
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (line.startsWith("- ") || line.startsWith("#") || line.trim() === "") break;
+    collected.push(line);
+  }
+  return collected.join(" ").replace(/\s+/g, " ");
+}
+
 async function listed(withPodium: boolean) {
   const podium = withPodium ? ({ hasScope: () => true } as unknown as PodiumClient) : undefined;
   const server = createServer(opsConfig(), globalThis.fetch, {} as JobNimbusClient, podium);
@@ -84,25 +98,31 @@ describe("Podium send wording", () => {
   });
 
   it("tells agents to check the conversation before drafting again after an already used draft", () => {
-    const playbook = readFileSync(new URL("../docs/AGENT_PLAYBOOK.md", import.meta.url), "utf8").replace(/\s+/g, " ");
-    // "Already used" means an earlier confirm tried to send: it is not grouped with the states that only need a new draft.
-    expect(playbook).toContain("One that is already used was spent by an earlier confirm whose send may have reached the customer (sent or unconfirmed): check the conversation in Podium before drafting the same text again.");
+    const playbook = readFileSync(new URL("../docs/AGENT_PLAYBOOK.md", import.meta.url), "utf8");
+    const used = markdownBullet(playbook, "- **The `draft_id` is already used**");
+    // A used draft may have been cancelled, or spent by a confirm that stopped before any send.
+    expect(used).toBe("- **The `draft_id` is already used**: a used draft was cancelled or spent by an earlier confirm. That confirm's send may have reached the customer (sent or unconfirmed), so check the conversation in Podium before drafting the same text again.");
   });
 
   it("separates an expired message draft from one that is not found", () => {
-    const playbook = readFileSync(new URL("../docs/AGENT_PLAYBOOK.md", import.meta.url), "utf8").replace(/\s+/g, " ");
-    expect(playbook).not.toMatch(/not found or has expired/);
-    expect(playbook).toMatch(/expired[^.]*nothing was sent/i);
-    expect(playbook).toMatch(/not found[^.]*does not prove/i);
-    expect(playbook).toContain("check the conversation in Podium before drafting the same text again");
+    const playbook = readFileSync(new URL("../docs/AGENT_PLAYBOOK.md", import.meta.url), "utf8");
+    expect(playbook.replace(/\s+/g, " ")).not.toMatch(/not found or has expired/);
+    const expired = markdownBullet(playbook, "- **The `draft_id` has expired**");
+    expect(expired).toContain("nothing was sent with that draft");
+    expect(expired).toContain("Draft again");
+    const missing = markdownBullet(playbook, "- **The `draft_id` is not found**");
+    expect(missing).toContain("does not prove that the text was never sent");
+    expect(missing).toContain("Check the conversation in Podium before drafting the same text again");
   });
 
   it("does not promise a replacement draft for every blocked_changed_since_draft result", () => {
-    const tools = readFileSync(new URL("../docs/TOOLS.md", import.meta.url), "utf8").replace(/\s+/g, " ");
-    expect(tools).not.toMatch(/blocked_changed_since_draft` \| The record or the fields differ from the approved draft\. Nothing was written; a new draft is included\./);
-    expect(tools).toContain("podium_create_contact");
-    expect(tools).toMatch(/podium_create_contact[^.]*no new draft/i);
-    expect(tools).toMatch(/fresh approval/i);
+    const tools = readFileSync(new URL("../docs/TOOLS.md", import.meta.url), "utf8");
+    const row = tools.split("\n").find((line) => line.startsWith("| `blocked_changed_since_draft` |"));
+    expect(row).toBeDefined();
+    expect(row).not.toContain("a new draft is included");
+    expect(row).toContain("`podium_create_contact` returns no new draft and no `draft_id`");
+    expect(row).toContain("a new proposal and a new approval are needed");
+    expect(row).toContain("Every other tool returns a new draft with its own `draft_id`, which also needs fresh approval.");
   });
 
   it("has no commanding phrase in the Podium client's texts", () => {

@@ -15,7 +15,7 @@ acceptance check still applies.
 | --- | --- | --- | --- |
 | 1 | R02-01 message eligibility | Now | Ready |
 | 2 | R02-02 and R02-05 Podium reads | PR 1 is merged | Pending |
-| 3 | R02-03, 04, 06, 07, 08, 09 and one intermittent test | Now. Merge after PR 2 | In progress |
+| 3 | R02-03, 04, 06, 07, 08, 09 and one intermittent test | Now. Merge after PR 2 | In review, waiting for PR 2 ([#28](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/28)) |
 | 4 | P08 offline AI evaluation cases | PRs 1 to 3 are merged | Pending |
 | 5 | P10 interview walkthrough | PR 4 is merged | Pending |
 

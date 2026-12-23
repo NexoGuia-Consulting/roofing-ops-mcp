@@ -407,6 +407,15 @@ describe("job context files section: documents listed, photos counted", () => {
     expect(JSON.stringify(result.files)).not.toMatch(/file-private|file-odd|Odd private|Private photo|file-priv-photo/);
     expect(JSON.stringify(result.files)).not.toMatch(/than the \d+ shown/);
   });
+
+  it("counts a private photo in photos_count, not in private_left_out", async () => {
+    const privatePhoto = { ...photo, jnid: "file-priv-photo", filename: "Private photo.jpg", is_private: true };
+    const result = await runFiles(routed({ count: 1, files: [file] }, { count: 1, files: [privatePhoto] }));
+    expect(result).toMatchObject({
+      files: { status: "ok", data: { photos_count: 1, private_left_out: 0, returned: 1, results: [{ jnid: "file-1", filename: "contract.pdf" }] } },
+    });
+    expect(JSON.stringify(result.files)).not.toMatch(/Private photo|file-priv-photo/);
+  });
 });
 
 
