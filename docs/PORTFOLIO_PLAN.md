@@ -37,8 +37,10 @@ P09 (a measured model baseline) ran as PR 6. The result is in the
 overall review, is recorded in
 [issue #34](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/issues/34).
 PRs 7 to 11 are its fixes, in priority order. PRs 7, 8 and 10 can run at the
-same time in separate worktrees. PRs 7 and 9 edit the same file, so they run in
-order. PR 11 comes last because it describes the final behavior.
+same time in separate worktrees. PRs 7 and 9 both edit
+`src/jobnimbus/recent-activity.ts`, so they run in order. PRs 9 and 10 may both
+edit `ENGINEERING_NOTES.md`, and every PR edits its own row here: the later merge
+keeps both changes. PR 11 comes last because it describes the final behavior.
 
 **For the maintainer (R03 F7).** Turn on private vulnerability reporting in the
 repository settings and check it from another account. `SECURITY.md` already
@@ -168,8 +170,8 @@ R02-05, incomplete reads:
   not private. Count what is hidden in the existing private totals.
 - **F5. Start in** `getJobFile` in `src/jobnimbus/job-file.ts`. It refuses a job
   only when `is_active` is `false`. Require `true`.
-- A trial of both changes passed all 2,652 Node tests, so the new cases must fail
-  before the fix.
+- Separate trials of each change passed all 2,652 Node tests, so the new cases
+  must fail before the fix.
 - **Docs.** The privacy rule in [PERMISSIONS.md](PERMISSIONS.md#job-files).
 
 **Done when** both email paths hide and count every value other than those three,
@@ -181,18 +183,20 @@ lookup and the download.
 - **F2. Start in** `prepareJob` in `src/jobnimbus/job-create.ts` and its
   counterpart in `src/jobnimbus/contact-create.ts`. Both skip a row without an ID
   and cut the list to 10 before `createDraftParts` binds it to the approval.
-- **Direction.** A row that cannot be read makes the check incomplete, which
-  already blocks the confirmation. Bind every match to the approval. If the
-  answer still shows 10, add a warning with the total. Check each contact lookup:
-  phone, email and name.
-- A trial that marked these rows incomplete and removed the cut passed all 2,652
-  Node tests, so the new cases must fail before the fix.
+- **Direction.** A missing, blank or invalid ID makes the check incomplete, which
+  already blocks the confirmation. `page` in `src/jobnimbus/customer-lookup.ts`
+  validates IDs for the phone and email lookups. Do the same for jobs and for the
+  contact name lookup. Bind the full sorted set of IDs to the approval. If the
+  answer still shows 10, say how many were left out.
+- A trial that marked rows without an ID incomplete and removed the cut passed all
+  2,652 Node tests, so the new cases must fail before the fix.
 - **Docs.** [Draft and confirm](ARCHITECTURE.md#draft-and-confirm).
 
-**Done when**, for jobs and contacts, a match without an ID blocks the
-confirmation even with `allow_duplicate`, a change in the eleventh match returns
-`blocked_changed_since_draft`, a cut list says so, and none of these cases sends
-a POST.
+**Done when**, for jobs and for the three contact lookups, a match with an
+unusable ID blocks the confirmation even with `allow_duplicate`, and adding,
+removing or replacing a match after the tenth returns
+`blocked_changed_since_draft`. Neither sends a POST. A cut list says so. An
+unchanged complete set still allows one approved override.
 
 ### PR 9. Incomplete reads
 
@@ -201,90 +205,126 @@ F3, JobNimbus scans:
 - **Start in** `scanAll` in `src/jobnimbus/jobs-by-status.ts` and `scan` in
   `src/jobnimbus/recent-activity.ts`. A short page ends the scan as complete even
   when its count says that more rows exist.
-- **Direction.** Return that case as incomplete, with its own reason. The callers'
-  warnings say "More than N were found", which would be false here. `scanAll` also
-  serves contacts, tasks, the schedule, the sales report and the partial job
-  search, so check each one. An incomplete job list must not be cached as a
-  complete one.
-- `recentActivity` gives `next_since` for an incomplete window too. Tell the caller
-  to read that window again before moving on.
-- A trial of the scan change passed all 2,652 Node tests.
+- **Direction.** Return that case as incomplete, with its own reason, or fail the
+  read. The callers' warnings say "More than N were found", which would be false
+  here. Check every caller of `scanAll`: contacts, tasks, the schedule, the sales
+  report and the partial job search. An incomplete job list must not be cached as
+  a complete one.
+- **Same rule elsewhere.** `sales-report.ts`, `invoices-report.ts`,
+  `signed-contracts.ts`, `estimate-followups.ts` and `work-order-create.ts` have
+  their own loops with the same end condition. In the last one, an unread page can
+  hide a work order of the same day, so it must block the create.
+- **Continuation.** `next_since_note`, the instructions in `src/server.ts`, the tool
+  description and TOOLS.md all say to move on. For an incomplete or failed
+  section, say to read the same window again first, with explicit `since` and
+  `until`: `hours_back` would move it. Update the snapshot and the current sizes in
+  `ENGINEERING_NOTES.md`.
+- A trial of the change in the two named scanners broke no existing test.
 
 F4, Podium reads:
 
-- **Start in** `listResult` and `getCall` in `src/podium/client.ts`, and the two
-  reads in `src/podium/unanswered.ts`. Require HTTP 200 for a list or a record, and
-  an identifier in a call. `upsertPreview` is the model.
-- In a trial, 27 tests failed because the fake reads for `unansweredConversations`
-  return no status. Add it to the fakes and keep their assertions.
-- A voicemail that cannot be read stays an error of its section.
-- **Docs.** [Reading](PODIUM.md#reading) and `next_since` in [TOOLS.md](TOOLS.md).
+- **Start in** `listResult`, `getContact`, `getConversation`,
+  `recipientFromConversation` and `getCall` in `src/podium/client.ts`, with its
+  voicemail, and the two reads in `src/podium/unanswered.ts`. Require HTTP 200, the
+  expected shape and a usable identifier before shortening the record.
+  `upsertPreview` is the model. Keep the missing-record rule and the errors by
+  section.
+- In a trial, 27 tests in `tests/podium-unanswered.test.ts` failed because their
+  fake reads return no status. The local `Envelope` type in `unanswered.ts` lacks
+  it too. Add it to both and keep the assertions.
+- **Docs.** [Reading](PODIUM.md#reading).
 
-**Done when** no contradictory count, HTTP 206 or empty successful body gives a
-complete result, for each caller of the scans and each Podium list, call and
-conversation read.
+**Done when** tests cover a short page, empty or not, first or later, for every
+scan above, and HTTP 206 with valid data, HTTP 204, `null` and malformed bodies for
+every Podium read above. None gives a complete result. Valid empty lists stay
+complete, and complete windows keep their `next_since`.
 
 ### PR 10. Evaluation evidence
 
 Do not run a model in this PR.
 
-- **F9. Start in** `evals/tasks-selection.json` and `tests/evals-selection.test.ts`.
-  Add failing traces: `s08` with both `since` and `hours_back`, `s02` with the same
-  page twice, and `s25` with an invented cursor. `s02` must read from the first
-  page and then from the fixture's `next_from`. `s25` must send the fixture's
-  `next_cursor`.
+- **F9. Start in** `evals/tasks-selection.json`, `evals/fixtures/selection.json` and
+  `tests/evals-selection.test.ts`. `s08` needs exactly one of `since` and
+  `hours_back`. `s02` needs the first page, then the returned `next_from` in the same
+  order. `s25` needs a first call without a cursor, then the exact `next_cursor` of
+  the fixture. That cursor is a placeholder that the real decoder refuses, so
+  replace it with a valid one. Add a failing trace for each case. Limit the claim
+  about argument checks in `evals/README.md` and `ENGINEERING_NOTES.md` to what is
+  enforced.
 - **F10. Start in** `toolsOfTask` in `scripts/evals/coverage.mjs`. A step that
   accepts several tools requires none of them. Publish both numbers: 49 tools
   named, 41 required by at least one task. Write the expected values in the test
   by hand.
-- **F11. Start in** the checks of `scripts/evals/run.mjs`. Compare the exact tool
-  names, and make missing server status, tool listing or first-turn usage an
-  error. Refuse runs that report different models. Use one validated copy of the
-  fixtures for the whole session.
-- **F14. Start in** `isInsideRepository` in the same file. Resolve the real parent
-  of a path that does not exist yet. Validate the whole summary against a strict
-  schema, without the name of the results file.
+- **F11. Start in** the checks of `scripts/evals/run.mjs`. Compare exact tool names,
+  which `stub-server.mjs` must also record. Missing server status, tool listing,
+  reported model or first-turn usage is an error. `compare.mjs` and `summary.mjs`
+  look at the requested model only or at the first reported one: refuse different
+  reported models within and across files. Every run uses the fixture content that
+  was validated and hashed at the start.
+- **F14. Start in** `isInsideRepository` in `run.mjs`. Resolve the nearest existing
+  parent of a new path, follow links and check each transcript file too. A name
+  that starts with two dots is not a parent folder. In `summary.mjs`, validate the
+  whole summary against a strict schema: no source path or file name, no unknown
+  key, and no tier L notes at any depth.
 - **F16.** Read the company name and the time zone from the business profile.
 - **C1.** Next to the score in the README, say that 38 of the 43 tasks do not check
   the answer and that a second date affected at least 6 passing runs.
-- **Keep** the published summary as a historical record. A strict schema must
-  still accept it or name the exception. Say in `evals/README.md` that the checks
-  changed after the measurement. In the raw results kept outside Git, all nine
-  runs of `s02`, `s08` and `s25` already used valid arguments and the right next
-  page.
+- **Intermittent test.** `tests/evals-run.test.ts` can end with an unhandled `EPIPE`
+  when the fake `claude` exits before `run.mjs` finishes writing the prompt. Handle
+  the error of that stream and keep the run's own error report.
+- **Keep** the published summary as a historical record, with a narrow exception if
+  the strict schema refuses it. In `evals/README.md`, name the measured revision and
+  what changed later. The published totals say nothing about the new checks.
 
-**Done when** each new wrong trace fails, the right ones still pass, coverage
-separates named from required tools, and a test covers each integrity and path
-check.
+**Done when** each new wrong trace fails and the right ones pass, coverage separates
+named from required tools, and offline tests cover each integrity and path check,
+including a swapped tool with the same count and a fixture edited after validation.
 
 ### PR 11. Wording, setup and CI
 
-Change the documents, not the behavior.
+Change what is said, not what the server does. The same claim can also be in the
+server instructions, a tool description or a message. Correct it there too, with
+its test in `tests/podium-send-wording.test.ts`, the snapshot and the current sizes.
 
 - **F6. Decided by the maintainer:** correct the sentence and keep the block as it
   is. The block covers the same message: location, channel, recipient, text,
   subject, contact name and sender name. A different sender name is a different
   message. Correct rule 5 in [PODIUM.md](PODIUM.md#rules-for-sending),
   [DEMO.md](DEMO.md#between-takes), [TOOLS.md](TOOLS.md#podium-writes), the
-  `blocked_already_sent` entries and the same claim in
-  [ENGINEERING_NOTES.md](ENGINEERING_NOTES.md#unconfirmed-is-an-outcome).
-- **F8.** In [SECURITY.md](../SECURITY.md#private-data), list what the audit keeps:
-  record IDs, draft IDs and masked recipients. Say that amounts can appear in free
-  text. Correct the same claim in [REMOTE_DEPLOY.md](REMOTE_DEPLOY.md#how-access-works).
-- **F12.** In [AGENT_PLAYBOOK.md](AGENT_PLAYBOOK.md#general-rules), rule 1: every
-  draft needs approval of that draft. In PODIUM.md, the client keeps the card's
-  helper tools from the model. The server cannot tell who called them.
-- **F13.** In TOOLS.md, say that a create continues with a warning when the account
-  settings cannot be read, and that JobNimbus then checks the names.
+  `blocked_already_sent` entries, the same claim in
+  [ENGINEERING_NOTES.md](ENGINEERING_NOTES.md#unconfirmed-is-an-outcome) and the
+  description of `podium_send_message`.
+- **F8.** In [SECURITY.md](../SECURITY.md#private-data) and
+  [REMOTE_DEPLOY.md](REMOTE_DEPLOY.md#how-access-works), list what the audit keeps:
+  record IDs, Podium draft IDs and masked recipients. It still keeps no message
+  text and no full arguments. Say that the finance profile protects structured
+  amounts, and that permitted text and PDFs can contain others.
+- **F12.** Rule 1 of [AGENT_PLAYBOOK.md](AGENT_PLAYBOOK.md#general-rules) and the
+  matching server instruction: every draft needs approval of that draft. Where the
+  docs, `src/server.ts` or `src/podium/tools.ts` say that only the button sends, say
+  that the client enforces it. The server cannot verify a press.
+- **F13.** In TOOLS.md, say that a create can continue with a warning and
+  `workflow_check: "not_verified"` when the account settings cannot be read. A job
+  then needs an explicit starting status. The names are left to JobNimbus.
 - **F15.** Require Node 22.12 or later in the 22 line, or 24 or later, in
   `package.json`, the README, DEMO.md and REMOTE_DEPLOY.md.
-- **F17 to F21.** Correct each sentence named in the issue.
+- **F17.** In ENGINEERING_NOTES.md, not every client loads the whole catalog, and
+  default limits and `limit=0` differ by tool. In TOOLS.md, a `null` cursor can come
+  with hidden messages, and file dates include Unix times without a local copy.
+- **F18.** In JOB_SEARCH.md, a repeated partial search costs two requests by default
+  and one with `field=address`.
+- **F19 and F20.** In DEMO.md, `lead_signals` shows a missing link, not an absent
+  customer, and the opt-out answer shows a draft that was not saved.
+- **F21.** In REMOTE_DEPLOY.md and ENGINEERING_NOTES.md, only requests that reach
+  protocol dispatch write the protocol log line.
 - **C2.** Add a status line at the top of [R01.md](R01.md) and [R02.md](R02.md):
   findings merged, text kept as written.
 - **C3.** Add a short `CONTRIBUTING.md` for a person without the models that
   `AGENTS.md` names: setup, checks, fictional data and what a PR needs.
-- **C4.** Run `verify` in CI. Keep the job name `check`, because the branch rule
-  requires it. Update [SECURITY.md](../SECURITY.md#dependency-audits).
+- **C4.** In CI, run the frozen install, `pnpm security:check` and `pnpm verify`, in
+  that order and always. Keep the job name `check`, because the branch rule requires
+  it. `tests/dependency-security.test.ts` pins the current last command: update it
+  and keep its other checks. Update [SECURITY.md](../SECURITY.md#dependency-audits).
 
 **Done when** each sentence matches the code it describes, a clean install works on
 the lowest Node version the documents accept, and CI runs the build and the three
