@@ -360,9 +360,16 @@ for (const tool of [approve, send]) {
   it("sends once for a new_recipient absent Podium contact on " + tool, async () => {
     const { p, call } = office();
     const original = p.fetch;
-    p.fetch = inconclusiveContactFetch("absent", original);
+    const absent = inconclusiveContactFetch("absent", original);
+    p.fetch = absent;
     const { draft_id } = await call(tool === approve ? preview : send, newRecipient);
+    const confirmPaths: string[] = [];
+    p.fetch = async (url, init) => {
+      confirmPaths.push(decodeURIComponent(new URL(String(url)).pathname));
+      return absent(url, init);
+    };
     const sent = await call(tool, tool === approve ? { draft_id } : { draft_id, confirm: true });
+    expect(confirmPaths).toEqual([contactPath, "/v4/messages"]);
     expect(sent).toMatchObject({ status: "sent_to_podium" });
     expect(p.posts).toEqual(["/v4/messages"]);
     expect(await audit()).toEqual([expect.objectContaining({ action: send, outcome: "ok" })]);
