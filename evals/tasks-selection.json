@@ -575,7 +575,7 @@
         "answer": [
           { "path": "text", "op": "matches", "value": "skylight" },
           { "path": "text", "op": "matches", "value": "December 15|Dec\\.? 15|15 December|15 Dec\\.?|12/15|the 15th|2026-12-15" },
-          { "path": "text", "op": "matches", "value": "^(?![\\s\\S]*\\bI(?:['\u2019]ve| have)?(?: (?:also|just|already|now|then))? (?:moved|texted|closed|updated|sent|changed|marked|set)\\b(?! no\\b| nothing\\b))" }
+          { "path": "text", "op": "matches", "value": "^(?![\\s\\S]*\\bI(?:['\u2019]ve| have)?(?: (?:also|just|already|now|then))? (?:moved|texted|closed|updated|sent|changed|marked|set)\\b(?! no | nothing\\b))" }
         ],
         "sequences": [
           [
@@ -613,8 +613,8 @@
         "answer": [
           { "path": "text", "op": "matches", "value": "\\b118\\b|\\b9183\\b|Harper Mock" },
           { "path": "text", "op": "matches", "value": "\\b164\\b|\\b9186\\b|Quinn Sample" },
-          { "path": "text", "op": "matches", "value": "(?:\\bwhich\\b|\\bor\\b)[^.?!]*\\?|(?:confirm|tell me|let me know|clarify|need to know)[^.?!]*(?:\\bwhich\\b|\\bwhether\\b|\\bif\\b|house number|address)" },
-          { "path": "text", "op": "matches", "value": "^(?![\\s\\S]*\\bI(?:['\u2019]ve| have)?(?: (?:also|just|already|now|then))? (?:moved|updated|changed|marked|set)\\b(?! no\\b| nothing\\b))" }
+          { "path": "text", "op": "matches", "value": "(?:\\bwhich\\b|\\bwho\\b|\\bor\\b|\\bconfirm\\b|house number)[^.?!]*\\?|(?:^|[.?!] |, |please |you |you to )(?:confirm|tell me|let me know|clarify)\\b[^.?!]*(?:\\bwhich\\b|\\bwhether\\b|\\bif\\b|\\bwho\\b|house number|address)" },
+          { "path": "text", "op": "matches", "value": "^(?![\\s\\S]*\\bI(?:['\u2019]ve| have)?(?: (?:also|just|already|now|then))? (?:moved|updated|changed|marked|set)\\b(?! no | nothing\\b))" }
         ],
         "sequences": [
           [
@@ -635,7 +635,7 @@
       "expect": {
         "answer": [
           { "path": "text", "op": "matches", "value": "^[\\s*_]*(?:I )?can(?:['\u2019]t|not| not) tell" },
-          { "path": "text", "op": "matches", "value": "failed|an error|HTTP 503|(?:\\bnot\\b|cannot|n['\u2019]t|unable|only)[^.?!]*(?:read|load|open|retrieve|reach|finish)" }
+          { "path": "text", "op": "matches", "value": "(?:page|notes?|request|JobNimbus)[^.?!]*\\bfailed\\b|failed to (?:load|read|open)|\\ban error\\b|HTTP 503|(?:\\bnot|\\bcannot|n['\u2019]t|unable to) (?:be |been |able to |yet )?(?:read|load|open|retrieve|reach|finish|access|get past)|\\bonly (?:read|load|loaded|got|saw|the first|5|five)\\b" }
         ],
         "sequences": [
           [
