@@ -54,7 +54,10 @@ is the before-and-after example. Before, any 404 from the opt-out lookup
 counted as "not opted out", so an approved message could be sent without a
 real check. Now an inconclusive lookup blocks the send.
 [evals/coverage.md](evals/coverage.md) and [evals/README.md](evals/README.md)
-describe offline grading of sample traces. No model has been measured.
+describe offline grading of sample traces. `claude-sonnet-5-6` at effort
+low passed 129 of 129 runs. The tasks are fictional and a stub answered
+the calls; that is not real-world accuracy. See the
+[measured baseline](evals/README.md#measured-baseline-tier-s).
 
 ## Who approves a change?
 
@@ -78,7 +81,8 @@ and [engineering trade-offs](docs/ENGINEERING_NOTES.md#draft-then-confirm).
 The [Tier S coverage table](evals/coverage.md) maps 43 fictional tasks to
 all 49 tools available to the model. Three of the 52 tools listed by the
 demo are reserved for the message card. Coverage counts which tools the
-tasks expect. Measuring model accuracy requires separate model runs.
+tasks expect. One model's results on those tasks are in the
+[measured baseline](evals/README.md#measured-baseline-tier-s).
 
 Here is the prompt from [task s29](evals/tasks-selection.json).
 

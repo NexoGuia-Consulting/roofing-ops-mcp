@@ -96,11 +96,13 @@ the original lookup restored, all 10 of these tests fail.
 ### 4. Evaluation evidence
 
 [evals/coverage.md](../evals/coverage.md) holds the coverage table.
-[evals/README.md](../evals/README.md) is the evaluation guide. 43
-fictional tasks cover 49 of 49 model tools, graded offline against sample
-traces. No model has been measured, so there is no accuracy result. The
-answer checks match wording with finite patterns and can misjudge a
-correct or a wrong answer;
+[evals/README.md](../evals/README.md#measured-baseline-tier-s) is the
+evaluation guide. 43 fictional tasks cover 49 of 49 model tools.
+`claude-sonnet-5-6` at effort low passed 129 of 129 runs. Those tasks
+are fictional and a stub answered the calls. That is not real-world
+accuracy. Most tasks grade calls, not the answer. The answer checks
+match wording with finite patterns and can misjudge a correct or a
+wrong answer;
 [PR #31](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/31)
 lists the known gaps.
 
