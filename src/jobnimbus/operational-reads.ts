@@ -17,8 +17,8 @@ export type Read = (path: string) => Promise<unknown>;
 const JOB_FIELDS = "jnid,number,name,record_type_name,status_name,address_line1,address_line2,city,state_text,zip,primary,date_updated,is_active";
 const TASK_FIELDS = "jnid,title,related,is_active,is_completed,date_start,date_end,priority,owners";
 export function record(value: unknown): value is Row { return value !== null && typeof value === "object" && !Array.isArray(value); }
-/** Only false, null or undefined is not private; any other value is private. Same rule as getJobFile. */
-export function isPrivateFile(value: unknown): boolean { return value !== false && value !== null && value !== undefined; }
+/** Only false, null or a missing mark is not private; any other value is private. Used for files and emails. */
+export function isMarkedPrivate(value: unknown): boolean { return value !== false && value !== null && value !== undefined; }
 function validId(value: unknown): value is string { return typeof value === "string" && ID.test(value); }
 function related(row: Row, id: string) { return (record(row.primary) && row.primary.id === id) || (Array.isArray(row.related) && row.related.some((ref) => record(ref) && ref.id === id)); }
 function numeric(value: unknown) { return typeof value === "number" && Number.isFinite(value) ? value : null; }
@@ -86,7 +86,7 @@ export async function jobFilesOverview(jnid: string, maxPageSize: number, read: 
   // Never trust the provider filter alone: a photo that slips through is dropped, and the counts are then not exact.
   const kept = docs.rows.filter((row) => !isPhoto(row));
   if (kept.length !== docs.rows.length) warnings.push("JobNimbus returned photos in the document list; they were left out, so documents_total may include photos.");
-  const visible = kept.filter((row) => !isPrivateFile(row.is_private));
+  const visible = kept.filter((row) => !isMarkedPrivate(row.is_private));
   const privateLeftOut = kept.length - visible.length;
   if (privateLeftOut > 0) warnings.push(`${privateLeftOut} private file(s) were left out.`);
   let photosCount: number | null = null;
@@ -119,7 +119,7 @@ export async function listJobFiles(input: JobFilesInput, maxPageSize: number, re
   const job = await read(`jobs/${encodeURIComponent(options.jnid)}?${new URLSearchParams({ fields: "jnid,number,name" })}`);
   if (!record(job) || job.jnid !== options.jnid) throw new JobNimbusApiError("JobNimbus returned an invalid job for file listing.");
   const result = await filePage(options.jnid, limit, options.from, read);
-  const visible = result.rows.filter((row) => !isPrivateFile(row.is_private));
+  const visible = result.rows.filter((row) => !isMarkedPrivate(row.is_private));
   const privateLeftOut = result.rows.length - visible.length;
   const results = visible.map((row) => ({ jnid: row.jnid, filename: out.text(row.filename), content_type: out.text(row.content_type), size_bytes: numeric(row.size), record_type: numeric(row.record_type), record_type_name: out.text(row.record_type_name), is_private: typeof row.is_private === "boolean" ? row.is_private : null, date_created: numeric(row.date_created), date_updated: numeric(row.date_updated) }));
   // Page by the rows JobNimbus returned, not by the files shown, so a page of only private files still has next_from.

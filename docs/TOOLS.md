@@ -262,7 +262,8 @@ read, the ids stay and the answer says `owner_name_lookup: "unavailable"`.
 
 **Emails.** JobNimbus gives only the first 500 characters of an email. `cut:
 true` says that the rest exists only there, and `app_url` is the link to it.
-Private emails are left out and counted in `private_left_out`.
+Private emails are left out and counted in `private_left_out`. Only `false`,
+`null` or a missing privacy mark counts as not private.
 
 ```json
 {
@@ -299,7 +300,7 @@ file comes back as an embedded PDF, never as a link: JobNimbus's download link
 works for 15 minutes without any sign-in, so it stays inside the server. Every
 check runs on the metadata, before anything is downloaded:
 
-- the file is active and belongs to that active job;
+- the job is marked active in JobNimbus, and the file is active and belongs to that job;
 - it is not private, and it is not a photo;
 - its type is open to this connection (see
   [PERMISSIONS.md](./PERMISSIONS.md#job-files));

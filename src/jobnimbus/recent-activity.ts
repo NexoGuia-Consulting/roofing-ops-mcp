@@ -4,6 +4,7 @@ import { officeDateTime, taskDateSchema, taskDateToUnix } from "./office-time.js
 import { SETTINGS_PATH, workflowsOf } from "./settings.js";
 import { OFFICE_TIME_ZONE } from "../business/profile.js";
 import { EMAIL_FIELDS, isEmailActivity, parseEmail } from "./job-emails.js";
+import { isMarkedPrivate } from "./operational-reads.js";
 
 /**
  * Read-only digest of what changed in JobNimbus in a window of at most 7 days:
@@ -319,10 +320,10 @@ async function receivedEmails(ctx: Ctx) {
     accept: (row) => inWindow(ctx.w)(row) && isEmailActivity(row) && row.is_active === true && typeof row.note === "string",
   }), ctx.maxPageSize, ctx.read);
   const rows = result.rows.sort(newestFirst);
-  const privateCount = rows.filter((row) => row.is_private === true).length;
+  const privateCount = rows.filter((row) => isMarkedPrivate(row.is_private)).length;
   // An unknown format may be a received email: it is listed with format_unknown, never dropped.
   let unknown = 0;
-  const items = rows.filter((row) => row.is_private !== true).flatMap((row) => {
+  const items = rows.filter((row) => !isMarkedPrivate(row.is_private)).flatMap((row) => {
     const email = parseEmail(row.note as string);
     if (email.direction === "sent") return [];
     if (email.direction === null) unknown++;

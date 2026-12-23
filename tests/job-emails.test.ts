@@ -192,6 +192,33 @@ describe("emails of a job", () => {
     expect(JSON.stringify(result)).not.toMatch(/Private|Deleted|Other record/);
   });
 
+  it.each([
+    ["a job", "job-1", {}],
+    ["a contact", "con-1", { jobStatus: 404 }],
+  ] as const)("hides every unusual privacy mark on emails of %s and shows only false, null or a missing mark", async (_label, jnid, scene) => {
+    const hiddenMarks: unknown[] = [true, "true", "false", 1, 0, "", {}, []];
+    const hidden = hiddenMarks.map((mark, index) => email(
+      received(`Hidden body ${index}`, `Hidden Sender ${index} (hidden-${index}@example.com)`, `Hidden subject ${index}`),
+      { is_private: mark },
+    ));
+    const shownFalse = email(received("Shown false body", "Shown False (shown-false@example.com)", "Shown false subject"), { is_private: false });
+    const shownNull = email(received("Shown null body", "Shown Null (shown-null@example.com)", "Shown null subject"), { is_private: null });
+    const { is_private: _absent, ...shownAbsent } = email(received("Shown absent body", "Shown Absent (shown-absent@example.com)", "Shown absent subject"));
+    const rows = [...hidden, shownFalse, shownNull, shownAbsent];
+    const { client } = clientWith({ ...scene, page: { count: rows.length, activity: rows } });
+    const result = await client.listJobNotes({ jnid, type: "emails", limit: 20 });
+    expect(result.emails.map((item) => item.text)).toEqual(["Shown false body", "Shown null body", "Shown absent body"]);
+    expect(result.private_left_out).toBe(8);
+    expect(result.incomplete).toBe(true);
+    expect(result.incomplete_reasons).toEqual(["8 private email(s) were left out."]);
+    const dumped = JSON.stringify(result);
+    for (let index = 0; index < hiddenMarks.length; index++) {
+      expect(dumped).not.toContain(`Hidden body ${index}`);
+      expect(dumped).not.toContain(`Hidden subject ${index}`);
+      expect(dumped).not.toContain(`Hidden Sender ${index}`);
+    }
+  });
+
   it("pages with next_from and order oldest", async () => {
     const { client, fetchMock } = clientWith({ page: { count: 7, activity: [email(received("1")), email(received("2"))] } });
     const result = await client.listJobNotes({ jnid: "job-1", type: "emails", limit: 2, from: 2, order: "oldest" });

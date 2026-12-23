@@ -135,6 +135,24 @@ describe("a refused file is never downloaded", () => {
     expect(downloads()).toEqual([]);
   });
 
+  it.each<[string, Record<string, unknown>]>([
+    ["absent", { jnid: "job-1", number: "101", name: "Test roof" }],
+    ["null", { jnid: "job-1", number: "101", name: "Test roof", is_active: null }],
+    ["the string true", { jnid: "job-1", number: "101", name: "Test roof", is_active: "true" }],
+    ["1", { jnid: "job-1", number: "101", name: "Test roof", is_active: 1 }],
+    ["0", { jnid: "job-1", number: "101", name: "Test roof", is_active: 0 }],
+    ["an empty string", { jnid: "job-1", number: "101", name: "Test roof", is_active: "" }],
+    ["an object", { jnid: "job-1", number: "101", name: "Test roof", is_active: {} }],
+  ])("refuses a job whose is_active is %s after only the job read", async (_name, job) => {
+    expect(await refusal({ job })).toBe("JobNimbus did not confirm that this job is active. Nothing was downloaded. The user can open the job in JobNimbus: https://app.jobnimbus.com/job/job-1/overview");
+    expect(calls.map(({ url }) => url.hostname + url.pathname)).toEqual(["app.jobnimbus.com/api1/jobs/job-1"]);
+  });
+
+  it("refuses an explicit inactive job after only the job read, with the current message", async () => {
+    expect(await refusal({ job: { jnid: "job-1", number: "101", name: "Test roof", is_active: false } })).toBe("That job is not active in JobNimbus. Nothing was downloaded. The user can open the job in JobNimbus: https://app.jobnimbus.com/job/job-1/overview");
+    expect(calls.map(({ url }) => url.hostname + url.pathname)).toEqual(["app.jobnimbus.com/api1/jobs/job-1"]);
+  });
+
   it("says nothing was downloaded and gives the job's link", async () => {
     expect(await refusal({ file: { size: 3 * 1_048_576 } })).toBe("This PDF is 3.00 MB and the limit is 2.00 MB. Nothing was downloaded. The user can open the job in JobNimbus: https://app.jobnimbus.com/job/job-1/overview");
   });

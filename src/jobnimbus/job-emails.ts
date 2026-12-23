@@ -1,6 +1,7 @@
 import { JobNimbusApiError } from "./errors.js";
 import { contactAppUrl, jobAppUrl } from "./job-context.js";
 import { officeDateTime } from "./office-time.js";
+import { isMarkedPrivate } from "./operational-reads.js";
 
 /**
  * Read-only, paged list of the emails logged on one job or one contact.
@@ -260,7 +261,7 @@ export async function listRecordEmails(input: EmailPage, maxPageSize: number, re
   // Never trust the provider filter alone.
   const active = raw.filter((row) => relatedTo(row, jnid) && isEmailActivity(row) && row.is_active === true && typeof row.note === "string");
   const dropped = raw.length - active.length;
-  const rows = active.filter((row) => row.is_private !== true);
+  const rows = active.filter((row) => !isMarkedPrivate(row.is_private));
   const privateLeftOut = active.length - rows.length;
   let total: number | null = null;
   if (page.count !== undefined) {

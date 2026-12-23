@@ -4,7 +4,7 @@ import { countUpstreamRequest } from "../request-count.js";
 import { BUSINESS_PROFILE } from "../business/profile.js";
 import { JobNimbusApiError } from "./errors.js";
 import { jobAppUrl } from "./job-context.js";
-import { filePage, idSchema, isPrivateFile, parse, record, type Read } from "./operational-reads.js";
+import { filePage, idSchema, isMarkedPrivate, parse, record, type Read } from "./operational-reads.js";
 import { key } from "./settings.js";
 
 /**
@@ -56,13 +56,15 @@ export async function getJobFile(input: JobFileInput, access: JobFileAccess, rea
   const appUrl = jobAppUrl(jobId);
   const refuse = (reason: string) => new JobNimbusApiError(`${reason} Nothing was downloaded. The user can open the job in JobNimbus: ${appUrl}`);
   if (job.is_active === false) throw refuse("That job is not active in JobNimbus.");
+  // Only true counts as active: a missing, null or malformed mark stops before any file lookup.
+  if (job.is_active !== true) throw refuse("JobNimbus did not confirm that this job is active.");
 
   // The job is the scope: a file is never looked up, or downloaded, by its own id alone.
   const { rows: [file] } = await filePage(jobId, 1, 0, read, fileId);
   if (!file) throw refuse("That file is not an active file of this job; check both ids with jobnimbus_list_job_files.");
 
-  // Only false or no value at all counts as not private.
-  if (isPrivateFile(file.is_private)) throw refuse("This file is private in JobNimbus, so it is never returned.");
+  // Only false, null or a missing mark counts as not private.
+  if (isMarkedPrivate(file.is_private)) throw refuse("This file is private in JobNimbus, so it is never returned.");
   const type = typeof file.record_type_name === "string" ? file.record_type_name.trim().toLowerCase() : "";
   if (key(type) === PHOTO_TYPE) throw refuse("Photos are not returned by this tool; open the job in JobNimbus to see them.");
   if (!OPEN_TYPES.has(type) && !access.finance) {
