@@ -69,36 +69,39 @@ try {
   say("1. Find the job");
   const searchArgs = { query: "hartley birch" };
   const found = await call("jobnimbus_search_jobs", searchArgs);
-  showCall("jobnimbus_search_jobs", searchArgs);
+  check(found.match_mode === "partial_words", "search match_mode is partial_words");
+  check(Array.isArray(found.results), "search results is a list");
+  check(found.returned === 1 && found.results.length === 1, "search returns one job");
   const job = found.results[0];
+  check(job && job.jnid === "job-hartley-birch" && String(job.number) === "4101", "search finds job 4101");
+  check(job.name === "Hartley - 418 Birch Ln" && job.status === "Materials Ordered", "search job name and status");
+  showCall("jobnimbus_search_jobs", searchArgs);
   say(`match_mode: ${found.match_mode}`);
   say(`returned: ${found.returned}`);
   say(`job: ${job.number} ${job.name}, ${job.status}`);
   if (found.match_note) for (const line of wrap(`match_note: ${found.match_note}`)) say(line);
-  check(found.match_mode === "partial_words", "search match_mode is partial_words");
-  check(found.returned === 1 && found.results.length === 1, "search returns one job");
-  check(job?.jnid === "job-hartley-birch" && String(job.number) === "4101", "search finds job 4101");
-  check(job.name === "Hartley - 418 Birch Ln" && job.status === "Materials Ordered", "search job name and status");
   say();
 
   say("2. Draft a change, then confirm it");
   const update = { jnid: "job-hartley-birch", custom_fields: { shingle_color: "Slate" } };
   const draft = await call("jobnimbus_update_job", update);
-  showCall("jobnimbus_update_job", update);
+  check(draft.status === "draft_not_sent", "update draft status is draft_not_sent");
+  check(Array.isArray(draft.changes), "draft changes is a list");
   const change = draft.changes[0];
+  check(change && change.label === "Shingle Color" && change.from === "Charcoal" && change.to === "Slate", "draft shows Shingle Color Charcoal to Slate");
+  check(typeof draft.draft_id === "string" && draft.draft_id.length > 0, "draft has a draft_id");
+  showCall("jobnimbus_update_job", update);
   say(`status: ${draft.status}`);
   say(`change: ${change.label} from ${change.from} to ${change.to}`);
   say("draft_id: <draft_id>");
-  check(draft.status === "draft_not_sent", "update draft status is draft_not_sent");
-  check(change?.label === "Shingle Color" && change.from === "Charcoal" && change.to === "Slate", "draft shows Shingle Color Charcoal to Slate");
-  check(typeof draft.draft_id === "string" && draft.draft_id.length > 0, "draft has a draft_id");
 
   const readArgs = { jnid: "job-hartley-birch" };
   const current = await call("jobnimbus_get_job", readArgs);
+  check(Array.isArray(current.custom_fields), "job custom_fields is a list");
   const color = current.custom_fields.find((field) => field.label === "Shingle Color");
+  check(color && color.value === "Charcoal", "job still shows Shingle Color Charcoal after the draft");
   showCall("jobnimbus_get_job", readArgs);
   say(`Shingle Color: ${color.value}`);
-  check(color?.value === "Charcoal", "job still shows Shingle Color Charcoal after the draft");
 
   const confirm = { ...update, confirm: true, draft_id: draft.draft_id };
   const saved = await call("jobnimbus_update_job", confirm);
@@ -111,12 +114,13 @@ try {
   say("3. A customer who opted out");
   const message = { channel_type: "phone", to: "+15555550118", body: "Hi Rosalind, checking in." };
   const refused = await call("podium_send_message", message);
+  check(refused.status === "not_sent_opted_out", "send status is not_sent_opted_out");
+  check(refused.draft && refused.draft.recipient, "opt-out answer has a recipient");
+  check(refused.draft.recipient.name === "Rosalind Tate", "recipient is Rosalind Tate");
+  check(!Object.hasOwn(refused, "draft_id"), "opt-out answer has no draft_id");
   showCall("podium_send_message", message);
   say(`status: ${refused.status}`);
   say(`recipient: ${refused.draft.recipient.name}`);
-  check(refused.status === "not_sent_opted_out", "send status is not_sent_opted_out");
-  check(refused.draft?.recipient?.name === "Rosalind Tate", "recipient is Rosalind Tate");
-  check(!Object.hasOwn(refused, "draft_id"), "opt-out answer has no draft_id");
   say("draft_id: none");
 
   process.stdout.write(`${lines.join("\n")}\n`);

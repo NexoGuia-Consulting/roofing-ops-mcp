@@ -59,9 +59,10 @@ describe("demo walkthrough", () => {
     expect(manifest.scripts?.["demo:walkthrough"]).toBe("node scripts/demo-walkthrough.mjs");
     expect(section).toContain("pnpm --silent demo:walkthrough");
 
-    const commands = [...section.matchAll(/`([^`]+)`/g)].map((match) => match[1]!);
+    const commands = [...section.matchAll(/```bash\n([\s\S]*?)```/g)]
+      .flatMap((match) => match[1]!.split("\n").map((line) => line.trim()).filter(Boolean));
     const vitest = commands.filter((command) => command.includes("vitest run"));
-    expect(vitest.length).toBeGreaterThan(0);
+    expect(vitest).toHaveLength(2);
     for (const command of vitest) {
       const file = command.match(/tests\/[\w./-]+\.test\.ts/)?.[0];
       expect(file, `no test file in ${command}`).toBeTruthy();

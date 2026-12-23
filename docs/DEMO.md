@@ -6,10 +6,10 @@ All 52 tools work, writes included, and a restart brings the first data back.
 
 ## Three-minute walkthrough
 
-One command runs a search, a draft and a refused send. No MCP client,
-model, account or API key is needed. Setup is not counted: Node.js 22 or
-24, pnpm 10.34.9. The [README](../README.md#run-the-example) has the
-details. `./scripts/session.sh` is the alternative.
+One command runs a search, a draft and a refused send. There is no MCP
+client to connect. No model, account or API key is needed. Setup is not
+counted: Node.js 22 or 24, pnpm 10.34.9. Details are in the
+[README](../README.md#run-the-example); `./scripts/session.sh` also works.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -22,8 +22,7 @@ pnpm build
 pnpm --silent demo:walkthrough
 ```
 
-`--silent` hides pnpm's own lines. The script plays the user who approves.
-No model runs and no person approves anything here.
+`--silent` hides pnpm's own lines.
 
 ```text
 Three-minute walkthrough
@@ -61,7 +60,7 @@ draft_id: none
 - The partial search found the job by the start of each word and asks for
   confirmation of the match.
 - The draft changed nothing until confirmation repeated the same fields
-  and the ID.
+  and ID.
 - The opted-out customer gets no draft at all, so there is nothing to
   confirm.
 
@@ -71,13 +70,13 @@ draft_id: none
 pnpm exec vitest run tests/demo-tools.test.ts -t "refuses a customer who opted out"
 ```
 
-It asserts `podium_send_message` to `+15555550118` returns
-`not_sent_opted_out` and no `draft_id`.
+It asserts status `not_sent_opted_out` and no `draft_id` for
+`+15555550118`.
 
 ### 3. A check that could not be completed
 
-Step 1 is a customer who did opt out. Here the check could not be
-completed. [PR #29](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/29):
+Part 3 of the transcript is a customer who did opt out. This check could
+not finish. [PR #29](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/29):
 before, the opt-out lookup at confirmation read every HTTP 404 as "this
 customer has not opted out", including a 404 from token renewal, an unknown
 route or an unreadable body, so an approved message could be sent without a
@@ -90,22 +89,24 @@ draft can be confirmed later, until it expires.
 pnpm exec vitest run --config vitest.workers.config.ts tests/workers/podium-reservation.test.ts -t "blocks inconclusive opt-out"
 ```
 
-10 tests use a local fake Podium and local D1. A "Missing required
-secrets" warning is expected: the test supplies fictional bindings.
+These 10 tests use a local fake Podium and local D1. A "Missing required
+secrets" warning is expected: the test supplies fictional bindings. With
+the original lookup restored, all 10 of these tests fail.
 
 ### 4. Evaluation evidence
 
-[evals/coverage.md](../evals/coverage.md),
-[evals/README.md](../evals/README.md). 43 fictional tasks cover 49 of 49
-model tools, graded offline against sample traces. No model has been
-measured, so there is no accuracy result. The answer checks match wording
-with finite patterns and can misjudge a correct or a wrong answer;
+[evals/coverage.md](../evals/coverage.md) holds the coverage table.
+[evals/README.md](../evals/README.md) is the evaluation guide. 43
+fictional tasks cover 49 of 49 model tools, graded offline against sample
+traces. No model has been measured, so there is no accuracy result. The
+answer checks match wording with finite patterns and can misjudge a
+correct or a wrong answer;
 [PR #31](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/31)
 lists the known gaps.
 
-See [What the demo does not prove](#what-the-demo-does-not-prove) and, with
-an MCP client, the [nine scenes](#a-tour-in-nine-scenes) (scene 4 is the
-same job).
+See [What the demo does not prove](#what-the-demo-does-not-prove). MCP
+clients can use the [nine scenes](#a-tour-in-nine-scenes); scene 4 is the
+same job.
 
 ## Run it
 

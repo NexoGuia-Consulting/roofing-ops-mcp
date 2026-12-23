@@ -50,11 +50,11 @@ For an interview, follow the
 [three-minute walkthrough](docs/DEMO.md#three-minute-walkthrough): one
 command, a refused send, and the test that explains it.
 [PR #29](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/29)
-is the before-and-after example: an inconclusive opt-out lookup used to
-count as "not opted out", so an approved message could be sent; now only a
-conclusive missing-resource read counts as no Podium record. See
-[evals/coverage.md](evals/coverage.md) and [evals/README.md](evals/README.md).
-No model has been measured.
+is the before-and-after example. Before, any 404 from the opt-out lookup
+counted as "not opted out", so an approved message could be sent without a
+real check. Now an inconclusive lookup blocks the send.
+[evals/coverage.md](evals/coverage.md) and [evals/README.md](evals/README.md)
+describe offline grading of sample traces. No model has been measured.
 
 ## Who approves a change?
 
