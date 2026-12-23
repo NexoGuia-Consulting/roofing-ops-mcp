@@ -368,9 +368,11 @@ function sameIdentifier(type: "phone" | "email", candidate: unknown, identifier:
   }
 }
 
+const OPT_OUT_UNCHECKED = "No message was sent: the customer's opt-out could not be checked in Podium.";
+
 /** Authorization must inspect every channel, even those omitted from display. */
 function contactOptOut(data: unknown, type: "phone" | "email", identifier: string): string | null | undefined {
-  const unread = () => new PodiumApiError("No message was sent: the customer's opt-out could not be checked in Podium.");
+  const unread = () => new PodiumApiError(OPT_OUT_UNCHECKED);
   if (!isRecord(data) || !Array.isArray(data.channels)) throw unread();
   let result: string | null | undefined;
   for (const channel of data.channels) {
@@ -1410,11 +1412,13 @@ export class PodiumClient {
   private async findOptOut(identifier: string, _locationUid: string): Promise<string | null> {
     try {
       const envelope = await this.request("GET", `/contacts/${encodeURIComponent(identifier)}`);
+      if (envelope.httpStatus !== 200) throw new PodiumApiError(OPT_OUT_UNCHECKED);
       const optOut = contactOptOut(envelope.data, identifier.includes("@") ? "email" : "phone", identifier);
       if (optOut === undefined) throw new PodiumApiError("No message was sent: no matching channel for the opt-out check.");
       return optOut;
     } catch (error) {
-      if (error instanceof PodiumApiError && error.status === 404) return null;
+      if (error instanceof MissingResourceError) return null;
+      if (error instanceof PodiumApiError && error.status === 404) throw new PodiumApiError(OPT_OUT_UNCHECKED);
       throw error;
     }
   }

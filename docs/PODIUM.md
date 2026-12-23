@@ -112,8 +112,11 @@ so it has the most checks:
 4. **Opted-out customers are never messaged.** The opt-out is read before the
    draft and again before the send. Confirmation checks all matching channels,
    including those beyond the display limit. A missing or unreadable match
-   on HTTP 200 blocks sending before consumption or audit. A contact lookup
-   returning 404 still permits recipients without a Podium record.
+   on HTTP 200 blocks sending before consumption or audit. Only a contact GET
+   that returns 404 with `resource_not_found` and no contact data counts as no
+   Podium record; any other 404 (another route, an unreadable body, token
+   renewal) and any other status block the send before the draft is spent or an
+   audit row is written, and the draft can still be confirmed until it expires.
 5. **The same text is not sent twice** to the same person within 15 minutes,
    even from another draft. An attempt with an unknown outcome counts as sent.
 6. **The draft is spent before the send**, in one atomic update. A send that
