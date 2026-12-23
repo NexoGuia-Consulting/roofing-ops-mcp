@@ -18,26 +18,34 @@ a fictional company, Summit Roofing Co. Start with [README.md](README.md) and
 One author, one independent reviewer, one record. The open work is in the
 [plan](docs/PORTFOLIO_PLAN.md).
 
-1. **Prepare.** Claude Code coordinates. It branches from current
-   `origin/main` and turns the plan entry into a prompt with acceptance checks.
+1. **Prepare.** Claude Code coordinates. It fetches, then creates the branch
+   `plan/pr-N` for row N from `origin/main` in its own worktree. The first commit
+   marks the row In progress. Push it at once and open a draft PR. If that
+   branch already exists or the push is rejected, another session has the row:
+   stop, unless you were asked to resume it. Then turn the brief into a prompt
+   with acceptance checks.
 2. **Implement.** Cursor writes a failing offline test, then the fix and the
    related docs. The regression test stays with the fix. Changes to writes,
    permissions or storage also test failure paths, concurrent requests, user
    isolation and migrations where they apply. While iterating, it runs only the
    tests for the files it touches.
-3. **Review.** Codex reviews the full diff once. Cursor fixes the accepted
-   findings and Codex confirms only those fixes.
+3. **Review.** Codex (`gpt-6.3-astra`, high reasoning effort) reviews the full
+   diff once. Cursor fixes the accepted findings and Codex confirms only those
+   fixes.
 4. **Verify once.** The coordinator reads the final diff, then runs
    `./scripts/session.sh verify` and `./scripts/session.sh security:check` on
    the final commit. Reuse a passing result while the code is unchanged.
 5. **Merge.** Merge within the maintainer's authorization when the task's
-   acceptance checks pass, Codex approves with no open blocker, CI passes and
-   the reviewed head and base are current. If either moved, recheck only the
-   affected work. Then confirm the CI run on `main`.
+   acceptance checks pass, the independent reviewer approves with no open
+   blocker, CI passes and the reviewed head and base are current. If either
+   moved, recheck only the affected work. Then confirm the CI run on `main`.
 
-The author of a change never gives its only review. Stop and ask the
-maintainer when the models disagree, or when a change alters what a user is
-allowed to do beyond its plan entry.
+The author of a change never gives its only review. If Codex is unavailable,
+for example out of quota, a different model from the one that wrote the change
+reviews it through Cursor in read-only mode, and the PR names that model.
+
+Stop and ask the maintainer when the models disagree, or when a change alters
+what a user is allowed to do beyond its plan entry.
 
 The PR holds the summary, review decisions and test results. The only other
 record is the state in the plan, updated in the same PR. Do not add status
