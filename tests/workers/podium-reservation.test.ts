@@ -486,6 +486,65 @@ it.each([422, 401, "timeout"] as const)("spends the contact draft on %s without 
   for (const value of [proposal.phone, proposal.name]) expect(JSON.stringify({ result, rows })).not.toContain(value);
 });
 
+const update = "podium_update_contact";
+const updatePhone = message.to;
+const completeUpdateContact = () => Response.json({
+  data: {
+    uid: "pc1", name: "Nora Sample",
+    channels: [{ type: "phone", identifier: updatePhone }],
+    locations: [{ uid: message.location_uid }],
+  },
+});
+
+it.each([
+  ["an incomplete contact", (fetch: typeof fetch) => fetch, () => Response.json({ data: { uid: "pc1", channels: [{ type: "phone", identifier: updatePhone }] } })],
+  ["a token renewal 404", (original: typeof fetch) => {
+    return (async (url, init) => {
+      const path = decodeURIComponent(new URL(String(url)).pathname);
+      if (path === "/oauth/token") return Response.json({ code: "resource_not_found" }, { status: 404 });
+      if (init?.method === "GET" && path.startsWith("/v4/contacts/")) return new Response(null, { status: 401 });
+      return original(url, init);
+    }) as typeof fetch;
+  }, completeUpdateContact],
+] as const)("leaves a podium_update_contact draft unused when confirmation sees %s, then applies it once", async (_case, wrap, reread) => {
+  const { p, call } = office();
+  const original = p.fetch;
+  p.fetch = (async (url, init) => init?.method === "GET" && decodeURIComponent(new URL(String(url)).pathname).startsWith("/v4/contacts/")
+    ? completeUpdateContact() : original(url, init)) as typeof fetch;
+  const { draft_id } = await call(update, { identifier: updatePhone, name: "Nora S" });
+  const pending = await pendingRow(draft_id);
+  expect(pending).toMatchObject({ payload: expect.any(String), used_at: null });
+  const patched: string[] = [];
+  p.fetch = wrap((async (url, init) => {
+    const path = decodeURIComponent(new URL(String(url)).pathname);
+    if (init?.method === "PATCH") {
+      patched.push(path);
+      return Response.json({ data: {} }, { status: 202 });
+    }
+    if (init?.method === "GET" && path.startsWith("/v4/contacts/")) return reread();
+    return original(url, init);
+  }) as typeof fetch);
+  const blocked = await call(update, { draft_id, confirm: true });
+  expect(blocked.error).toMatch(/draft was not used|could not be read/i);
+  expect(blocked.error).not.toMatch(/was found|not found|did not find|does not exist/i);
+  expect(patched).toEqual([]);
+  expect(p.posts).toEqual([]);
+  expect(await audit()).toEqual([]);
+  expect(await pendingRow(draft_id)).toEqual(pending);
+  p.fetch = (async (url, init) => {
+    const path = decodeURIComponent(new URL(String(url)).pathname);
+    if (init?.method === "PATCH") {
+      patched.push(path);
+      return Response.json({ data: {} }, { status: 202 });
+    }
+    if (init?.method === "GET" && path.startsWith("/v4/contacts/")) return completeUpdateContact();
+    return original(url, init);
+  }) as typeof fetch;
+  expect(await call(update, { draft_id, confirm: true })).toMatchObject({ status: "accepted" });
+  expect(patched).toEqual([`/v4/contacts/${updatePhone}`]);
+  expect(await audit()).toEqual([expect.objectContaining({ action: update, outcome: "ok" })]);
+});
+
 it("does not imply a lost message response means Podium was never reached", async () => {
   const { p, call } = office();
   const { draft_id } = await call(send, message);

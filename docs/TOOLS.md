@@ -486,8 +486,10 @@ conversation and sets `messages.status` to `error`.
 It returns an error if the conversation list fails or every attempted
 message read fails. If only some reads fail, it keeps the other results,
 sets `complete` to `false` and lists the affected conversations under
-`could_not_check` with reason `read_failed`. A valid empty message page
-gets `no_messages`.
+`could_not_check` with reason `read_failed`. A listed row that cannot be
+read (no usable uid, no activity time, a closed flag that is not true or
+false, or a filter field that cannot be read) is `unreadable_row`. A
+valid empty message page gets `no_messages`.
 
 Follow `next_cursor` when present to check older conversations. A later
 page cannot resolve an earlier failed read. Check those conversations
@@ -523,7 +525,8 @@ messages. `next_step` says how to read them.
 `ops_customer_360` keeps a JobNimbus contact only when a phone or the email
 matches exactly. Each section reports `ok`, `not_found` or `error` on its own,
 and `podium.jobnimbus_link` names the JobNimbus contact that the Podium contact
-points to.
+points to. An ambiguous Podium lookup is `error`. Only a confirmed miss is
+`not_found`.
 
 ## Podium writes
 

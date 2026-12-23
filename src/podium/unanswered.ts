@@ -21,6 +21,7 @@ export const UNANSWERED_MAX_LIMIT = 35;
 const EXCERPT_MAX = 200;
 const CONCURRENCY = 5;
 const HOUR_MS = 3_600_000;
+const CONVERSATION_UID = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export interface UnansweredInput {
   days?: number;
@@ -138,21 +139,42 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
 
   // Failure here is the whole answer failing: never an empty list.
   const page = await get("/conversations", query);
-  const rows = requireListData(page.data).map(obj).slice(0, limit);
+  const listed = requireListData(page.data).slice(0, limit);
+  const rows = listed.map(obj);
   const podiumNext = typeof page.metadata.nextCursor === "string" && page.metadata.nextCursor ? page.metadata.nextCursor : null;
+
+  const assigneesReadable = (row: Json) => {
+    const hasAssigned = "assignedUserUid" in row;
+    const hasList = "assigneeUids" in row;
+    if (!hasAssigned && !hasList) return false;
+    if (hasAssigned && row.assignedUserUid !== null && typeof row.assignedUserUid !== "string") return false;
+    if (hasList && !Array.isArray(row.assigneeUids)) return false;
+    return true;
+  };
+  const assigneesMatch = (row: Json, user: string) => [row.assignedUserUid, ...arr(row.assigneeUids)].some((uid) => sameUid(uid, user));
+  const locationReadable = (value: unknown) => typeof value === "string" && value.trim() !== "";
 
   let closedSkipped = 0;
   let dropped = 0;
   const toRead: Json[] = [];
-  for (const row of rows) {
+  const unreadable: ReturnType<typeof uncheckedRow>[] = [];
+  for (let index = 0; index < listed.length; index++) {
+    const raw = listed[index];
+    const row = rows[index]!;
     const activity = time(row.lastItemAt);
-    if (typeof row.uid !== "string" || activity === null || activity < sinceMs
-      || (state.location_uid && !sameUid(row.locationUid, state.location_uid))) { dropped++; continue; }
-    if (state.assigned_user_uid) {
-      const assignees = [row.assignedUserUid, ...arr(row.assigneeUids)];
-      if (!assignees.some((uid) => sameUid(uid, state.assigned_user_uid!))) { dropped++; continue; }
+    if (activity !== null && activity < sinceMs) { dropped++; continue; }
+    if (state.location_uid && locationReadable(row.locationUid) && !sameUid(row.locationUid, state.location_uid)) { dropped++; continue; }
+    if (state.assigned_user_uid && raw && typeof raw === "object" && !Array.isArray(raw) && assigneesReadable(row) && !assigneesMatch(row, state.assigned_user_uid)) {
+      dropped++; continue;
     }
-    if (row.closed !== false) { closedSkipped++; continue; }
+    const uidOk = typeof row.uid === "string" && CONVERSATION_UID.test(row.uid);
+    const locationUnread = Boolean(state.location_uid) && !locationReadable(row.locationUid);
+    const assigneesUnread = Boolean(state.assigned_user_uid) && (!(raw && typeof raw === "object" && !Array.isArray(raw)) || !assigneesReadable(row));
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || !uidOk || activity === null || typeof row.closed !== "boolean" || locationUnread || assigneesUnread) {
+      unreadable.push(uncheckedRow(row, "unreadable_row"));
+      continue;
+    }
+    if (row.closed === true) { closedSkipped++; continue; }
     toRead.push(row);
   }
 
@@ -196,7 +218,7 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
     };
   }
 
-  function uncheckedRow(conversation: Json, reason: "no_messages" | "unknown_direction" | "read_failed", error?: string) {
+  function uncheckedRow(conversation: Json, reason: "no_messages" | "unknown_direction" | "read_failed" | "unreadable_row", error?: string) {
     const activity = time(conversation.lastItemAt);
     return {
       ...conversationView(conversation),
@@ -242,13 +264,14 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
     .sort((a, b) => (time(a.customer_message_at) ?? Infinity) - (time(b.customer_message_at) ?? Infinity));
   const deliveryFailed = outcomes.flatMap((outcome) => (outcome.kind === "delivery_failed" ? [outcome.row] : []))
     .sort((a, b) => (time(b.failed_message_at) ?? -Infinity) - (time(a.failed_message_at) ?? -Infinity));
-  const unchecked = outcomes.flatMap((outcome) => (outcome.kind === "could_not_check" ? [outcome.row] : []));
+  const unchecked = [...outcomes.flatMap((outcome) => (outcome.kind === "could_not_check" ? [outcome.row] : [])), ...unreadable];
   const answered = outcomes.filter((outcome) => outcome.kind === "answered").length;
-  const uncertain = outcomes.some((outcome) => outcome.kind === "could_not_check" && outcome.incomplete);
+  const uncertain = unreadable.length > 0 || outcomes.some((outcome) => outcome.kind === "could_not_check" && outcome.incomplete);
 
   const warnings: string[] = [];
   if (podiumNext) warnings.push(`Only the ${rows.length} most recently active conversations were checked; older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting.`);
   if (failedReads) warnings.push(`${failedReads} conversation(s) could not be read (reason read_failed); they may be waiting.`);
+  if (unreadable.length) warnings.push(`${unreadable.length} conversation(s) could not be read (reason unreadable_row); they may be waiting.`);
   const unknown = unchecked.filter((row) => row.reason === "unknown_direction").length;
   if (unknown) warnings.push(`${unknown} conversation(s) have a newest message whose sender could not be told (reason unknown_direction); check them in Podium.`);
   const noMessages = unchecked.filter((row) => row.reason === "no_messages").length;

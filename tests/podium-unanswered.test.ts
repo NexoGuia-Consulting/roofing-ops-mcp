@@ -184,6 +184,76 @@ describe("podium_unanswered_conversations logic", () => {
     expect(result.counts).toEqual({ waiting: 0, delivery_failed: 0, answered: 0, could_not_check: 0 });
     expect(result.complete).toBe(true);
   });
+
+  const waitingBeside = (row: unknown) => fakeGet({
+    conversations: [row as Row, conversation(2)],
+    messages: { [uid(2)]: [message("inbound", hoursAgo(2))] },
+  });
+
+  it.each([
+    ["no usable uid", conversation(1, { uid: "not a uid" })],
+    ["no readable activity time", conversation(1, { lastItemAt: "yesterday" })],
+    ["closed not a boolean", conversation(1, { closed: "no" })],
+    ["a row that is not an object", "conversation"],
+    ["a closed row without a usable uid", conversation(1, { closed: true, uid: "" })],
+    ["a closed row without a readable activity time", conversation(1, { closed: true, lastItemAt: null })],
+  ] as const)("lists %s as unreadable_row and keeps a valid waiting customer", async (_case, row) => {
+    const alone = fakeGet({ conversations: [row as Row], messages: {} });
+    const only = await unansweredConversations({}, alone.get, now);
+    expect(only.could_not_check).toEqual([expect.objectContaining({ reason: "unreadable_row" })]);
+    expect(only.counts.could_not_check).toBe(1);
+    expect(only.complete).toBe(false);
+    expect(only.warnings.join(" ")).toMatch(/1 conversation.*unreadable_row.*may be waiting/);
+    expect(alone.calls).toEqual([{ path: "/conversations", query: expect.any(Object) }]);
+    expect(Object.keys(only.could_not_check[0]!).sort()).toEqual(["assigned_user_uid", "channel", "contact_name", "conversation_uid", "last_activity_at", "last_activity_at_local", "location_uid", "reason"].sort());
+
+    const beside = waitingBeside(row);
+    const mixed = await unansweredConversations({}, beside.get, now);
+    expect(mixed.waiting.map((entry) => entry.conversation_uid)).toEqual([uid(2)]);
+    expect(mixed.could_not_check.at(-1)).toMatchObject({ reason: "unreadable_row" });
+    expect(mixed.complete).toBe(false);
+  });
+
+  it("keeps a provably outside row dropped and the page complete when its other fields are missing", async () => {
+    const { get, calls } = fakeGet({
+      conversations: [{ lastItemAt: hoursAgo(24 * 8) }, conversation(1)],
+      messages: { [uid(1)]: [message("inbound", hoursAgo(1))] },
+    });
+    const result = await unansweredConversations({ days: 7 }, get, now);
+    expect(result.checked.dropped_out_of_scope).toBe(1);
+    expect(result.waiting.map((row) => row.conversation_uid)).toEqual([uid(1)]);
+    expect(result.could_not_check).toEqual([]);
+    expect(result.complete).toBe(true);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("keeps a closed-only page complete", async () => {
+    const { get, calls } = fakeGet({ conversations: [conversation(1, { closed: true }), conversation(2, { closed: true })], messages: {} });
+    const result = await unansweredConversations({}, get, now);
+    expect(result.checked).toMatchObject({ conversations_listed: 2, closed_skipped: 2, dropped_out_of_scope: 0, messages_read: 0 });
+    expect(result.complete).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    ["location", { location_uid: LOCATION }, conversation(1, { locationUid: 12 })],
+    ["assigned user", { assigned_user_uid: USER }, conversation(1, { assignedUserUid: 12, assigneeUids: "nope" })],
+  ] as const)("lists an unreadable %s filter field as unreadable_row", async (_case, input, row) => {
+    const { get, calls } = fakeGet({ conversations: [row, conversation(2, { assignedUserUid: USER })], messages: { [uid(2)]: [message("inbound", hoursAgo(2))] } });
+    const result = await unansweredConversations(input, get, now);
+    expect(result.could_not_check).toEqual([expect.objectContaining({ conversation_uid: uid(1), reason: "unreadable_row" })]);
+    expect(result.waiting.map((entry) => entry.conversation_uid)).toEqual([uid(2)]);
+    expect(result.complete).toBe(false);
+    expect(calls.some((call) => call.path.includes(uid(1)))).toBe(false);
+  });
+
+  it("does not treat unreadable rows as the every-read-failed error", async () => {
+    const { get } = fakeGet({ conversations: [conversation(1, { uid: "" }), conversation(2, { lastItemAt: "nope" })], messages: {} });
+    const result = await unansweredConversations({}, get, now);
+    expect(result.counts.could_not_check).toBe(2);
+    expect(result.complete).toBe(false);
+    expect(result.checked.messages_read).toBe(0);
+  });
 });
 
 class MemoryKv implements KvLike {

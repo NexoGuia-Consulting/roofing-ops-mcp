@@ -13,6 +13,9 @@ export class PodiumApiError extends Error {
   }
 }
 
+/** Only a resource GET that answers 404 with `resource_not_found` and no record data. */
+export class MissingResourceError extends PodiumApiError {}
+
 /** No company Podium connection is stored (or it was cleared). */
 export class PodiumNotConnectedError extends PodiumApiError {
   constructor(message = "Podium is not connected yet. A Podium admin must open /podium/connect on this MCP server.") {
@@ -60,7 +63,8 @@ export function safePodiumErrorMessage(error: unknown): string {
       message = error.status === undefined ? "No usable response from Podium." : `Podium returned HTTP ${error.status}.`;
     } else if (error.status === 401) message = "Podium rejected the stored connection (401). A Podium admin must reconnect at /podium/connect.";
     else if (error.status === 403) message = "Podium denied this operation (403). The app is missing the OAuth scope, or the Podium user who connected it has no permission for this section or location.";
-    else if (error.status === 404) message = "Podium did not find that record (404). Check the exact uid, phone (+15555555555) or email.";
+    else if (error instanceof MissingResourceError) message = "Podium did not find that record (404). Check the exact uid, phone (+15555555555) or email.";
+    else if (error.status === 404) message = "Podium answered HTTP 404. This does not show whether the record exists.";
     else if (error.status === 429) message = "Podium rate-limited the request (429, about 300 requests per minute). Wait before another request.";
     else if (error.status !== undefined && error.status >= 500) message = `Podium had a server error (HTTP ${error.status}).`;
     else if (error.status !== undefined) message = `Podium request failed with HTTP ${error.status}.`;
