@@ -18,7 +18,7 @@ acceptance check still applies.
 | 3 | R02-03, 04, 06, 07, 08, 09 and one intermittent test | Now. Merge after PR 2 | Merged |
 | 4 | P08 offline AI evaluation cases | PRs 1 to 3 are merged | Merged |
 | 5 | P10 interview walkthrough | PR 4 is merged | Merged |
-| 6 | P09 measured model baseline | PR 4 is merged and the maintainer approves the cost | In progress |
+| 6 | P09 measured model baseline | PR 4 is merged and the maintainer approves the cost | Merged |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
@@ -27,8 +27,9 @@ before PR 2 merges, leave it open and stop. Once PR 2 lands, a session asked to
 resume it merges `main` into `plan/pr-3`, rechecks the affected work and
 finishes it.
 
-P09 (a measured model baseline) is optional. It can run after P08, once the
-maintainer approves its cost. R03 is the one overall review, after P10.
+P09 (a measured model baseline) ran as PR 6. The result is in the
+[measured baseline](../evals/README.md#measured-baseline-tier-s). R03 is
+the one overall review, after P10.
 
 **To start a session,** use this prompt with the row number:
 

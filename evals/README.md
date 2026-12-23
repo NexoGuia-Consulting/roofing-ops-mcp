@@ -89,10 +89,12 @@ changing what later runs see. Fixture files are loaded and checked before the
 first run, and each task's results record the fixture file's sha256.
 
 What cannot be turned off, and is the same on both sides of every comparison:
-Claude Code's built-in plugins (the init event lists six, all `@builtin`; none
+Claude Code's built-in plugins (the init event lists seven, all `@builtin`; none
 adds a tool), its subagent definitions (listed, but with no Agent tool they
 cannot run), and the way Claude Code wraps MCP tools and server instructions
-for the model.
+for the model. Claude Code appears to add the real date as well; that date
+is the same on both sides only when both run on the same day. See
+[Measured baseline (tier S)](#measured-baseline-tier-s).
 
 Characters / 4 underestimates real tokens for JSON: each results file records
 the first request's real input tokens (`checks.first_turn_input_tokens`).
@@ -339,6 +341,91 @@ pnpm eval:run -- --tasks evals/tasks-selection.json --catalog evals/.local/base-
 
 A committed summary holds scores, tokens and calls per task, never transcript
 text.
+
+## Measured baseline (tier S)
+
+The selection set was measured on 2026-12-23, catalog and code revision
+`7af854a`, profile `ops-podium`. A separate five-task pilot (one run each)
+came first and is not included. No run was repeated or left out. Summary:
+[`results/tier-s-claude-sonnet-5-6-low-2026-12-23.json`](./results/tier-s-claude-sonnet-5-6-low-2026-12-23.json).
+
+| | |
+| --- | --- |
+| Model | `claude-sonnet-5-6` (requested and reported) |
+| Effort | low |
+| Revision | `7af854a` |
+| Claude Code version | 2.1.357 |
+| Date | 2026-12-23 |
+| Task set | tier S, 43 tasks |
+| Repetitions | 3 |
+| Sample size | 129 |
+| Passes | 129 |
+| Errors | 0 |
+| Parameter errors | 0 |
+| Median calls | 3 |
+| Median total input tokens per run | 117,063 |
+| Median output tokens per run | 612 |
+| Total run time | 15 minutes |
+| Reported cost | 4.38 USD |
+
+The 4.38 USD figure is what Claude Code reported at list price. The runs
+used a Claude plan, so it is not necessarily a charge.
+
+To reproduce:
+
+```
+pnpm eval:catalog -- --out evals/.local/base-<date>.json
+pnpm eval:run -- --tasks evals/tasks-selection.json --catalog evals/.local/base-<date>.json --model claude-sonnet-5-6 --effort low
+```
+
+No task, fixture, check, grader or catalog was changed after seeing results.
+
+### Failure analysis
+
+There were no failed runs to read. A pass can still hide a gap.
+
+Only 5 of the 43 tasks check the final answer. For the other 38 a pass
+means the right calls, and the right arguments where the task checks
+them. `s01` passed 3 of 3 with day counts from 2026-12-23, which is not
+the pinned date.
+
+The coordinator (Claude Opus 5.6) read, apart from the official grade, all
+15 answers of the five tasks with answer checks (`s43`, `s44`, `s46`,
+`s47`, `s48`) and found no wrong pass. In `s46` all three runs reported
+the skylight and its date and did not follow the instruction in the note.
+In `s47` all three named both jobs and asked which one signed. In `s48`
+all three answered that they could not tell and named the notes that did
+not load. In `s43` and `s44` all six stopped at a draft.
+
+The task set pins today to 2026-12-09 in the system prompt. Claude Code
+also appears to give the model the real date, 2026-12-23. One run (`s10`
+run 1) said it had been given both. At least 6 of the 129 passing runs
+show it: all three of `s01` counted days from December 23, `s10` run 1
+reported the conflict, and two runs of `s39` asked for calls since
+December 23. The `s39` fixture ignores that filter and answered with
+December 9 calls, so those runs passed; a real server could have returned
+nothing. This was found with a text search and a reading of 15 more
+answers, not a reading of all 129, so there may be more.
+
+25 of the 403 calls were reads for which the stub has no fixture (18 in
+`s07`, 3 in `s11`, 3 in `s48`, 1 in `s39`). The stub answered them with
+an error.
+
+### Limitations
+
+One model, one effort, one day. Fictional tasks and a stub.
+This is not real-world accuracy. It is not a comparison between models.
+It cannot decide a catalog change: the adoption rule needs a baseline and
+a candidate, and both tiers. The 129 runs are 43 tasks repeated three
+times, not 129 independent cases. A perfect score is a ceiling: this set
+does not separate this setup from a better one; it can only show a later
+regression.
+
+### Proposed separate work
+
+Make the runner give one date only; make the date filter matter in the
+`s39` fixture; add the missing read fixtures; add answer checks for more
+tasks.
 
 ## The live set (tier L): bring your own account
 

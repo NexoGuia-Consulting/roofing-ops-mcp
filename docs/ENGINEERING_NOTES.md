@@ -132,7 +132,9 @@ with which arguments. A change is adopted only if no tier passes fewer tasks,
 parameter errors do not grow and no single task loses two or more runs. A change
 that is short by one pass gets a second round. Tokens and time are reported but
 never decide. The rule was written in code, so that a
-result cannot be argued with afterwards.
+result cannot be argued with afterwards. One model's result with this
+harness is in the [measured baseline](../evals/README.md#measured-baseline-tier-s);
+it is not an adoption decision.
 
 *Cost:* runs take time, and a stub cannot show how the real server refuses a bad
 call, so argument checks accept only what the real server would.
