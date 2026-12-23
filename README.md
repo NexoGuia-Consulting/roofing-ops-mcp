@@ -65,7 +65,7 @@ and [engineering trade-offs](docs/ENGINEERING_NOTES.md#draft-then-confirm).
 
 ## What the offline grader checks
 
-The [Tier S coverage table](evals/coverage.md) maps 40 fictional tasks to
+The [Tier S coverage table](evals/coverage.md) maps 43 fictional tasks to
 all 49 tools available to the model. Three of the 52 tools listed by the
 demo are reserved for the message card. Coverage counts which tools the
 tasks expect. Measuring model accuracy requires separate model runs.

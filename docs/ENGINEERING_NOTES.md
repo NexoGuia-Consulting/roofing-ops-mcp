@@ -126,7 +126,7 @@ share an answer.
 ## Catalog changes are evaluated
 
 A better description on paper may make a model choose worse. The harness in
-[`evals/`](../evals/README.md) gives a model 40 requests in office language and
+[`evals/`](../evals/README.md) gives a model 43 requests in office language and
 a stub that answers from invented records, then grades which tools it called and
 with which arguments. A change is adopted only if no tier passes fewer tasks,
 parameter errors do not grow and no single task loses two or more runs. A change
