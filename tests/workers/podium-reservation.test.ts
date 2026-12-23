@@ -294,6 +294,95 @@ for (const table of ["pending_drafts", "audit_log"]) {
   });
 }
 
+const contactPath = `/v4/contacts/${message.to}`;
+const newRecipient = { ...message, new_recipient: true as const };
+const notFoundError = /did not find|not found|does not exist/i;
+const NEW_RECIPIENT_WARNING = "New recipient (new_recipient: true): this phone or email was not checked against any Podium or JobNimbus record.";
+
+function inconclusiveContactFetch(mode: string, original: typeof fetch): typeof fetch {
+  return async (url, init) => {
+    const path = decodeURIComponent(new URL(String(url)).pathname);
+    if (path === "/oauth/token") return Response.json({ code: "resource_not_found" }, { status: 404 });
+    if (init?.method === "POST") return original(url, init);
+    if (!path.startsWith("/v4/contacts/")) return original(url, init);
+    if (mode === "route_not_found") return Response.json({ code: "route_not_found" }, { status: 404 });
+    if (mode === "non_json") return new Response("not json", { status: 404 });
+    if (mode === "contradictory") {
+      return Response.json({
+        code: "resource_not_found",
+        data: { uid: "pc1", channels: [{ type: "phone", identifier: message.to }] },
+      }, { status: 404 });
+    }
+    if (mode === "oauth") return new Response(null, { status: 401 });
+    if (mode === "partial_ok") {
+      return Response.json({ data: { uid: "pc1", channels: [{ type: "phone", identifier: message.to }] } }, { status: 206 });
+    }
+    if (mode === "absent") return Response.json({ code: "resource_not_found" }, { status: 404 });
+    return original(url, init);
+  };
+}
+
+async function pendingRow(draft_id: string) {
+  return env.AUDIT_DB.prepare("SELECT payload, used_at FROM pending_drafts WHERE id = ?").bind(draft_id).first();
+}
+
+for (const tool of [approve, send]) {
+  it.each([
+    ["route_not_found", [contactPath]],
+    ["non_json", [contactPath]],
+    ["contradictory", [contactPath]],
+    ["oauth", [contactPath, "/oauth/token"]],
+    ["partial_ok", [contactPath]],
+  ] as const)("blocks inconclusive opt-out (%s) on " + tool, async (mode, expectedPaths) => {
+    const { p, call } = office();
+    const { draft_id } = await call(tool === approve ? preview : send, message);
+    const before = await pendingRow(draft_id);
+    expect(before).toMatchObject({ payload: expect.any(String), used_at: null });
+    const original = p.fetch;
+    const paths: string[] = [];
+    p.fetch = async (url, init) => {
+      const path = decodeURIComponent(new URL(String(url)).pathname);
+      paths.push(path);
+      return inconclusiveContactFetch(mode, original)(url, init);
+    };
+    const blocked = await call(tool, tool === approve ? { draft_id } : { draft_id, confirm: true });
+    expect(blocked.error).toMatch(/opt-out/);
+    expect(JSON.stringify(blocked)).not.toMatch(notFoundError);
+    expect(paths).toEqual(expectedPaths);
+    expect(p.posts).toEqual([]);
+    expect(await audit()).toEqual([]);
+    expect(await pendingRow(draft_id)).toEqual(before);
+    p.fetch = original;
+    expect(await call(tool, tool === approve ? { draft_id } : { draft_id, confirm: true })).toMatchObject({ status: "sent_to_podium" });
+    expect(p.posts).toEqual(["/v4/messages"]);
+  });
+
+  it("sends once for a new_recipient absent Podium contact on " + tool, async () => {
+    const { p, call } = office();
+    const original = p.fetch;
+    p.fetch = inconclusiveContactFetch("absent", original);
+    const { draft_id } = await call(tool === approve ? preview : send, newRecipient);
+    const sent = await call(tool, tool === approve ? { draft_id } : { draft_id, confirm: true });
+    expect(sent).toMatchObject({ status: "sent_to_podium" });
+    expect(p.posts).toEqual(["/v4/messages"]);
+    expect(await audit()).toEqual([expect.objectContaining({ action: send, outcome: "ok" })]);
+  });
+}
+
+it("saves a new_recipient draft with an opt-out warning when the contact lookup is inconclusive", async () => {
+  const { p, call } = office();
+  const original = p.fetch;
+  p.fetch = inconclusiveContactFetch("route_not_found", original);
+  const draft = await call(preview, newRecipient);
+  expect(draft.draft_id).toBeTruthy();
+  expect(draft.warnings).toEqual([
+    NEW_RECIPIENT_WARNING,
+    expect.stringMatching(/checked again before sending/i),
+  ]);
+  expect(JSON.stringify(draft.warnings)).not.toMatch(notFoundError);
+  expect(p.posts).toEqual([]);
+});
+
 it("keeps the approval pending when a token 404 interrupts the second contact lookup", async () => {
   const { p, call } = contacts();
   const email = "nora@example.com";
