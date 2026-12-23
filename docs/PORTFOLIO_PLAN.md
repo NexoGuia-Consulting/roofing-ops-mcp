@@ -19,7 +19,7 @@ acceptance check still applies.
 | 4 | P08 offline AI evaluation cases | PRs 1 to 3 are merged | Merged |
 | 5 | P10 interview walkthrough | PR 4 is merged | Merged |
 | 6 | P09 measured model baseline | PR 4 is merged and the maintainer approves the cost | Merged |
-| 7 | R03 F1 and F5 private emails and job files | Now | Ready |
+| 7 | R03 F1 and F5 private emails and job files | Now | In progress |
 | 8 | R03 F2 duplicate check | Now | Ready |
 | 9 | R03 F3 and F4 incomplete reads | PR 7 is merged | Waiting |
 | 10 | R03 F9, F10, F11, F14, F16 and C1 evaluation evidence | Now | Ready |
