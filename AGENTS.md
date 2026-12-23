@@ -37,7 +37,9 @@ One author, one independent reviewer, one record. The open work is in the
    the reviewed head and base are current. If either moved, recheck only the
    affected work. Then confirm the CI run on `main`.
 
-The author of a change never gives its only review. Stop and ask the
+The author of a change never gives its only review. If Codex is unavailable,
+for example out of quota, a different model from the one that wrote the change
+reviews it through Cursor in read-only mode, and the PR names that model. Stop and ask the
 maintainer when the models disagree, or when a change alters what a user is
 allowed to do beyond its plan entry.
 

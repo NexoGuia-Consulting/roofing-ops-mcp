@@ -19,7 +19,9 @@ One row is one PR and one session. The [briefs](#briefs) say where to start.
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same Podium functions, so they run in order. PR 3 changes the tool catalog,
-so it lands before the evaluation cases that depend on it.
+so it lands before the evaluation cases that depend on it. If PR 3 is ready
+before PR 2 merges, leave it open and stop. Once PR 2 lands, a session merges
+`main` into it, rechecks the affected work and finishes it.
 
 P09 (a measured model baseline) is optional. It can run after P08, once the
 maintainer approves its cost. R03 is the one overall review, after P10.
@@ -59,6 +61,8 @@ would otherwise have to rediscover. They come from reading the code at
 - **Direction.** Accept only `MissingResourceError` as absence and require HTTP
   200 otherwise, as `upsertPreview` does in the same file. Keep the refusal
   text from saying that the record does not exist.
+- A trial of this change passed every existing test, so the new cases must fail
+  before the fix.
 - **Prove** the text and card paths in `tests/workers/podium-reservation.test.ts`.
   Its token 404 case for contact creation is a model to follow.
 - **Keep** the draft step as it is. It may still save a draft with a warning,
@@ -96,6 +100,10 @@ R02-05, incomplete reads:
   `has_more` must stay honest.
 - **R02-04.** In `src/remote/audit.ts`, `audited` checks the inserted row only for
   confirmation actions. Require it for every action, as `podiumAuditor` does.
+  In a trial, 39 tests failed because their fake databases do not report an
+  inserted row: `remote-job-file`, `remote-usage-log`, `resilience`,
+  `settings-validation` and `task-dates-and-owners`. Fix the fakes and keep
+  their assertions.
 - **R02-06.** `connectionStatus` in `src/podium/client.ts` returns the raw exception
   message. Return a fixed one.
 - **R02-07.** `buildInstructions` in `src/server.ts` falls back to the general text
