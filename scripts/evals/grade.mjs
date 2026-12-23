@@ -51,6 +51,7 @@ function comparable(a, b) {
 /** Whether one argument check passes. */
 function checkPasses(args, check) {
   const actual = getPath(args, check.path);
+  if (check.optional === true && actual === undefined) return true;
   switch (check.op) {
     case "present":
       return actual !== undefined;
@@ -78,7 +79,7 @@ function checkPasses(args, check) {
   }
 }
 
-const describe = (check) => `${check.path} ${check.op}${check.value === undefined ? "" : ` ${JSON.stringify(check.value)}`}`;
+const describe = (check) => `${check.path} ${check.op}${check.value === undefined ? "" : ` ${JSON.stringify(check.value)}`}${check.optional === true ? " (when given)" : ""}`;
 
 /** The checks that fail, described; empty when all pass. */
 export function argumentCheckFailures(args, checks) {
@@ -114,6 +115,10 @@ export function validateCheck(check, where) {
   }
   if (["equals", "contains", "matches"].includes(check.op) && check.value === undefined) throw new Error(`${where}: ${check.op} needs a value`);
   if (check.op === "matches") new RegExp(check.value, check.flags ?? "i");
+  if (check.optional !== undefined && typeof check.optional !== "boolean") throw new Error(`${where}: optional must be a boolean`);
+  if (check.optional === true && (check.op === "present" || check.op === "absent")) {
+    throw new Error(`${where}: optional cannot be used with ${check.op}`);
+  }
 }
 
 /**

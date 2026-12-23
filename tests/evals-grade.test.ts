@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { argumentCheckFailures, getPath, gradeResults, gradeRun, loadTasks, matchSequence } from "../scripts/evals/grade.mjs";
+import { argumentCheckFailures, getPath, gradeResults, gradeRun, loadTasks, matchSequence, validateCheck } from "../scripts/evals/grade.mjs";
 
 const ROOT = join(__dirname, "..");
 const WRITES = new Set(["jobnimbus_create_note", "podium_send_message"]);
@@ -173,6 +173,24 @@ describe("evaluation grader: argument checks", () => {
     expect(getPath({ a: [{ b: 1 }] }, "a.0.b")).toBe(1);
     expect(getPath({ a: null }, "a.b")).toBeUndefined();
     expect(getPath({ a: 1 }, "toString")).toBeUndefined();
+  });
+
+  it("lets an optional check pass when the argument is absent and otherwise applies its op", () => {
+    const check = { path: "from", op: "equals", value: 0, optional: true };
+    expect(argumentCheckFailures({}, [check])).toEqual([]);
+    expect(argumentCheckFailures({ from: 0 }, [check])).toEqual([]);
+    expect(argumentCheckFailures({ from: 1 }, [check])).toEqual(['from equals 0 (when given)']);
+  });
+
+  it("refuses a non-boolean optional and refuses optional with present or absent", () => {
+    expect(() => validateCheck({ path: "from", op: "equals", value: 0, optional: "yes" }, "t")).toThrow(/optional/);
+    expect(() => validateCheck({ path: "from", op: "present", optional: true }, "t")).toThrow(/optional/);
+    expect(() => validateCheck({ path: "from", op: "absent", optional: true }, "t")).toThrow(/optional/);
+    expect(() => loadTasks({
+      format: "ops-eval-tasks/1",
+      tier: "S",
+      tasks: [{ id: "a", prompt: "p", expect: { sequences: [[{ tool: "t", args: [{ path: "from", op: "equals", value: 0, optional: 1 }] }]] } }],
+    }, new Set(["t"]))).toThrow(/optional/);
   });
 });
 
