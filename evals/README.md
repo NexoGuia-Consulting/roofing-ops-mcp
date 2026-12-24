@@ -77,18 +77,17 @@ without `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` (runs use the plan), plus:
 Every run checks that this held, except the date: nothing in a run's output
 shows the date, so no run check covers it. A failed check marks the run as an
 **error** (not a fail; compare refuses to decide while any run is an error)
-when: there is no
-init event, no status for the evaluation server, no tool list in the init
-event, no reported model, or no usable first-turn usage; the init event does
-not list exactly the catalog's tools (a swapped, missing, extra or duplicate
-name is an error even when the count matches); any other tool is listed or
-called; ToolSearch is available or used; the stub log has no `tools/list`
-entry, or one without names, or the names are not exactly the catalog's; the
-first request had fewer input tokens than half the catalog's estimate (a sign
-of deferred definitions); the server did not connect; a call never reached
-the stub (a dropped connection or a timeout, not an input Claude Code
-refused); the stub failed on a request; `claude` exited with an error or
-timed out; or the prompt was not fully delivered.
+when: there is no init event, no status for the evaluation server, no tool
+list in the init event, no reported model, or no usable first-turn usage;
+the init event does not list exactly the catalog's tools (a swapped, missing,
+extra or duplicate name is an error even when the count matches); any other
+tool is listed or called; ToolSearch is available or used; the stub log has
+no `tools/list` entry, or one without names, or the names are not exactly
+the catalog's; the first request had fewer input tokens than half the
+catalog's estimate (a sign of deferred definitions); the server did not
+connect; a call never reached the stub (a dropped connection or a timeout,
+not an input Claude Code refused); the stub failed on a request; `claude`
+exited with an error or timed out; or the prompt was not fully delivered.
 
 Each run's stub serves a copy of the catalog and of the fixture file, both
 written into that run's temporary folder, so those files can change during a
@@ -357,11 +356,14 @@ of `tests/support/settings-fixture.ts`, with the fixtures' users).
 the current version, changelog and removed tools, and fails until the fixture
 is updated when they change.
 
-The stub checks every call against the published input schema. Fixture
-replies are simplified: some field names and nesting differ from the real
-server's replies, and a refused cursor always names all three filters. The
-tasks grade calls, and five also grade the answer, so the results say
-nothing about how a model reads the real reply shapes. A task's
+The stub checks every call against the published input schema. It keeps no
+state, so a confirmation with the fixture's draft_id is accepted without an
+earlier draft and again on repeat; the grader fails any confirmation that a
+task does not allow. The replies for Jesse Example (555-555-0166) follow the
+real shape, and the older ones are simplified: some field names and nesting
+differ from the real server's replies, and a refused cursor always names all
+three filters. The tasks grade calls, and five also grade the answer, so the
+results say nothing about how a model reads the real reply shapes. A task's
 argument checks reject only the conditions written in that task. Tasks s02,
 s08, s25 and s48 also check rules that a schema cannot express: exactly one
 of two arguments, the returned next page, and compatible filters. Other
@@ -505,9 +507,11 @@ Claude Code version changed between them, and so did the real date.
 
 After 2026-12-24 the runner sets `CLAUDE_CODE_DISABLE_CURRENT_DATE=1`, so
 the model is given one date. The fixtures of s07, s11, s24, s33, s36, s38,
-s39 and s48 changed. The s38 expected step now requires that `confirm` is
-not true. s46 has a fourth answer check. The totals of both measurements
-say nothing about the new fixtures and checks. No full set has run since.
+s39 and s48 changed, including a second s11 create row for `jn-ct-pat`.
+The s38 expected step now requires that `confirm` is not true, and that
+name, phone, address and location_uids are absent. s46 has a fourth answer
+check. The totals of both measurements say nothing about the new fixtures
+and checks. No full set has run since.
 A results file from before cannot be compared with one from after, because
 the environment differs.
 
