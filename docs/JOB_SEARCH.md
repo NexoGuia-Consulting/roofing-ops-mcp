@@ -26,9 +26,9 @@ that gap in three steps, and always says which one answered.
 { "query": "Ferris Property Group", "field": "client" }
 ```
 
-Start with the street alone. `any` also looks for the query among clients, so
-"Hartley" finds both of Ellen Hartley's jobs. Job numbers are always exact, and
-are given without `#`.
+Start with the street alone, or paste a full US address. `any` also looks for
+the query among clients, so "Hartley" finds both of Ellen Hartley's jobs. Job
+numbers are always exact, and are given without `#`.
 
 ## The three steps
 
@@ -91,13 +91,43 @@ An edit is one letter added, removed, changed or swapped with its neighbor.
   "Willowbend" finds "131 Willow Bend Dr".
 - A job with no address is compared by its name, and the note says so.
 - A query of more than 12 words is a sentence, not an address, and never gets
-  here.
+  here. The count leaves out the state, the ZIP and the country, and the city
+  when it was read.
 - Results are ordered by fewest edits, then by fewest missing street types,
   then by last update.
 
 **An approximate match may be another street.** The assistant must tell the
 user the address found and get a yes before using the job. That matters most
 before a task, a note or a status change, which have no draft step.
+
+## Full addresses
+
+A pasted US address may end with a state, a ZIP code and a country. The search
+reads those from the end: the 50 states, DC and Puerto Rico, as a code or a
+name; a five-digit ZIP, with the last four digits of a ZIP+4 dropped; and US,
+USA or United States. Each part is then compared with its own field. The whole
+city must be the same, so Sampleville is not Sampleville Heights.
+
+When the query names the state, a job in a different state is left out, in the
+partial step and in the approximate step. The state never makes a job match by
+itself: "OH" and "Sampleville, OH" do not find a job because it is in Ohio. A
+job with no state recorded can still be returned, because nothing contradicts
+the query.
+
+Limits:
+
+- A state with neither a comma nor the city before it is compared as an
+  ordinary word, as in "5 Heron Point Road OH".
+- A query needs a house number, a later number, or a street type after the
+  first word. "St. Louis, MO" and "West Chester, PA" are not read as addresses.
+- "5 Main St, New York" can also return a job at 5 Main St elsewhere in the
+  state of New York.
+- "12 Dayton St Dayton, OH" also returns 12 Dayton St in Columbus, OH, because
+  there is no comma between the street and the city and the street matches both
+  words.
+- With the state written, a city with Point or Island must be split like the
+  record: "Sand Point, ID" does not find a job in Sandpoint.
+- Only US addresses are read this way.
 
 ## The list behind partial search
 
