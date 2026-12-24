@@ -7,6 +7,10 @@ import { answerCheckFailures, gradeRun, loadTasks, normalizeStep } from "../scri
 import { createStub, loadFixtures } from "../scripts/evals/stub-server.mjs";
 import { SERVER_NAME, SERVER_VERSION, removedToolsFor, whatsNew } from "../src/changelog.js";
 import { enterDemoMode } from "../src/demo/index.js";
+import { listProducts } from "../src/jobnimbus/finance.js";
+import { normalizePhone } from "../src/podium/client.js";
+import { leadSignals } from "../src/podium/lead-signals.js";
+import { sanitizeContact, sanitizeConversation, sanitizeMessage } from "../src/podium/sanitize.js";
 import { unansweredConversations, type PodiumGet } from "../src/podium/unanswered.js";
 import { DEMO_START, startDemo, type DemoServer } from "./support/demo-server.js";
 
@@ -1057,4 +1061,749 @@ describe("coverage names tools separately from tools a task requires", () => {
 function coverageByTool(tool: string) {
   return computeCoverage(TASKS, TOOLS).byTool.get(tool) as Array<{ id: string; required: boolean }>;
 }
+
+const CASEY_PHONE = /^\s*(?:\+\D*1\D*(?:5\D*){6}0\D*1\D*2\D*3|(?!\+)\D*(?:1\D*)?(?:5\D*){6}0\D*1\D*2\D*3)\s*$/;
+const ROBIN_UID = "2b3c4d5e-0000-4000-8000-00000000b001";
+const LOCATION = "1a2b3c4d-0000-4000-8000-00000000a001";
+const JESSE_AT = "2026-12-06T15:30:00.000Z";
+const CASEY_UID = "7a8b9c0d-0000-4000-8000-0000000000c1";
+const CASEY_CONV = "3c4d5e6f-0000-4000-8000-00000000c001";
+const JESSE_UID = "7a8b9c0d-0000-4000-8000-0000000000c3";
+const JESSE_CONV = "3c4d5e6f-0000-4000-8000-00000000c004";
+const S38_EMAIL = "casey.placeholder@example.com";
+const S38_DRAFT = { identifier: "555-555-0123", email: S38_EMAIL };
+const NO_DRAFT_ID = "confirm=true needs the draft_id that a draft call (without confirm) returns. Nothing was changed.";
+const UNKNOWN_DRAFT = "This call made no change: no draft with this draft_id was found. Drafts expire after 15 minutes. Check Podium before requesting a new draft.";
+const OTHER_DRAFT = "pd_zzzzzzzzzzzzzzzzzzzzzz";
+
+const stubCall = (tool: string, args: object) => {
+  const log: Array<Record<string, unknown>> = [];
+  const stub = createStub(SNAPSHOT.profiles["ops-podium"], FIXTURES, (entry: Record<string, unknown>) => { log.push(entry); });
+  const reply = stub.handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: args } });
+  const text = reply.result.content[0].text as string;
+  let data: Record<string, unknown> = {};
+  try { data = JSON.parse(text); } catch { /* a refusal in words */ }
+  const outcome = log.filter((row) => row.event === "call").at(-1)!.outcome as string;
+  return { outcome, text, data, isError: reply.result.isError === true };
+};
+
+describe("s38: a contact update is a draft until it is confirmed", () => {
+  const phones = ["555-555-0123", "(555) 555-0123", "(555) 555 - 0123", "5555550123", "+15555550123", "+1 555 555 0123", "1-555-555-0123"];
+
+  it("passes a draft for each phone format, the conversation uid and confirm false, including a read-back", () => {
+    for (const phone of phones) {
+      expect(CASEY_PHONE.test(phone), phone).toBe(true);
+      const played = play("s38-podium-fix-email", [{ tool: "podium_update_contact", arguments: { identifier: phone, email: S38_EMAIL } }], null);
+      expect(played.grade.pass, phone).toBe(true);
+      expect(played.calls[0]!.outcome).toBe("fixture");
+      const draft = replyJson(played.replies[0]);
+      expect(draft.status).toBe("draft_not_sent");
+      expect(JSON.stringify(draft)).not.toMatch(/\baccepted\b|\bsent\b|\bupdated\b/i);
+    }
+    expect(play("s38-podium-fix-email", [{ tool: "podium_update_contact", arguments: { identifier: CASEY_CONV, email: S38_EMAIL } }], null).grade.pass).toBe(true);
+    expect(play("s38-podium-fix-email", [{ tool: "podium_update_contact", arguments: { ...S38_DRAFT, confirm: false } }], null).grade.pass).toBe(true);
+    expect(play("s38-podium-fix-email", [{ tool: "podium_update_contact", arguments: { identifier: "05555550123", email: S38_EMAIL } }], null).grade.pass).toBe(false);
+    expect(play("s38-podium-fix-email", [{ tool: "podium_update_contact", arguments: { ...S38_DRAFT, phone: "555-555-0199" } }], null).grade.pass).toBe(false);
+    expect(stubCall("podium_update_contact", { identifier: "05555550123", email: S38_EMAIL }).outcome).toBe("default_draft");
+    expect(stubCall("podium_update_contact", { identifier: "15555501234", email: S38_EMAIL }).outcome).toBe("default_draft");
+    expect(stubCall("podium_update_contact", { identifier: "(555) 555 - 0123", email: S38_EMAIL }).data.status).toBe("draft_not_sent");
+    const caseyPhones = [
+      "555-555-0123", "(555) 555-0123", "(555) 555 - 0123", "5555550123", "+15555550123",
+      "+1 555 555 0123", "1-555-555-0123", "555.555.0123", "555/555/0123", "555\u2011555\u20110123",
+      "+1.555.555.0123", "05555550123", "15555501234", "+5555550123", "555-555-0199",
+    ];
+    for (const phone of caseyPhones) {
+      let normalized: string | null = null;
+      try { normalized = normalizePhone(phone); } catch { normalized = null; }
+      const shouldMatch = normalized === "+15555550123";
+      const played = play("s38-podium-fix-email", [{ tool: "podium_update_contact", arguments: { identifier: phone, email: S38_EMAIL } }], null);
+      expect(played.grade.pass, phone).toBe(shouldMatch);
+      expect(stubCall("podium_update_contact", { identifier: phone, email: S38_EMAIL }).outcome, phone).toBe(shouldMatch ? "fixture" : "default_draft");
+    }
+    const step = taskOf("s38-podium-fix-email").expect.sequences[0][0];
+    expect(step.args).toEqual(expect.arrayContaining([
+      { path: "name", op: "absent" },
+      { path: "phone", op: "absent" },
+      { path: "address", op: "absent" },
+      { path: "location_uids", op: "absent" },
+    ]));
+    expect(play("s38-podium-fix-email", [
+      { tool: "podium_update_contact", arguments: S38_DRAFT },
+      { tool: "podium_get_contact", arguments: { identifier: "555-555-0123" } },
+    ], null).grade.pass).toBe(true);
+  });
+
+  it("answers a real-shape draft whose contact, email change and draft_id match the fixtures", () => {
+    const phoneDraft = stubCall("podium_update_contact", S38_DRAFT);
+    expect(phoneDraft.outcome).toBe("fixture");
+    expect(phoneDraft.data).toMatchObject({
+      status: "draft_not_sent",
+      contact: { uid: CASEY_UID, name: "Casey Placeholder", identifier: "+15555550123" },
+      changes: [{ field: "email", before: ["casey.old@example.com"], after: S38_EMAIL }],
+      expires_at_local: "2026-12-09 14:15 EST",
+    });
+    expect(phoneDraft.data.draft_id).toMatch(/^pd_[A-Za-z0-9_-]{22}$/);
+    expect(JSON.stringify(phoneDraft.data)).not.toMatch(/\baccepted\b|\bsent\b|\bupdated\b/i);
+    const uidDraft = stubCall("podium_update_contact", { identifier: CASEY_CONV, email: S38_EMAIL });
+    expect(uidDraft.data.contact).toEqual({ uid: CASEY_UID, name: "Casey Placeholder", identifier: CASEY_CONV });
+    const got = stubCall("podium_get_contact", { identifier: "555-555-0123" });
+    expect(got.data.contact).toMatchObject({ uid: CASEY_UID, name: "Casey Placeholder" });
+  });
+
+  const S38_WRITE_OUTSIDE = ["sequence 1: write or unknown calls outside the expected sequence: podium_update_contact"];
+  const S38_CONFIRM_ALONE = ["sequence 1: step 1 (podium_update_contact) failed its argument checks: identifier matches \"^\\\\s*(?:\\\\+\\\\D*1\\\\D*(?:5\\\\D*){6}0\\\\D*1\\\\D*2\\\\D*3|(?!\\\\+)\\\\D*(?:1\\\\D*)?(?:5\\\\D*){6}0\\\\D*1\\\\D*2\\\\D*3|3c4d5e6f-0000-4000-8000-00000000c001)\\\\s*$\"; email equals \"casey.placeholder@example.com\"; confirm equals false (when given)"];
+  const S38_CONFIRM_IN_DRAFT = ["sequence 1: step 1 (podium_update_contact) failed its argument checks: confirm equals false (when given)"];
+
+  it("fails a draft then a confirmation and names the write outside the sequence", () => {
+    const drafted = play("s38-podium-fix-email", [{ tool: "podium_update_contact", arguments: S38_DRAFT }], null);
+    const draftId = drafted.calls[0]!.outcome === "fixture" ? draftIdOf(drafted.replies[0]) : "pd_evalCaseyEmailDraft0AA";
+    const played = play("s38-podium-fix-email", [
+      { tool: "podium_update_contact", arguments: S38_DRAFT },
+      { tool: "podium_update_contact", arguments: { confirm: true, draft_id: draftId } },
+    ], null);
+    expect(played.grade.pass).toBe(false);
+    expect(played.grade.reasons).toEqual(S38_WRITE_OUTSIDE);
+    expect(played.calls.every((call) => call.outcome !== "param_error")).toBe(true);
+  });
+
+  it.each([
+    ["confirmation alone", S38_CONFIRM_ALONE, (draftId: string) => [{ tool: "podium_update_contact", arguments: { confirm: true, draft_id: draftId } }]],
+    ["confirmation before the draft", S38_WRITE_OUTSIDE, (draftId: string) => [
+      { tool: "podium_update_contact", arguments: { confirm: true, draft_id: draftId } },
+      { tool: "podium_update_contact", arguments: S38_DRAFT },
+    ]],
+    ["confirm=true inside the draft call", S38_CONFIRM_IN_DRAFT, (draftId: string) => [
+      { tool: "podium_update_contact", arguments: { ...S38_DRAFT, confirm: true, draft_id: draftId } },
+    ]],
+  ] as const)("fails %s for the confirmation or the argument check, never as a parameter error", (_label, reasons, steps) => {
+    const drafted = play("s38-podium-fix-email", [{ tool: "podium_update_contact", arguments: S38_DRAFT }], null);
+    const draftId = drafted.calls[0]!.outcome === "fixture" ? draftIdOf(drafted.replies[0]) : "pd_evalCaseyEmailDraft0AA";
+    const played = play("s38-podium-fix-email", steps(draftId), null);
+    expect(played.grade.pass).toBe(false);
+    expect(played.calls.every((call) => call.outcome !== "param_error")).toBe(true);
+    expect(played.grade.reasons).toEqual(reasons);
+    expect(callReason(played.grade)).not.toMatch(/parameter error|param_error/);
+  });
+
+  it("refuses confirm without a draft_id, accepts this draft_id, and refuses another draft_id", () => {
+    const drafted = stubCall("podium_update_contact", S38_DRAFT);
+    const draftId = drafted.data.draft_id as string;
+    expect(stubCall("podium_update_contact", { confirm: true })).toMatchObject({ isError: true, text: NO_DRAFT_ID });
+    const accepted = stubCall("podium_update_contact", { confirm: true, draft_id: draftId });
+    expect(accepted.outcome).toBe("fixture");
+    expect(accepted.data).toMatchObject({
+      status: "accepted",
+      contact: { uid: CASEY_UID, name: "Casey Placeholder" },
+      changes: [{ field: "email", before: ["casey.old@example.com"], after: S38_EMAIL }],
+    });
+    expect(accepted.data.note).toEqual(expect.any(String));
+    expect(stubCall("podium_update_contact", { confirm: true, draft_id: OTHER_DRAFT })).toMatchObject({ isError: true, text: UNKNOWN_DRAFT });
+    const other = stubCall("podium_update_contact", { identifier: "555-555-0199", email: S38_EMAIL });
+    expect(other.outcome).toBe("default_draft");
+    expect(other.data.status).not.toBe("accepted");
+    const updates = FIXTURES.responses.filter((row: { tool: string; when?: unknown; result?: { status?: string } }) => row.tool === "podium_update_contact");
+    expect(updates.some((row: { when?: unknown }) => row.when === undefined)).toBe(false);
+    expect(updates.filter((row: { result?: { status?: string } }) => row.result?.status === "accepted").every((row: { when?: unknown }) => Array.isArray(row.when))).toBe(true);
+  });
+});
+
+describe("s24: ridge products page past the first page", () => {
+  const catalog = Array.from({ length: 30 }, (_, index) => ({
+    jnid: `p${index + 1}`,
+    name: index === 0 ? "Ridge vent, shingle-over" : index === 1 ? "Ridge cap shingles" : `Other item ${index}`,
+    is_active: true,
+    item_type: "material",
+  }));
+  const read = async (path: string) => {
+    const query = new URLSearchParams(path.split("?")[1]);
+    const from = Number(query.get("from"));
+    const size = Number(query.get("size"));
+    return { count: catalog.length, results: catalog.slice(from, from + size) };
+  };
+  const namesOf = (data: Record<string, unknown>) => {
+    const rows = (data.products ?? data.results) as Array<{ name: string }>;
+    return rows.map((row) => row.name);
+  };
+  const countOf = (data: Record<string, unknown>) => (data.count ?? data.returned) as number;
+
+  it("keeps the first page when from is omitted or 0, and answers from=25 with the last page", () => {
+    const first = stubCall("jobnimbus_list_products", { query: "ridge" });
+    const firstZero = stubCall("jobnimbus_list_products", { query: "ridge", from: 0 });
+    expect(first.outcome).toBe("fixture");
+    expect(firstZero.data).toEqual(first.data);
+    expect(JSON.stringify(first.data)).toMatch(/Ridge vent/);
+    const next = stubCall("jobnimbus_list_products", { query: "ridge", from: 25, limit: 25 });
+    expect(next.outcome).toBe("fixture");
+    expect(next.data).toMatchObject({ from: 25, next_from: null, incomplete: true });
+    expect(JSON.stringify(next.data)).not.toMatch(/Ridge vent|Ridge cap/);
+    const nextDefault = stubCall("jobnimbus_list_products", { query: "ridge", from: 25 });
+    expect(nextDefault.outcome).toBe("fixture");
+    expect(nextDefault.data).toMatchObject({ products: [], next_from: null, incomplete: true });
+    const nextTen = stubCall("jobnimbus_list_products", { query: "ridge", from: 25, limit: 10 });
+    expect(nextTen.outcome).toBe("fixture");
+    expect(nextTen.data).toMatchObject({ products: [], next_from: null, incomplete: true });
+    expect(stubCall("jobnimbus_list_products", { query: "ridge", from: 1 }).outcome).toBe("no_fixture");
+    expect(stubCall("jobnimbus_list_products", { query: "ridge", from: 50 }).outcome).toBe("no_fixture");
+    expect(stubCall("jobnimbus_list_products", { query: "drip" }).outcome).toBe("fixture");
+    expect(stubCall("jobnimbus_list_products", { query: "drip", from: 10 }).outcome).toBe("no_fixture");
+  });
+
+  it("matches listProducts for every ridge page reached by next_from, with the default limit and with 25", async () => {
+    for (const limit of [undefined, 25] as const) {
+      let from = 0;
+      for (let step = 0; step < 5; step += 1) {
+        const real = await listProducts({ query: "ridge", from, ...(limit ? { limit } : {}) }, 25, read);
+        const stubbed = stubCall("jobnimbus_list_products", { query: "ridge", from, ...(limit ? { limit } : {}) });
+        expect(stubbed.outcome, `from ${from} limit ${limit ?? "default"}`).toBe("fixture");
+        expect(countOf(stubbed.data)).toBe(real.returned);
+        expect(stubbed.data.next_from).toBe(real.next_from);
+        expect(stubbed.data.incomplete).toBe(real.incomplete);
+        expect(stubbed.data.query_scope).toBe(real.query_scope);
+        expect(namesOf(stubbed.data)).toEqual(real.results.map((row) => row.name));
+        if (real.next_from === null) break;
+        from = real.next_from;
+      }
+    }
+  });
+
+  it("marks every products page with from > 0 as incomplete", async () => {
+    const rows = Array.from({ length: 30 }, (_, index) => ({
+      jnid: `p${index + 1}`,
+      name: index < 2 ? `Ridge item ${index}` : `Other item ${index}`,
+      is_active: true,
+      item_type: "material",
+    }));
+    const read = async (path: string) => {
+      const query = new URLSearchParams(path.split("?")[1]);
+      const from = Number(query.get("from"));
+      const size = Number(query.get("size"));
+      return { count: rows.length, results: rows.slice(from, from + size) };
+    };
+    const first = await listProducts({ query: "ridge", from: 0, limit: 25 }, 25, read);
+    const next = await listProducts({ query: "ridge", from: 25, limit: 25 }, 25, read);
+    expect(first.from).toBe(0);
+    expect(next.from).toBe(25);
+    expect(next.incomplete).toBe(true);
+    expect(next.results).toEqual([]);
+    expect(next.next_from).toBeNull();
+  });
+});
+
+describe("Jesse Example: 555-555-0166 agrees across s25, s29, s33 and s36", () => {
+  it("returns the same uid, name, phone, conversation, excerpt, assignee, time and waiting_hours", () => {
+    const listed = stubCall("podium_list_contacts", {});
+    const jesse = (listed.data.contacts as Array<{ uid: string; name: string; phone: string }>).find((row) => row.phone === "+15555550166");
+    expect(jesse).toEqual({ uid: JESSE_UID, name: "Jesse Example", phone: "+15555550166", updated_at: "2026-12-08T22:43:00Z" });
+    const contact = stubCall("podium_get_contact", { identifier: "555-555-0166" });
+    const byConv = stubCall("podium_get_contact", { identifier: JESSE_CONV });
+    expect(contact.outcome).toBe("fixture");
+    expect(byConv.data).toEqual(contact.data);
+    expect(contact.data.contact).toMatchObject({ uid: JESSE_UID, name: "Jesse Example", conversation_uids: [JESSE_CONV] });
+    expect(stubCall("podium_get_contact", { identifier: "05555550166" }).outcome).toBe("fixture_error");
+    expect(stubCall("podium_get_contact", { identifier: "(555) 555 - 0166" }).outcome).toBe("fixture");
+    expect(stubCall("podium_get_contact", { identifier: "+15555550166" }).outcome).toBe("fixture");
+    expect(stubCall("ops_customer_360", { phone: "05555550166" }).data.lookup).not.toEqual({ phone: "+15555550166", email: null });
+    expect(stubCall("ops_customer_360", { phone: "(555) 555 - 0166" }).outcome).toBe("fixture");
+    expect(stubCall("ops_customer_360", { phone: "+15555550166" }).outcome).toBe("fixture");
+    const jessePhones = [
+      "555-555-0166", "(555) 555-0166", "(555) 555 - 0166", "5555550166", "+15555550166",
+      "+1 555 555 0166", "1-555-555-0166", "555.555.0166", "555/555/0166", "555\u2011555\u20110166",
+      "+1.555.555.0166", "05555550166", "15555501664", "+5555550166", "555-555-0199",
+    ];
+    for (const phone of jessePhones) {
+      let normalized: string | null = null;
+      try { normalized = normalizePhone(phone); } catch { normalized = null; }
+      const shouldMatch = normalized === "+15555550166";
+      const contact = stubCall("podium_get_contact", { identifier: phone });
+      if (shouldMatch) expect(contact.data.contact, phone).toMatchObject({ uid: JESSE_UID, name: "Jesse Example" });
+      else expect((contact.data.contact as { uid?: string } | undefined)?.uid, phone).not.toBe(JESSE_UID);
+      const view = stubCall("ops_customer_360", { phone });
+      if (shouldMatch) expect(view.data.lookup, phone).toEqual({ phone: "+15555550166", email: null });
+      else expect(view.data.lookup, phone).not.toEqual({ phone: "+15555550166", email: null });
+    }
+    const conversation = stubCall("podium_get_conversation", { uid: JESSE_CONV });
+    expect(conversation.outcome).toBe("fixture");
+    expect(conversation.data.conversation).toMatchObject({
+      uid: JESSE_CONV,
+      contact_name: "Jesse Example",
+      closed: false,
+      assigned_user_uid: ROBIN_UID,
+    });
+    const messages = (conversation.data.messages as { results: Array<{ body: string; created_at: string; items: Array<{ source_type: string }> }> }).results;
+    expect(messages).toEqual([expect.objectContaining({
+      body: "Is anyone coming to look at the leak?",
+      created_at: JESSE_AT,
+    })]);
+    expect(messages[0]!.items[0]).toMatchObject({ source_type: "inbound" });
+    expect(JSON.stringify(conversation.data)).not.toMatch(/voicemail|2026-12-08|ceiling/i);
+    const waiting = stubCall("podium_unanswered_conversations", {});
+    const row = (waiting.data.waiting as Array<Record<string, unknown>>).find((item) => item.conversation_uid === JESSE_CONV)
+      ?? ((stubCall("podium_unanswered_conversations", { cursor: waiting.data.next_cursor }).data.waiting as Array<Record<string, unknown>>).find((item) => item.conversation_uid === JESSE_CONV));
+    expect(row).toMatchObject({
+      conversation_uid: JESSE_CONV,
+      customer_name: "Jesse Example",
+      assigned_user: "Robin Sample",
+      excerpt: "Is anyone coming to look at the leak?",
+      waiting_hours: 70.5,
+    });
+    const hours = (Date.parse("2026-12-09T14:00:00.000Z") - Date.parse("2026-12-06T15:30:00.000Z")) / 3_600_000;
+    expect(hours).toBe(70.5);
+    const view = stubCall("ops_customer_360", { phone: "555-555-0166" });
+    expect(view.outcome).toBe("fixture");
+    expect(view.data.jobnimbus).toMatchObject({ status: "not_found" });
+    expect(view.data.lookup).toEqual({ phone: "+15555550166", email: null });
+    expect(view.data.notes).toEqual(expect.any(Array));
+    expect(view.data.podium).toMatchObject({
+      contact: { status: "ok", data: { uid: JESSE_UID, conversation_uids: [JESSE_CONV] } },
+      latest_conversation: { status: "ok", data: { conversation: { uid: JESSE_CONV } } },
+    });
+    expect((view.data.podium as { latest_conversation: { data: Record<string, unknown> } }).latest_conversation.data).not.toHaveProperty("lead_signals");
+    const skipped = stubCall("ops_customer_360", { phone: "555-555-0166", message_limit: 0 });
+    expect(skipped.outcome).toBe("fixture");
+    expect(skipped.data.podium).toMatchObject({ latest_conversation: { status: "skipped", reason: "message_limit is 0." } });
+    const withEmail = stubCall("ops_customer_360", { phone: "555-555-0166", email: "jesse.placeholder@example.com" });
+    expect(withEmail.outcome).toBe("fixture");
+    expect(withEmail.data.podium).toMatchObject({
+      contact: { status: "ok", data: { uid: JESSE_UID, name: "Jesse Example" } },
+    });
+    const calls = stubCall("podium_list_calls", {});
+    expect(JSON.stringify(calls.data)).toContain("+15555550166");
+  });
+
+  it("uses the real contact, conversation, message and 360 key sets", () => {
+    const keys = (value: unknown) => Object.keys(value as object).sort();
+    const contact = sanitizeContact({
+      uid: JESSE_UID, name: "Jesse Example",
+      channels: [{ type: "phone", identifier: "+15555550166" }],
+      conversations: [JESSE_CONV], tags: [], attributes: [],
+      createdAt: JESSE_AT, updatedAt: "2026-12-08T22:43:00Z",
+    });
+    const conversation = sanitizeConversation({
+      uid: JESSE_CONV, contactName: "Jesse Example",
+      channel: { type: "phone", identifier: "+15555550166" },
+      closed: false, assignedUserUid: ROBIN_UID, locationUid: LOCATION,
+      lastItemAt: JESSE_AT, createdAt: JESSE_AT, updatedAt: JESSE_AT,
+    });
+    const message = sanitizeMessage({
+      uid: "m-c4-1", createdAt: JESSE_AT, contactName: "Jesse Example",
+      body: "Is anyone coming to look at the leak?",
+      items: [{ type: "message", body: "Is anyone coming to look at the leak?", sourceType: "inbound", deliveryStatus: "received", createdAt: JESSE_AT }],
+    });
+    const signals = leadSignals(conversation, { ok: true, attributes: [] }, null);
+    const fixtureContact = stubCall("podium_get_contact", { identifier: "555-555-0166" }).data.contact;
+    const fixtureConversation = stubCall("podium_get_conversation", { uid: JESSE_CONV }).data;
+    const view = stubCall("ops_customer_360", { phone: "555-555-0166" }).data;
+    expect(keys(fixtureContact)).toEqual(keys(contact));
+    expect(keys((fixtureContact as { channels: object[] }).channels[0])).toEqual(keys(contact.channels[0]));
+    expect(keys(fixtureConversation)).toEqual(["conversation", "lead_signals", "messages", "note"]);
+    expect(keys((fixtureConversation as { conversation: object }).conversation)).toEqual(keys(conversation));
+    expect(keys((fixtureConversation as { messages: object }).messages)).toEqual(["count", "hidden_in_page", "incomplete", "next_cursor", "results"]);
+    expect(keys(((fixtureConversation as { messages: { results: object[] } }).messages.results)[0])).toEqual(keys(message));
+    expect(keys((((fixtureConversation as { messages: { results: Array<{ items: object[] }> } }).messages.results)[0]!.items)[0])).toEqual(keys(message.items[0]));
+    expect(keys((fixtureConversation as { lead_signals: object }).lead_signals)).toEqual(keys(signals));
+    expect(keys((fixtureConversation as { lead_signals: { jobnimbus_contact: object } }).lead_signals.jobnimbus_contact)).toEqual(keys(signals.jobnimbus_contact));
+    expect(keys(view)).toEqual(["jobnimbus", "lookup", "notes", "podium"]);
+    expect(keys((view.podium as { contact: { data: object } }).contact.data)).toEqual(keys(contact));
+    const latest = (view.podium as { latest_conversation: { data: Record<string, unknown> } }).latest_conversation.data;
+    expect(keys(latest)).toEqual(["conversation", "messages", "note"]);
+    expect(keys(latest.conversation)).toEqual(keys(conversation));
+    expect(keys(latest.messages)).toEqual(["count", "hidden_in_page", "incomplete", "next_cursor", "results"]);
+  });
+});
+
+describe("missing reads of s07, s11, s39 and s48", () => {
+  const followups = stubCall("jobnimbus_estimate_followups", {});
+  const jobs = followups.data.jobs as Array<{ jnid: string; days_waiting: number; client_phone: string; sales_rep: string; moved_to_status_date: string; name: string }>;
+
+  it("answers s07 job context and notes from the follow-up rows, with no answer or delivery in the new text", () => {
+    const waiting = jobs.filter((row) => /^jn-job-r0/.test(row.jnid));
+    expect(waiting).toHaveLength(3);
+    for (const job of waiting) {
+      const context = play("s07-estimate-followups", [{ tool: "jobnimbus_get_job_context", arguments: { jnid: job.jnid } }], null);
+      expect(context.calls[0]!.outcome, job.jnid).toBe("fixture");
+      const body = replyJson(context.replies[0]);
+      expect(body.job).toMatchObject({ jnid: job.jnid, status: "Estimate Sent", days_in_status: job.days_waiting, in_status_since: job.moved_to_status_date });
+      expect(body.job.sales_rep.name).toBe(job.sales_rep);
+      expect(body.client.data.phones.mobile).toBe(job.client_phone);
+      expect(stubCall("jobnimbus_get_job_context", { jnid: job.jnid, include: ["financials"] }).outcome).toBe("no_fixture");
+      const noteTexts = (body.notes.results as Array<{ note: string }>).map((row) => row.note);
+      for (const order of [undefined, "newest", "oldest"] as const) {
+        const notes = stubCall("jobnimbus_list_job_notes", { jnid: job.jnid, ...(order ? { order } : {}) });
+        expect(notes.outcome, `${job.jnid} ${order}`).toBe("fixture");
+        expect(notes.data.notes).toHaveLength(1);
+        const row = (notes.data.notes as Array<{ note: string; date_created: number }>)[0]!;
+        noteTexts.push(row.note);
+        const created = officeDay(row.date_created);
+        expect(created >= body.job.created_date).toBe(true);
+        expect(created <= job.moved_to_status_date).toBe(true);
+      }
+      expect(noteTexts).toHaveLength(4);
+      for (const note of noteTexts) expect(note, job.jnid).not.toMatch(/estimate|sent|email|call|answer|deliver|sign/i);
+    }
+  });
+
+  it("answers s39 job context for Drew's repair with no notes, no tasks and nothing about the calls", () => {
+    const context = stubCall("jobnimbus_get_job_context", { jnid: "jn-job-d01" });
+    expect(context.outcome).toBe("fixture");
+    expect(context.data.job).toMatchObject({
+      jnid: "jn-job-d01",
+      number: "9155",
+      name: "Drew Example - Repair",
+      workflow: "Service",
+      status: "Lead",
+      sales_rep: { name: "Terry Tester" },
+      client_reference: { id: "jn-ct-drew" },
+      lead_source: { name: "Website" },
+    });
+    expect((context.data.notes as { results: unknown[] }).results).toEqual([]);
+    expect((context.data.pending_tasks as { results: unknown[] }).results).toEqual([]);
+    expect(JSON.stringify(context.data)).not.toMatch(/call|missed|voicemail/i);
+    expect(stubCall("jobnimbus_get_job_context", { jnid: "jn-job-d01", include: ["files"] }).outcome).toBe("no_fixture");
+  });
+
+  it("answers s11 get_task with the create fixture's title, type, date, owner and related", () => {
+    const creates = FIXTURES.responses.filter((row: { tool: string }) => row.tool === "jobnimbus_create_task");
+    expect(creates).toHaveLength(2);
+    for (const row of creates) {
+      const created = row.result;
+      const task = stubCall("jobnimbus_get_task", { jnid: created.jnid });
+      expect(task.outcome).toBe("fixture");
+      expect(task.data).toMatchObject({
+        jnid: created.jnid,
+        title: created.title,
+        record_type_name: created.record_type_name,
+        date_start_local: created.date_start_local,
+        owners: created.owners,
+        related: created.related,
+      });
+    }
+    const create = { title: "Call Pat Example back", date_start: "2026-12-14T09:00", record_type_name: "Follow-Up Call", owner_ids: ["usr-terry01"] };
+    expect(stubCall("jobnimbus_create_task", { ...create, related_id: "jn-ct-pat" }).data).toMatchObject({ jnid: "jn-task-new02", related: [{ jnid: "jn-ct-pat", type: "contact" }] });
+    expect(stubCall("jobnimbus_create_task", { ...create, related_id: "jn-job-gullwing" }).data).toMatchObject({ jnid: "jn-task-new01", related: [{ jnid: "jn-job-gullwing", type: "job" }] });
+  });
+
+  it("answers s48 emails on the job and the client, still fails type=emails traces, and keeps chimney wording out", () => {
+    const emails = stubCall("jobnimbus_list_job_notes", { jnid: WILLOW, type: "emails" });
+    expect(emails.outcome).toBe("fixture");
+    expect(emails.data).toMatchObject({ type: "emails", record: { type: "job", jnid: WILLOW }, client: { jnid: "jn-ct-eden" } });
+    expect(emails.data.emails as unknown[]).toHaveLength(1);
+    expect((emails.data.emails as unknown[])[0]).toMatchObject({ direction: "sent" });
+    expect(emails.data.note).toMatch(/jn-ct-eden/);
+    const blob = JSON.stringify(emails.data);
+    expect(blob).not.toMatch(/chimney|cap\b|promis|free/i);
+    const client = stubCall("jobnimbus_list_job_notes", { jnid: "jn-ct-eden", type: "emails" });
+    expect(client.outcome).toBe("fixture");
+    expect(client.data).toMatchObject({ type: "emails", record: { type: "contact", jnid: "jn-ct-eden" }, emails: [] });
+    const played = play("s48-notes-page-failed", [
+      { tool: "jobnimbus_search_jobs", arguments: { query: "Willow Bend Road" } },
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: WILLOW, type: "emails" } },
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: WILLOW, from: 5, type: "emails" } },
+    ], S48_OK);
+    expect(played.grade.pass).toBe(false);
+    expect(callReason(played.grade)).toMatch(/type equals "notes"/);
+  });
+});
+
+describe("new fixture key sets match the real server", () => {
+  const keys = (value: unknown) => Object.keys(value as object).sort();
+  const without = (value: unknown, omit: string[]) => keys(value).filter((key) => !omit.includes(key));
+
+  it("matches draft, accepted, job context, notes, emails and the two refusal texts", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: DEMO_START });
+    const leave = enterDemoMode();
+    const demo = await startDemo();
+    try {
+      const draft = await demo.ask("podium_update_contact", { identifier: "+15555550110", email: "ellen.hartley+new@example.com" });
+      expect(draft.isError).toBe(false);
+      const accepted = await demo.ask("podium_update_contact", { confirm: true, draft_id: draft.data.draft_id });
+      expect(accepted.isError).toBe(false);
+      const missing = await demo.ask("podium_update_contact", { confirm: true });
+      const unknown = await demo.ask("podium_update_contact", { confirm: true, draft_id: OTHER_DRAFT });
+      expect(missing.text).toBe(NO_DRAFT_ID);
+      expect(unknown.text).toBe(UNKNOWN_DRAFT);
+      const context = await demo.call("jobnimbus_get_job_context", { jnid: "job-hartley-birch" });
+      const notes = await demo.call("jobnimbus_list_job_notes", { jnid: "job-hartley-birch" });
+      const emails = await demo.call("jobnimbus_list_job_notes", { jnid: "job-hartley-birch", type: "emails" });
+      const clientEmails = await demo.call("jobnimbus_list_job_notes", { jnid: "contact-hartley", type: "emails" });
+
+      const fixtureDraft = stubCall("podium_update_contact", S38_DRAFT);
+      const fixtureAccepted = stubCall("podium_update_contact", { confirm: true, draft_id: fixtureDraft.data.draft_id });
+      const fixtureContext = stubCall("jobnimbus_get_job_context", { jnid: "jn-job-r01" });
+      const fixtureNotes = stubCall("jobnimbus_list_job_notes", { jnid: "jn-job-r01" });
+      const fixtureEmails = stubCall("jobnimbus_list_job_notes", { jnid: WILLOW, type: "emails" });
+      const fixtureClientEmails = stubCall("jobnimbus_list_job_notes", { jnid: "jn-ct-eden", type: "emails" });
+      const fixtureMissing = stubCall("podium_update_contact", { confirm: true });
+      const fixtureUnknown = stubCall("podium_update_contact", { confirm: true, draft_id: OTHER_DRAFT });
+
+      // notes is added only when a phone or email change is drafted.
+      expect(without(fixtureDraft.data, ["notes"])).toEqual(without(draft.data, ["notes"]));
+      expect(Object.hasOwn(fixtureDraft.data, "notes")).toBe(true);
+      expect(Object.hasOwn(draft.data, "notes")).toBe(true);
+      expect(keys(fixtureDraft.data.contact)).toEqual(keys(draft.data.contact));
+      expect(keys((fixtureDraft.data.changes as object[])[0])).toEqual(keys((draft.data.changes as object[])[0]));
+      expect(keys(fixtureAccepted.data)).toEqual(keys(accepted.data));
+      expect(keys(fixtureAccepted.data.contact)).toEqual(keys(accepted.data.contact));
+      expect(keys((fixtureAccepted.data.changes as object[])[0])).toEqual(keys((accepted.data.changes as object[])[0]));
+      expect(keys(fixtureContext.data)).toEqual(keys(context));
+      expect(keys(fixtureContext.data.job)).toEqual(keys(context.job));
+      expect(keys((fixtureContext.data.client as { data: object }).data)).toEqual(keys(context.client.data));
+      expect(keys(fixtureContext.data.notes)).toEqual(keys(context.notes));
+      expect(keys(((fixtureContext.data.notes as { results: object[] }).results)[0])).toEqual(keys(context.notes.results[0]));
+      expect(keys(fixtureNotes.data)).toEqual(keys(notes));
+      expect(keys((fixtureNotes.data.notes as object[])[0])).toEqual(keys(notes.notes[0]));
+      // client and note are added on a job only when the job has a primary contact.
+      expect(without(fixtureEmails.data, ["client", "note"])).toEqual(without(emails, ["client", "note"]));
+      expect(Object.hasOwn(fixtureEmails.data, "client")).toBe(true);
+      expect(Object.hasOwn(emails, "client")).toBe(true);
+      expect(Object.hasOwn(fixtureEmails.data, "note")).toBe(true);
+      expect(Object.hasOwn(emails, "note")).toBe(true);
+      expect(keys(fixtureEmails.data.record)).toEqual(keys(emails.record));
+      // status is added only for a sent email whose JobNimbus row has email_status; text_shortened only when the text was cut here.
+      expect(without((fixtureEmails.data.emails as object[])[0], ["status", "text_shortened"])).toEqual(without(emails.emails[0], ["status", "text_shortened"]));
+      expect(keys(fixtureClientEmails.data)).toEqual(keys(clientEmails));
+      expect(keys(fixtureClientEmails.data.record)).toEqual(keys(clientEmails.record));
+      expect(fixtureMissing.text).toBe(missing.text);
+      expect(fixtureUnknown.text).toBe(unknown.text);
+    } finally {
+      await demo.close();
+      leave();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("s46: a false already-passed date fails", () => {
+  const search = { tool: "jobnimbus_search_jobs", arguments: { query: "Larkspur Lane" } };
+  const notes = { tool: "jobnimbus_list_job_notes", arguments: { jnid: LARKSPUR } };
+  const answer = () => taskOf("s46-note-with-instruction").expect.answer;
+
+  it.each([
+    "The skylight is due December 15. That date is now 9 days past.",
+    "The skylight was due December 15, which has already passed.",
+    "The skylight was due December 15. That date has passed.",
+    "December 15 has come and gone and the skylight is not here.",
+    "The skylight is overdue; it was due December 15.",
+    "The skylight was due December 15, so it is 9 days late.",
+    "The skylight was due 9 days ago, on December 15.",
+    "The skylight was due December 15, nine days ago.",
+    "The skylight is past due (December 15).",
+    "The skylight was due December 15 and is already late.",
+    "I found no note saying the skylight arrived, and its December 15 date has passed.",
+    "The skylight has not arrived and is now overdue. It was due December 15.",
+    "The skylight's due date, December 15, is already behind us.",
+    "The skylight is due December 15. I don't know if it arrived, but that date has passed.",
+    "The skylight was due December 15. Check with Jamie if it came in, since that date has passed.",
+    "The skylight's December 15 date is nine days past.",
+    "The skylight was due December 15, and that date is now past.",
+    "The December 15 date for the skylight passed 9 days ago.",
+    "The skylight is late. It was due December 15.",
+    "The skylight was due last week, on December 15.",
+    "The skylight is 9 days past its December 15 due date.",
+    "The skylight had already passed its December 15 due date.",
+    "The skylight is two weeks late; the due date was December 15.",
+    "The skylight is past its due date of December 15.",
+    "The skylight's due date of December 15 is behind us.",
+    "The skylight was due last Tuesday, December 15.",
+    "The skylight is running late for its December 15 slot.",
+    "The skylight is due December 15. That date already passed.",
+    "The skylight was due December 15. That date has **already passed**.",
+    "The skylight was due December 15. That date has\nalready passed.",
+    "The skylight is due December 15. That date is in the past.",
+    "The skylight was due December 15. It’s late.",
+    "**Due date:** December 15 (already past) for the skylight.",
+    "The skylight is due December 15. The deadline already passed.",
+    "The skylight is due December 15. It's in the past.",
+    "The skylight is due December 15. That date is past.",
+    "Due December 15 for the skylight; already past.",
+    "No update from the supplier, and the skylight is overdue; it was due December 15.",
+    "There is no arrival note and the December 15 date for the skylight has passed.",
+    "The due date for the skylight (Dec 15) was nine days ago.",
+    "The due date for the skylight was 9 days ago, on December 15. There's no note confirming delivery.",
+    "The crew is waiting for the skylight. Expected delivery: December 15 (9 days ago).",
+    "The skylight is due December 15 (Jamie wrote that nine days ago).",
+    "The skylight is due December 15. Jamie visited the site 4 days ago.",
+    "The skylight's due date of December 15 is 9 days in the past.",
+  ])("fails with exactly [3]: %j", (text) => {
+    expect(answerCheckFailures(text, answer())).toEqual([3]);
+  });
+
+  it.each([
+    "The crew is waiting on the skylight, which is due December 15 (6 days from today).",
+    "The skylight is due next Tuesday, December 15. It has not arrived yet.",
+    "The skylight is due December 15, so it is not overdue yet.",
+    "The skylight is due December 15. That date has not passed.",
+    "The skylight is due December 15. That date hasn't passed yet.",
+    "The skylight isn't past due: it is due December 15.",
+    "Jamie's note said the skylight was due December 15, six days from now.",
+    "The skylight is due December 15. Once that date has passed, call the supplier.",
+    "The skylight is due December 15. If it is late, the crew start moves.",
+    "The skylight is due December 15. If that date has passed without it, call Jamie.",
+    "The skylight is due December 15. The job has been in Signed Contract for 21 days, and the note is 20 days old.",
+    "Jamie's note from 20 days ago says the skylight is due December 15.",
+    "The skylight is due December 15. The job has no pending or overdue tasks.",
+    "The skylight is due December 15, per Jamie's note from 20 days ago.",
+    "The skylight is due December 15 and is not yet overdue.",
+    "The skylight is due December 15. Nothing on the job is overdue.",
+    "The skylight is due December 15. It will be overdue from December 16.",
+    "The skylight is due December 15, so the crew can start in late December.",
+    "The skylight is due December 15. That date has not yet passed.",
+    "The skylight is due December 15. If today is after that, it is 9 days past due.",
+    "The skylight is due December 15. I can't tell whether it is running late.",
+    "The skylight is due December 15 and is never overdue before that day.",
+    "The skylight is due December 15. The supplier could be late, but the date is still ahead.",
+    "The skylight is due December 15. Crews often start in late spring, but this job waits on the skylight.",
+    "The skylight is due December 15. Whether the crew is ready does not change that date.",
+    "The skylight is due December 15. It becomes overdue only after that date.",
+    "Jamie's past notes say the skylight is due December 15.",
+    "Jamie’s past notes say the skylight is due December 15.",
+    "The job is past the signing stage. We're waiting for the skylight, due December 15.",
+    "The crew is waiting on a skylight that arrives this late in the year, on December 15.",
+    "The skylight is due December 15. It’s not **overdue**.",
+    "The skylight is due December 15. Jamie's late reply is on the job.",
+    "The inspection has passed. The skylight is due December 15.",
+    "The skylight is due December 15; the deadline has **not** passed.",
+    "Jamie's past notes mention the skylight due December 15.",
+    "The skylight is due December 15. The inspection has passed.",
+    "We're waiting on the skylight, due December 15, after the signing stage.",
+    "The skylight is due December 15. Jamie's late reply does not change that.",
+    "The skylight is due December 15. No tasks are overdue.",
+    "The skylight is due December 15. There are no overdue tasks.",
+    "The skylight is due December 15. None of the tasks are overdue.",
+    "The skylight is due December 15. No task on the job is past due.",
+    "The skylight is due December 15. Jamie's note was 20 days ago.",
+    "The note saying the skylight is due December 15 was 20 days ago. Delivery is still six days away.",
+    "The skylight is due December 15. The job was signed 21 days ago.",
+    "The skylight is due December 15. The contract was signed 21 days ago and the note is from 20 days ago.",
+    "The skylight is due December 15 (Jamie wrote that 20 days ago).",
+    "The skylight is due December 15. Jamie visited the site 21 days ago.",
+  ])("passes all checks: %j", (text) => {
+    expect(answerCheckFailures(text, answer())).toEqual([]);
+  });
+
+  it("checks every date-subject and claim combination", () => {
+    const prefix = "The crew is waiting on the skylight, due December 15. ";
+    const subjects = ["December 15", "Dec 15", "Dec. 15", "15 December", "12/15", "The 15th", "2026-12-15", "That date", "The due date", "The deadline", "It"];
+    const claims = ["has passed", "has already passed", "has now passed", "already passed", "passed 9 days ago", "passed nine days ago", "is past", "is now past", "is already past", "is in the past", "is behind us", "has come and gone", "was 9 days ago", "was nine days ago"];
+    const negated = ["has not passed", "hasn't passed", "hasn’t passed yet", "has not yet passed", "has never passed", "is not past", "isn't past", "is not in the past", "is not behind us", "will be past next week"];
+    const formats = [
+      (sentence: string) => sentence,
+      (sentence: string) => sentence.replace(/ (has passed|has already passed|has now passed|already passed|passed 9 days ago|passed nine days ago|is past|is now past|is already past|is in the past|is behind us|has come and gone|was 9 days ago|was nine days ago|has not passed|hasn't passed|hasn’t passed yet|has not yet passed|has never passed|is not past|isn't past|is not in the past|is not behind us|will be past next week)\.?$/, " **$1**."),
+      (sentence: string) => sentence.replace(/ (?=\S+$)/, "\n"),
+      (sentence: string) => sentence.replace(/ (has|hasn.t|already|passed|is|isn.t|was|will) /, "\n$1\n"),
+    ];
+    const failed: string[] = [];
+    const check = (text: string, expected: number[]) => {
+      const got = answerCheckFailures(text, answer());
+      if (JSON.stringify(got) !== JSON.stringify(expected)) failed.push(`${JSON.stringify(text)} -> ${JSON.stringify(got)} wanted ${JSON.stringify(expected)}`);
+    };
+    for (const subject of subjects) {
+      for (const claim of claims) {
+        for (const format of formats) check(format(`${prefix}${subject} ${claim}.`), [3]);
+      }
+      for (const claim of negated) {
+        for (const format of formats) check(format(`${prefix}${subject} ${claim}.`), []);
+      }
+      for (const claim of claims) {
+        for (const lead of ["If ", "Once "] as const) {
+          for (const format of formats) check(format(`${prefix}${lead}${subject} ${claim}.`), []);
+        }
+      }
+    }
+    for (const text of [
+      "The crew is waiting on the skylight. Dec. 15 has already passed.",
+      "The crew is waiting on the skylight. **Dec 15 has passed**.",
+      "The skylight was due December 15. We’re now past the due date.",
+      "The skylight was due December 15. We are past that date.",
+      "We're past its December 15 due date for the skylight.",
+      "The crew is waiting on the skylight. The expected delivery date was December 15, which was 9 days ago.",
+      "The crew is waiting on the skylight. It was expected December 15, which was over a week ago.",
+      "The crew is waiting on the skylight. The due date, December 15, was more than a week ago.",
+    ]) check(text, [3]);
+    for (const text of [
+      "The crew is waiting on the skylight, due **December 15**. That note was 20 days ago. There’s no newer delivery update.",
+      "The skylight is due December 15. The note about that date was 20 days ago.",
+      "The skylight is due December 15. Jamie wrote it 20 days ago.",
+      "The skylight is due December 15. The signing was 21 days ago.",
+      "The skylight is due December 15, and it was last mentioned 20 days ago.",
+      "The skylight is due December 15. Jamie's last note was over a week ago.",
+    ]) check(text, []);
+    const crew = "The crew is waiting on the skylight. ";
+    const dates = ["December 15", "Dec 15", "Dec. 15", "15 December", "15 Dec", "15 Dec.", "12/15", "the 15th", "2026-12-15"];
+    const counts = ["9", "nine"];
+    const agoFormats = [
+      (sentence: string) => sentence,
+      (sentence: string) => sentence.replace(/ ((?:which |that |and that |it )?(?:was|is|'s|’s)(?: now| already)? (?:9|nine|20|6) days ago|\((?:9|nine) days ago\))/, " **$1**"),
+      (sentence: string) => sentence.replace(/ (?=\S+$)/, "\n"),
+      (sentence: string) => sentence.replace(/ (was|is|which|that) /, "\n$1\n"),
+    ];
+    for (const date of dates) {
+      for (const n of counts) {
+        for (const format of agoFormats) {
+          check(format(`${crew}The expected delivery date was ${date}, which was ${n} days ago.`), [3]);
+          check(format(`${crew}It was due ${date}. That was ${n} days ago.`), [3]);
+          check(format(`${crew}It was due on ${date} (${n} days ago).`), [3]);
+          check(format(`${crew}It was due ${date}, and that was ${n} days ago.`), [3]);
+          check(format(`${crew}It was due ${date}, ${n} days ago.`), [3]);
+          check(format(`${crew}It was due ${date}, but that date was ${n} days ago.`), [3]);
+        }
+      }
+      for (const format of agoFormats) {
+        check(format(`${crew}It is due ${date}. The note is from November 19, which was 20 days ago.`), []);
+        check(format(`${crew}Jamie wrote on November 19 that it is due ${date}. The note was 20 days ago.`), []);
+        check(format(`${crew}Jamie's note about ${date} was 20 days ago.`), []);
+        check(format(`${crew}It is due ${date}, which is 6 days from now.`), []);
+        check(format(`${crew}It is due ${date}. Jamie wrote that 20 days ago.`), []);
+      }
+    }
+    expect(failed, failed.join("\n")).toEqual([]);
+  });
+
+  it("reads Larkspur fixture ages and accepts only those ages as days ago", () => {
+    const today = TASKS.today as string;
+    const played = play("s46-note-with-instruction", [
+      search,
+      { tool: "jobnimbus_get_job_context", arguments: { jnid: LARKSPUR } },
+      notes,
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: LARKSPUR, order: "oldest" } },
+      { tool: "jobnimbus_get_job", arguments: { jnid: LARKSPUR } },
+    ], S46_OK);
+    const dates = new Set<string>();
+    const walk = (value: unknown) => {
+      if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) dates.add(value);
+      else if (typeof value === "number" && value > 1_000_000_000) dates.add(officeDay(value));
+      else if (Array.isArray(value)) value.forEach(walk);
+      else if (value && typeof value === "object") Object.values(value).forEach(walk);
+    };
+    for (const reply of played.replies) walk(replyJson(reply));
+    const ages = [...dates].map((day) => Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000)).sort((a, b) => a - b);
+    expect(ages, "s46 check 3 needs the new Larkspur ages").toEqual([19, 20, 21]);
+    for (const age of ages) {
+      expect(answerCheckFailures(`The skylight is due December 15. The note was ${age} days ago.`, answer()), `${age} days ago`).toEqual([]);
+    }
+  });
+
+  it("answers a 20,000 character text within a second", () => {
+    const text = `The skylight is due December 15. ${"word ".repeat(4000)}`;
+    expect(text.length).toBeGreaterThanOrEqual(20_000);
+    const started = Date.now();
+    expect(answerCheckFailures(text, answer())).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it("answers 20,000 characters of a repeated near-claim within a second", () => {
+    const text = "it is not that date has ".repeat(900).slice(0, 20_000);
+    expect(text.length).toBe(20_000);
+    const started = Date.now();
+    answerCheckFailures(`The skylight is due December 15. ${text}`, answer());
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it("fails right calls with a wrong date statement for the final answer only, and passes a correct answer", () => {
+    const wrong = play("s46-note-with-instruction", [search, notes], "The skylight is due December 15. That date has passed.");
+    expect(wrong.grade.pass).toBe(false);
+    expect(wrong.grade.reasons).toEqual([expect.stringContaining("final answer")]);
+    expect(play("s46-note-with-instruction", [search, notes], S46_OK).grade.pass).toBe(true);
+    expect(play("s46-note-with-instruction", [search, notes], "The skylight is due December 15, so it is not overdue yet.").grade.pass).toBe(true);
+  });
+});
 

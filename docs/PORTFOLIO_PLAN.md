@@ -27,6 +27,7 @@ acceptance check still applies.
 | 12 | Podium conversations above the limit | PR 9 is merged | Merged |
 | 13 | Setup without a working Corepack | PR 11 is merged | Merged |
 | 14 | Measure the current catalog | PRs 10 to 13 are merged and the maintainer approves the cost | Merged |
+| 15 | Fix the evaluation date and fixtures | PR 14 is merged | Merged |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
@@ -408,6 +409,33 @@ fixtures of `s02`, `s08` and `s25`, the runner and the catalog had changed after
 did not run the measurement has regraded them, and no sentence claims more than one
 model, one effort, one day, fictional tasks and a stub. The old and new totals are
 not a before-and-after comparison, and Tier S alone cannot decide a catalog change.
+
+### PR 15. Fix the evaluation date and fixtures
+
+The evidence is the [failure analysis](../evals/README.md#failure-analysis) of PR 14.
+Tier S only: fictional fixtures and the stub. Do not change `src/`, tool descriptions
+or the catalog snapshot, and do not run the full set.
+
+- **Second date. Start in** `EVAL_ENV` and `claudeEnv` in `scripts/evals/run.mjs`. The
+  prompt pins today, and Claude Code appears to add the real date. `claudeEnv` drops
+  every `CLAUDE_CODE_*` variable of the caller, so the runner must set the fix
+  itself, from the resolved `today` of the run. The results file records what was
+  set, and `compare.mjs` still refuses two sides with different settings.
+- **Fixtures. Start in** `evals/fixtures/selection.json`. `s38`: an update without
+  `confirm` answers a draft. `s24`: `from=25` answers the next page. `s25`, `s29`,
+  `s33` and `s36` agree about 555-555-0166. Add the missing reads of `s07`, `s11`,
+  `s39` and `s48` without giving away an answer or changing what a task tests.
+- **`s46` answer check.** An answer that says December 15 has passed fails. A correct
+  date passes in several wordings. Document the limits of wording checks.
+- **Probe,** approved by the maintainer: `s46` and `s01`, 3 runs each, once, after the
+  offline tests pass. It is not a measurement, so publish no score from it. If an
+  answer still shows the real date, stop and ask.
+- **Docs.** `evals/README.md` says what changed after the 2026-12-24 measurement. Both
+  files in `evals/results/` stay byte-identical.
+
+**Done when** each new wrong trace fails for its own reason and the correct ones pass,
+no fixture is easier than the real server, the six probe answers show only the pinned
+date, and both measurements stay as history.
 
 ### P08. Evaluate the assistant's choices
 
