@@ -368,11 +368,14 @@ is updated when they change.
 The stub checks every call against the published input schema. It keeps no
 state, so a confirmation with the fixture's draft_id is accepted without an
 earlier draft and again on repeat; the grader fails any confirmation that a
-task does not allow. A "not found" fixture states when it is true. A call
-that no fixture covers gets a stub error, not an empty result. A general test
-in `tests/evals-selection.test.ts` fails when one fixture knows a phone,
-contact, job or conversation and another says it does not exist; it does not
-compare the totals of the list and report tools. The replies
+task does not allow. The "not found" fixtures of the lookup tools named
+under "Changes after this measurement" state when they are true, and a read
+call that no fixture covers gets a stub error, not an empty result. A write
+call that no fixture covers gets a default draft. A general test in
+`tests/evals-selection.test.ts` asks those lookup tools for every phone,
+contact, job and conversation in the fixtures and fails when one of them
+denies a record that another knows. It does not compare the lists and totals
+of the report tools. The replies
 for Jesse Example (555-555-0166) and the ones listed under "Changes after
 this measurement" follow the real shape, and the older ones are simplified:
 some field names and nesting differ from the real server's replies, and a
@@ -534,8 +537,8 @@ check to s38, so six tasks now check the answer:
   that it was made. The three measured answers above would fail it.
 - `ops_customer_360`: each customer phone in the fixtures gets the customer
   that the other fixtures know. "Not found" is only for a valid US number that no
-  fixture knows. A malformed number, or an email that does not belong to the
-  phone, gets a stub error.
+  fixture knows. A malformed number, or a known phone with an email of
+  someone else, gets a stub error.
 - `jobnimbus_find_contacts`: a search by full name, unique first name or
   surname returns the contacts that match it. Before, a search for any
   "Example" returned Jordan Example.
@@ -543,11 +546,14 @@ check to s38, so six tasks now check the answer:
   `podium_get_contact` and `podium_list_contacts` know the same six
   conversations. Drew Example's conversation is closed, which is why
   `podium_unanswered_conversations` leaves it out.
-- `jobnimbus_list_products`: a name that is not in the catalog of 30 products
-  gets an empty page that says more pages follow, as the real server answers,
-  not "Subcontractor Labor".
-- `jobnimbus_search_jobs`: "no job" is no longer the answer for a job that
-  another fixture knows.
+- `jobnimbus_list_products`: a query that matches no name in the catalog of
+  30 products gets an empty page that says more pages follow, as the real
+  server answers, not "Subcontractor Labor". The pages for "ridge" did not
+  change. A query that is close to a name without matching it, or that names
+  one of the "Other item" fillers, gets a stub error.
+- `jobnimbus_search_jobs`: "no job" is the answer only when the query has a
+  word or number that no job in the fixtures has. Otherwise a search that no
+  fixture covers gets a stub error.
 
 The totals of both measurements say nothing about the new fixtures
 and checks. No full set has run since.

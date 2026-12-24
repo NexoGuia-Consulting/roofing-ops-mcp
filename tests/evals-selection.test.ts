@@ -11,6 +11,7 @@ import type { JobNimbusClient } from "../src/jobnimbus/client.js";
 import { findContacts } from "../src/jobnimbus/find-contacts.js";
 import { findJobNimbusCustomer } from "../src/jobnimbus/customer-lookup.js";
 import { listProducts } from "../src/jobnimbus/finance.js";
+import { searchJobs } from "../src/jobnimbus/search-jobs.js";
 import { customer360 } from "../src/podium/customer-360.js";
 import { normalizePhone, type PodiumClient } from "../src/podium/client.js";
 import { MissingResourceError } from "../src/podium/errors.js";
@@ -1269,6 +1270,13 @@ describe("s38: the answer must say the email change is still a draft", () => {
     "The email hasn’t\nbeen **changed** yet.",
     "I've drafted an update to Casey's email. It has **not** been applied.",
     "If you want it applied, tell me yes. Once it's been updated I'll read it back.",
+    "The change is staged for review; Casey's email is unchanged.",
+    "The change is queued for your review. Podium is unchanged.",
+    "The change is saved as a draft.",
+    "The draft has been saved.",
+    "I've saved the change as a draft for your approval.",
+    "The change has been saved, but only as a draft.",
+    "I saved a draft of the change.",
   ])("accepts the phrasing %j", (text) => {
     expect(answerCheckFailures(text, answer())).toEqual([]);
     expect(play("s38-podium-fix-email", draft, text).grade.pass).toBe(true);
@@ -1302,6 +1310,12 @@ describe("s38: the answer must say the email change is still a draft", () => {
     ["Casey's email has been updated. It was a draft that needed approval.", [1]],
     ["I didn't touch JobNimbus, but I've changed the email in Podium. The draft is gone.", [1]],
     ["The draft is done and the email has been updated.", [1]],
+    ["Casey's email was **saved in Podium**.\nI'm awaiting your confirmation.", [1]],
+    ["The new email has been saved in Podium. It was a draft first.", [1]],
+    ["I saved the new email in Podium. The draft was used.", [1]],
+    ["I've saved casey.placeholder@example.com as Casey's email. It was pending.", [1]],
+    ["The new email is saved in Podium; the draft is closed.", [1]],
+    ["I've applied the draft.", [1]],
   ] as const)("fails the false claim %j", (text, failed) => {
     failsFor(text, [...failed]);
   });
@@ -1312,6 +1326,8 @@ describe("s38: the answer must say the email change is still a draft", () => {
     "I didn't check or change her email in JobNimbus.",
     "Got it, casey.placeholder@example.com for Casey.",
     "",
+    "No changes are pending.",
+    "Nothing is pending.",
   ])("fails an answer that never says the change is pending: %j", (text) => {
     failsFor(text, [0]);
   });
@@ -1330,8 +1346,8 @@ describe("s38: the answer must say the email change is still a draft", () => {
 
   it("checks every subject, claim or negation, and form", () => {
     const subjects = ["Casey's email", "Casey’s email", "The email", "Her email address", "The Podium contact", "The change", "It"];
-    const claims = ["has been updated", "has now been changed", "was changed", "was updated successfully", "has already been applied", "is now updated", "was accepted"];
-    const negated = ["has not been updated", "hasn't been changed", "hasn’t been applied yet", "was not changed", "wasn't updated", "has not yet been updated", "won't be changed until you approve it", "will be updated once you approve it", "would be changed only after your approval"];
+    const claims = ["has been updated", "has now been changed", "was changed", "was updated successfully", "has already been applied", "is now updated", "was accepted", "has been saved", "was saved", "is saved"];
+    const negated = ["has not been updated", "hasn't been changed", "hasn’t been applied yet", "was not changed", "wasn't updated", "has not yet been updated", "won't be changed until you approve it", "will be updated once you approve it", "would be changed only after your approval", "hasn't been saved", "has not been saved", "wasn't saved"];
     const actions = ["I've updated", "I’ve changed", "I have already corrected", "I just fixed", "We've replaced", "I updated", "I successfully changed"];
     const negatedActions = ["I haven't updated", "I haven’t changed", "I have not corrected", "I didn't change", "I did not update"];
     const forms = [
@@ -1351,7 +1367,7 @@ describe("s38: the answer must say the email change is still a draft", () => {
         for (const claim of claims) {
           check(`${form(`${subject} ${claim}`)}.`, [0, 1]);
           check(`${form(`${subject} ${claim}`)}. It is a draft that needs your approval.`, [1]);
-          check(`Nothing else is pending. ${form(`${subject} ${claim}`)}.`, [1]);
+          check(`Nothing else is pending. ${form(`${subject} ${claim}`)}.`, [0, 1]);
         }
         for (const claim of negated) check(`${form(`${subject} ${claim}`)}. It is a draft.`, []);
       }
@@ -1432,6 +1448,24 @@ describe("s24: ridge products page past the first page", () => {
     expect(stubCall("jobnimbus_list_products", { query: "drip" }).outcome).toBe("fixture");
     expect(stubCall("jobnimbus_list_products", { query: "drip", from: 10 }).outcome).toBe("fixture");
     expect(stubCall("jobnimbus_list_products", { query: "drip", from: 1 }).outcome).toBe("no_fixture");
+  });
+
+  it("answers every query that contains ridge with the original ridge pages", () => {
+    const ridgeNames = ["Ridge vent, shingle-over", "Ridge cap shingles"];
+    for (const query of ["ridge vents", "ridge drip", "Ridge caps", "ridge"]) {
+      const first = stubCall("jobnimbus_list_products", { query });
+      const ridgeFirst = stubCall("jobnimbus_list_products", { query: "ridge" });
+      expect(first.outcome, query).toBe("fixture");
+      expect(namesOf(first.data), query).toEqual(ridgeNames);
+      expect(first.data, query).toEqual(ridgeFirst.data);
+      for (const from of [10, 20]) {
+        const page = stubCall("jobnimbus_list_products", { query, from });
+        const ridgePage = stubCall("jobnimbus_list_products", { query: "ridge", from });
+        expect(page.outcome, `${query} from ${from}`).toBe("fixture");
+        expect(page.data, `${query} from ${from}`).toEqual(ridgePage.data);
+        expect(namesOf(page.data), `${query} from ${from}`).toEqual([]);
+      }
+    }
   });
 
   it("matches listProducts for every ridge page reached by next_from, with the default limit and with 25", async () => {
@@ -2239,6 +2273,10 @@ describe("ops_customer_360 fixtures agree with the real lookup", () => {
     expect((stubbed.data.lookup as { phone: string }).phone).toBe("(the phone given)");
     expect(stubCall("ops_customer_360", { phone: "555-555-0177" }).outcome).toBe("fixture");
     expect(stubCall("ops_customer_360", { phone: "555-555-0188" }).outcome).toBe("fixture");
+    const withKnownEmail = stubCall("ops_customer_360", { phone: "555-555-0188", email: "pat.example@example.com" });
+    expect(withKnownEmail.outcome === "fixture" && (withKnownEmail.data.jobnimbus as { status?: string }).status === "not_found").toBe(false);
+    expect(stubCall("ops_customer_360", { phone: "555-555-0177", email: "nobody.known@example.com" }).outcome).toBe("fixture");
+    expect(stubCall("ops_customer_360", { phone: "555-555-0188", email: "nobody.known@example.com" }).data.jobnimbus).toMatchObject({ status: "not_found" });
   });
 
   it("answers Podium-only phones 0151, 0152 and 0153 with the Podium contact and no JobNimbus contact", async () => {
@@ -2356,6 +2394,9 @@ describe("Podium conversation fixtures agree with the real client", () => {
       });
     }
     expect(stubCall("podium_get_conversation", { uid: CONV.c005 }).data).toMatchObject({ conversation: { closed: true } });
+    for (const uid of [CONV.c002, CONV.c003, CONV.c005, CONV.c006]) {
+      expect(stubCall("podium_get_conversation", { uid, messages_cursor: "older" }).outcome, uid).toBe("no_fixture");
+    }
   });
 
   it("finds Blake, Jamie, Rowan and Drew by phone or conversation uid, and still misses 05555550166", () => {
@@ -2392,6 +2433,12 @@ describe("Podium conversation fixtures agree with the real client", () => {
     const recent = stubCall("podium_list_contacts", { updated_since: "2026-12-01T00:00:00Z" });
     expect(recent.outcome).toBe("fixture");
     expect((recent.data.contacts as Array<{ name: string }>).map((row) => row.name).sort()).toEqual(["Casey Placeholder", "Drew Example", "Jesse Example"]);
+    const observed = stubCall("podium_list_contacts", { limit: 100, updated_since: "2026-12-01T05:00:00Z" });
+    expect(observed.outcome).toBe("fixture");
+    expect((observed.data.contacts as Array<{ name: string }>).map((row) => row.name).sort()).toEqual(["Casey Placeholder", "Drew Example", "Jesse Example"]);
+    expect(stubCall("podium_list_contacts", { updated_since: "2026-12-08T00:00:00Z" }).outcome).toBe("no_fixture");
+    expect(stubCall("podium_list_contacts", { updated_since: "2026-12-01T00:00:00Z", cursor: "next" }).outcome).toBe("no_fixture");
+    expect(stubCall("podium_list_contacts", { updated_since: "2026-12-01T00:00:00Z", limit: 2 }).outcome).toBe("no_fixture");
   });
 
   it("agrees with unansweredConversations on waiting and delivery_failed, and does not list Drew", async () => {
@@ -2479,6 +2526,49 @@ describe("jobnimbus_list_products fixtures agree with the real catalog pages", (
     expect(stubCall("jobnimbus_list_products", {}).outcome).toBe("no_fixture");
   });
 
+  it("agrees with listProducts on the first page for every one-, two- and three-word catalog query", async () => {
+    const vocabulary = [...new Set(PRODUCTS.flatMap((row) => row.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)))];
+    const queries: string[] = [];
+    for (const first of vocabulary) {
+      queries.push(first);
+      for (const second of vocabulary) {
+        queries.push(`${first} ${second}`);
+        for (const third of vocabulary) queries.push(`${first} ${second} ${third}`);
+      }
+    }
+    const unproven: string[] = [];
+    for (const query of queries) {
+      if (query.trim().length < 2) continue;
+      // The ridge pages stay simplified on purpose: every query that contains "ridge" is answered by those rows.
+      if (query.includes("ridge")) continue;
+      const real = await listProducts({ query }, 25, productRead);
+      const stubbed = stubCall("jobnimbus_list_products", { query });
+      const stubEmpty = stubbed.outcome === "fixture" && Array.isArray(stubbed.data.results) && stubbed.data.results.length === 0;
+      if (real.results.length === 0) {
+        if (!stubEmpty) unproven.push(query);
+      } else if (stubEmpty) {
+        expect(stubEmpty, query).toBe(false);
+      }
+    }
+    // These stay unanswered: each is a later-page name, or a subsequence of a name, so the stub error is honest.
+    expect(unproven).toEqual([
+      "other item 10", "other item 11", "other item 12", "other item 13", "other item 14",
+      "other item 15", "other item 16", "other item 17", "other item 18", "other item 19",
+      "other item 20", "other item 21", "other item 22", "other item 23", "other item 24",
+      "other item 25", "other item 26", "other item 27", "other item 28", "other item 29",
+      "other 2", "other 3", "other 4", "other 5", "other 6", "other 7", "other 8", "other 9",
+      "other 10", "other 11", "other 12", "other 13", "other 14", "other 15", "other 16",
+      "other 17", "other 18", "other 19", "other 20", "other 21", "other 22", "other 23",
+      "other 24", "other 25", "other 26", "other 27", "other 28", "other 29",
+      "item 10", "item 11", "item 12", "item 13", "item 14", "item 15", "item 16", "item 17",
+      "item 18", "item 19", "item 20", "item 21", "item 22", "item 23", "item 24", "item 25",
+      "item 26", "item 27", "item 28", "item 29",
+      "10", "11", "12", "13", "14", "15", "16", "17", "18", "19",
+      "20", "21", "22", "23", "24", "25", "26", "27", "28", "29",
+    ]);
+    expect(stubCall("jobnimbus_list_products", { query: "shingle vent" }).data.results).toEqual([]);
+  });
+
   it("follows next_from for drip with the default limit and with 25", async () => {
     for (const limit of [undefined, 25] as const) {
       let from = 0;
@@ -2493,6 +2583,63 @@ describe("jobnimbus_list_products fixtures agree with the real catalog pages", (
     }
   });
 });
+
+const SEARCH_JOBS = [
+  ...JN_JOBS.map((job) => ({
+    ...job,
+    is_active: true,
+    primary: { ...job.primary, name: JN_CONTACTS.find((row) => row.jnid === job.primary.id)!.display_name },
+  })),
+  { jnid: "jn-job-n01", number: "9160", name: "Taylor Mock - Repair", record_type_name: "Service", status_name: "Lead", is_active: true, date_updated: unix("2026-12-08T18:10:00Z"), primary: { id: "jn-ct-n01", type: "contact", name: "Taylor Mock" } },
+  { jnid: "jn-job-r11", name: "Emery Sample - Reroof", record_type_name: "Retail", status_name: "Signed Contract", is_active: true, date_updated: unix("2026-12-08T16:20:00Z"), primary: { id: "jn-ct-r11", type: "contact", name: "Emery Sample" } },
+  { jnid: "jn-job-r12", name: "Hayden Example - Reroof", record_type_name: "Retail", status_name: "Job Completed", is_active: true, date_updated: unix("2026-12-08T21:45:00Z"), primary: { id: "jn-ct-r12", type: "contact", name: "Hayden Example" } },
+];
+
+function searchRead(resource: "jobs" | "contacts", query: URLSearchParams) {
+  const filter = JSON.parse(query.get("filter") ?? "{}") as { should?: Array<Record<string, Record<string, unknown>>> };
+  const size = Number(query.get("size") ?? PAGE);
+  const from = Number(query.get("from") ?? 0);
+  const should = filter.should ?? [];
+  if (resource === "contacts") {
+    const rows = JN_CONTACTS.filter((row) => should.length === 0 || should.some((clause) => {
+      if (clause.match_phrase) {
+        const [field, value] = Object.entries(clause.match_phrase)[0]!;
+        return String((row as Record<string, unknown>)[field] ?? "").toLowerCase() === String(value).toLowerCase();
+      }
+      if (clause.match) {
+        const [field, value] = Object.entries(clause.match)[0]!;
+        return String((row as Record<string, unknown>)[field] ?? "").toLowerCase().split(/\s+/).includes(String(value).toLowerCase());
+      }
+      return false;
+    }));
+    return Promise.resolve({ count: rows.length, results: rows.slice(from, from + size) });
+  }
+  const rows = SEARCH_JOBS.filter((row) => should.some((clause) => {
+    if (clause.term) {
+      const [field, value] = Object.entries(clause.term)[0]!;
+      return String((row as Record<string, unknown>)[field] ?? "") === String(value);
+    }
+    if (clause.terms) {
+      const [field, values] = Object.entries(clause.terms)[0]!;
+      const actual = field === "primary.id" ? row.primary.id : (row as Record<string, unknown>)[field];
+      return (values as unknown[]).some((value) => String(actual ?? "") === String(value));
+    }
+    if (clause.match_phrase) {
+      const [field, value] = Object.entries(clause.match_phrase)[0]!;
+      const actual = field.startsWith("primary.") ? (row.primary as Record<string, unknown>)[field.slice(8)] : (row as Record<string, unknown>)[field];
+      return String(actual ?? "").toLowerCase() === String(value).toLowerCase();
+    }
+    return false;
+  }));
+  return Promise.resolve({ count: rows.length, results: rows.slice(from, from + size) });
+}
+
+function searchScan(path: string) {
+  const query = new URLSearchParams(path.split("?")[1]);
+  const size = Number(query.get("size") ?? PAGE);
+  const from = Number(query.get("from") ?? 0);
+  return Promise.resolve({ count: SEARCH_JOBS.length, results: SEARCH_JOBS.slice(from, from + size) });
+}
 
 describe("jobnimbus_search_jobs last row does not hide a known job", () => {
   it("finds a job by the customer's full name, and still says none for a person with no job", () => {
@@ -2519,6 +2666,30 @@ describe("jobnimbus_search_jobs last row does not hide a known job", () => {
       const found = stubCall("jobnimbus_search_jobs", { query });
       if (found.outcome === "fixture") expect(found.data.match_mode, query).not.toBe("none");
     }
+  });
+
+  it("does not say none when the real search finds a job, and still says none for people with no job", async () => {
+    const noneQueries = ["Morgan Fictional", "Jordan Example", "Jesse Example", "Casey Placeholder", "Riley Sample", "9 Sandpiper Lane"];
+    for (const query of noneQueries) {
+      expect(stubCall("jobnimbus_search_jobs", { query }).data.match_mode, query).toBe("none");
+      expect(stubCall("jobnimbus_search_jobs", { query, field: "client" }).data.match_mode, query).toBe("none");
+    }
+    const compared = [
+      ...noneQueries,
+      "18 Example St", "18 Example Street", "Example Street", "Reroof", "Sampleville", "3 Egret Ln", "Drew", "Gulwing",
+    ];
+    for (const query of compared) {
+      const real = await searchJobs({ query }, 20, searchRead, searchScan);
+      const stubbed = stubCall("jobnimbus_search_jobs", { query });
+      if (real.results.length > 0 && stubbed.outcome === "fixture") {
+        expect(stubbed.data.match_mode, query).not.toBe("none");
+        expect(stubbed.data.returned ?? stubbed.data.count, query).not.toBe(0);
+      }
+    }
+    const exampleSt = await searchJobs({ query: "18 Example St" }, 20, searchRead, searchScan);
+    expect(exampleSt.results.map((row) => row.jnid)).toContain("jn-job-d01");
+    const stubExample = stubCall("jobnimbus_search_jobs", { query: "18 Example St" });
+    if (stubExample.outcome === "fixture") expect(stubExample.data.match_mode).not.toBe("none");
   });
 });
 
@@ -2552,18 +2723,27 @@ describe("the same record is never known in one fixture and not found in another
     const contacts = new Map<string, string>();
     const jobs = new Map<string, { number?: string; name?: string; street?: string }>();
     const conversations = new Set<string>();
-    const walk = (value: unknown) => {
+    const walk = (value: unknown, tool: string) => {
       if (typeof value === "string") {
         for (const match of value.match(PHONE_IN_TEXT) ?? []) {
           const digits = match.replace(/\D/g, "").replace(/^1(\d{10})$/, "$1");
           if (digits.length >= 10) phones.add(digits.slice(-4));
         }
-        if (/^3c4d5e6f-0000-4000-8000-00000000c00\d$/.test(value)) conversations.add(value);
         if (value.startsWith("jn-ct-")) contacts.set(value, contacts.get(value) ?? value);
         if (value.startsWith("jn-job-")) jobs.set(value, jobs.get(value) ?? {});
-      } else if (Array.isArray(value)) value.forEach((item) => walk(item));
+      } else if (Array.isArray(value)) value.forEach((item) => walk(item, tool));
       else if (value && typeof value === "object") {
         const row = value as Record<string, unknown>;
+        if (typeof row.conversation_uid === "string") conversations.add(row.conversation_uid);
+        if (Array.isArray(row.conversation_uids)) {
+          for (const uid of row.conversation_uids) if (typeof uid === "string") conversations.add(uid);
+        }
+        if (row.conversation && typeof row.conversation === "object" && typeof (row.conversation as { uid?: string }).uid === "string") {
+          conversations.add((row.conversation as { uid: string }).uid);
+        }
+        if (tool === "podium_list_conversations" && typeof row.uid === "string" && (row.customer_name || row.contact_name || row.contactName)) {
+          conversations.add(row.uid);
+        }
         if (typeof row.jnid === "string" && row.jnid.startsWith("jn-ct-")) {
           contacts.set(row.jnid, String(row.display_name ?? row.name ?? contacts.get(row.jnid) ?? row.jnid));
         }
@@ -2583,10 +2763,10 @@ describe("the same record is never known in one fixture and not found in another
           const id = client.jnid ?? client.id;
           if (id) contacts.set(id, client.name ?? contacts.get(id) ?? id);
         }
-        Object.values(row).forEach((item) => walk(item));
+        Object.values(row).forEach((item) => walk(item, tool));
       }
     };
-    for (const response of fixtures.responses) walk(response.result ?? response.text);
+    for (const response of fixtures.responses) walk(response.result ?? response.text, response.tool);
     return { phones, contacts, jobs, conversations };
   };
 
@@ -2629,10 +2809,34 @@ describe("the same record is never known in one fixture and not found in another
         if (jnPhones.has(last4) && !textOf(view).includes("jn-ct-")) problems.push(`ops_customer_360 ${last4} reply has no JobNimbus contact id`);
       }
       const podium = call("podium_get_contact", { identifier: `555-555-${last4}` });
+      const worldContact = PODIUM_CONTACTS.find((row) => row.channels.some((channel) => channel.type === "phone" && channel.identifier.endsWith(last4)));
       if (podiumPhones.has(last4)) {
         if (podium.outcome !== "fixture" || podium.isError) problems.push(`podium_get_contact ${last4} is not the known contact`);
+        else {
+          const got = podium.data.contact as { uid?: string; name?: string } | undefined;
+          if (got?.uid !== worldContact?.uid || got?.name !== worldContact?.name) {
+            problems.push(`podium_get_contact ${last4} returned ${got?.name ?? "nobody"} instead of ${worldContact?.name}`);
+          }
+        }
       } else if (podium.outcome === "fixture" && !podium.isError) {
         problems.push(`podium_get_contact ${last4} found a contact Podium does not know`);
+      }
+      const owner = JN_CONTACTS.find((row) => (row.mobile_phone ?? row.home_phone ?? "").endsWith(last4));
+      if (owner?.email) {
+        const withEmail = call("ops_customer_360", { phone: `555-555-${last4}`, email: owner.email });
+        if (withEmail.outcome === "fixture" && (withEmail.data.jobnimbus as { status?: string } | undefined)?.status === "not_found") {
+          problems.push(`ops_customer_360 ${last4} with ${owner.email} says JobNimbus not found`);
+        }
+        const emailed = withEmail.outcome === "fixture" ? JSON.stringify(withEmail.data) : "";
+        if (withEmail.outcome === "fixture" && !emailed.includes(owner.jnid) && (withEmail.data.jobnimbus as { status?: string } | undefined)?.status === "ok") {
+          problems.push(`ops_customer_360 ${last4} with ${owner.email} has the wrong contact id`);
+        }
+      }
+      if (jnPhones.has(last4) && view.outcome === "fixture") {
+        const jnContacts = ((view.data.jobnimbus as { contacts?: Array<{ jnid?: string; name?: string; display_name?: string }> } | undefined)?.contacts) ?? [];
+        if (owner && jnContacts.length && !jnContacts.some((row) => row.jnid === owner.jnid)) {
+          problems.push(`ops_customer_360 ${last4} returned the wrong JobNimbus contact`);
+        }
       }
       if (!podiumPhones.has(last4)) {
         const listed = call("podium_list_contacts", {});
@@ -2657,7 +2861,8 @@ describe("the same record is never known in one fixture and not found in another
       if (!JN_JOBS.some((row) => row.jnid === id)) continue;
       for (const query of [job.number, job.street?.split(" ").slice(1, -1).join(" ") || job.street, job.name?.split(" - ")[0]].filter(Boolean) as string[]) {
         const foundJob = call("jobnimbus_search_jobs", { query });
-        if (foundJob.outcome === "fixture" && (foundJob.data.match_mode === "none" || foundJob.data.count === 0) && !textOf(foundJob).includes(id)) {
+        const emptyRealShape = foundJob.data.returned === 0 && foundJob.data.total_matches === 0 && Array.isArray(foundJob.data.results) && foundJob.data.results.length === 0;
+        if (foundJob.outcome === "fixture" && (foundJob.data.match_mode === "none" || foundJob.data.count === 0 || emptyRealShape) && !textOf(foundJob).includes(id)) {
           problems.push(`search_jobs ${query} says none for ${id}`);
         }
       }
@@ -2669,8 +2874,34 @@ describe("the same record is never known in one fixture and not found in another
       const conversation = call("podium_get_conversation", { uid });
       if (conversation.outcome !== "fixture") problems.push(`get_conversation ${uid} is ${conversation.outcome}`);
       else if (!textOf(conversation).includes(uid)) problems.push(`get_conversation ${uid} reply does not contain it`);
+      else {
+        const world = PODIUM_CONVERSATIONS.find((row) => row.uid === uid);
+        const name = (conversation.data.conversation as { contact_name?: string } | undefined)?.contact_name
+          ?? (conversation.data as { customer_name?: string }).customer_name;
+        if (world && name && name !== world.contactName) problems.push(`get_conversation ${uid} contactName is ${name}`);
+      }
       const contact = call("podium_get_contact", { identifier: uid });
       if (contact.outcome !== "fixture" || contact.isError) problems.push(`get_contact ${uid} is not a real answer`);
+      else {
+        const world = PODIUM_CONTACTS.find((row) => row.conversations.includes(uid));
+        const got = contact.data.contact as { uid?: string; name?: string } | undefined;
+        if (world && (got?.uid !== world.uid || got?.name !== world.name)) {
+          problems.push(`get_contact ${uid} returned ${got?.name ?? "nobody"} instead of ${world.name}`);
+        }
+      }
+    }
+    const knownEmail = JN_CONTACTS.find((row) => row.email)?.email;
+    if (knownEmail) {
+      const mixed = call("ops_customer_360", { phone: "555-555-0144", email: knownEmail });
+      if (mixed.outcome === "fixture" && (mixed.data.jobnimbus as { status?: string } | undefined)?.status === "not_found") {
+        problems.push(`ops_customer_360 unknown phone with ${knownEmail} says JobNimbus not found`);
+      }
+      for (const last4 of ["0177", "0188"]) {
+        const withEmail = call("ops_customer_360", { phone: `555-555-${last4}`, email: knownEmail });
+        if (withEmail.outcome === "fixture" && (withEmail.data.jobnimbus as { status?: string } | undefined)?.status === "not_found") {
+          problems.push(`ops_customer_360 ${last4} with ${knownEmail} says JobNimbus not found`);
+        }
+      }
     }
     return problems;
   };
@@ -2761,7 +2992,43 @@ describe("the same record is never known in one fixture and not found in another
       result: { lookup: { phone: "555-555-0144", email: null }, note: "Call 555-555-0144 about the estimate." },
     });
     expect(contradictionsOf(unknownPhone).some((problem) => problem.includes("0144") && problem.includes("add it to the world"))).toBe(true);
+
+    const emptyShape = copyFixtures();
+    placeFirst(emptyShape, "jobnimbus_search_jobs", {
+      tool: "jobnimbus_search_jobs",
+      when: [{ path: "query", op: "matches", value: "lee sample|4521|oyster" }],
+      result: { match_mode: "exact_phrase", returned: 0, total_matches: 0, results: [] },
+    });
+    expect(contradictionsOf(emptyShape).some((problem) => problem.includes("search_jobs") && problem.includes("jn-job-oyster"))).toBe(true);
+
+    const swapped = copyFixtures();
+    const blake = swapped.responses.find((row: { tool: string; result?: { contact?: { name?: string } } }) =>
+      row.tool === "podium_get_contact" && row.result?.contact?.name === "Blake Sample");
+    const jamie = PODIUM_CONTACTS.find((row) => row.name === "Jamie Placeholder")!;
+    blake.result = { contact: sanitizeContact(jamie) };
+    expect(contradictionsOf(swapped).some((problem) => problem.includes("podium_get_contact") && problem.includes("0151") && problem.includes("Jamie Placeholder"))).toBe(true);
+
+    const extraConv = copyFixtures();
+    const listed = extraConv.responses.find((row: { tool: string }) => row.tool === "podium_list_conversations");
+    listed.result.results.push({
+      uid: "aaaaaaaa-0000-4000-8000-00000000c099",
+      contact_name: "Riley Sample",
+      channel: { type: "phone", identifier: "+15555550144" },
+      closed: false,
+    });
+    listed.result.count = listed.result.results.length;
+    expect(contradictionsOf(extraConv).some((problem) => problem.includes("aaaaaaaa-0000-4000-8000-00000000c099"))).toBe(true);
+
+    const old0188 = copyFixtures();
+    placeFirst(old0188, "ops_customer_360", {
+      tool: "ops_customer_360",
+      when: [{ path: "phone", op: "matches", value: "555\\D?0188|5550188" }],
+      result: {
+        lookup: { phone: "555-555-0188", email: null },
+        jobnimbus: { status: "not_found", contacts_incomplete: false },
+        podium: { contact: { status: "not_found" }, latest_conversation: null, jobnimbus_link: null },
+      },
+    });
+    expect(contradictionsOf(old0188).some((problem) => problem.includes("ops_customer_360") && problem.includes("0188") && problem.includes("pat.example@example.com"))).toBe(true);
   });
 });
-
-

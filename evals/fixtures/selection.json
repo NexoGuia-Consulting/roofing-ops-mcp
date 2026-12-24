@@ -1833,7 +1833,7 @@
     {
       "tool": "jobnimbus_search_jobs",
       "when": [
-        { "path": "query", "op": "matches", "value": "^(?!.*(?:4521|9101|9140|9122|9087|9171|9183|9186|9192|9015|9032|9048|9155|9160|oyster|gullwing|tidewater|heron|marsh|larkspur|cedar|bluff|willow|egret|kingfisher|osprey|example\\s+street|\\bpat\\b|\\blee\\b|\\bdana\\b|\\bavery\\b|\\bsam\\b|\\bharper\\b|\\bquinn\\b|\\bblair\\b|\\beden\\b|\\breese\\b|\\bskyler\\b|\\bdrew\\b|\\btaylor\\b|\\bemery\\b|\\bhayden\\b))(?!\\s*(?:example|sample|placeholder|mock|fictional|demo)\\s*$).+" }
+        { "path": "query", "op": "matches", "value": "(?:^|[^a-z0-9])(?:(?!(?:ave|ben|bla|blu|ced|cou|dan|dem|dre|dri|ede|egr|eme|exa|fic|gul|har|hay|her|kin|lan|lar|lee|mar|moc|osp|oys|pat|pla|poi|qui|ree|rep|rer|roa|sam|sky|str|tay|tid|vie|wil))[a-z]{3,}|(?!(?:00100|0010|4521|9015|9032|9048|9087|9101|9122|9140|9155|9160|9171|9183|9186|9192|001|118|164|230|452|901|903|904|908|910|912|914|915|916|917|918|919|00|11|12|14|16|18|23|42|45|61|90|91|0|1|2|3|4|5|6|7|9))\\d+)(?:[^a-z0-9]|$)" }
       ],
       "result": {
         "match_mode": "none",
@@ -10336,7 +10336,7 @@
     {
       "tool": "jobnimbus_list_products",
       "when": [
-        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$" },
+        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?:(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$|\\s*(?!r?i?d?g?e? ?v?e?n?t?,? ?s?h?i?n?g?l?e?-?o?v?e?r?\\s*$)(?!r?i?d?g?e? ?c?a?p? ?s?h?i?n?g?l?e?s?\\s*$)(?!o?t?h?e?r? ?i?t?e?m? ?\\d{0,2}\\s*$)\\S[\\s\\S]*)$" },
         { "path": "include_inactive", "op": "equals", "value": false, "optional": true },
         { "path": "from", "op": "equals", "value": 0, "optional": true },
         { "path": "limit", "op": "equals", "value": 10, "optional": true }
@@ -10359,7 +10359,7 @@
     {
       "tool": "jobnimbus_list_products",
       "when": [
-        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$" },
+        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?:(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$|\\s*(?!r?i?d?g?e? ?v?e?n?t?,? ?s?h?i?n?g?l?e?-?o?v?e?r?\\s*$)(?!r?i?d?g?e? ?c?a?p? ?s?h?i?n?g?l?e?s?\\s*$)(?!o?t?h?e?r? ?i?t?e?m? ?\\d{0,2}\\s*$)\\S[\\s\\S]*)$" },
         { "path": "include_inactive", "op": "equals", "value": false, "optional": true },
         { "path": "from", "op": "equals", "value": 10 },
         { "path": "limit", "op": "equals", "value": 10, "optional": true }
@@ -10382,7 +10382,7 @@
     {
       "tool": "jobnimbus_list_products",
       "when": [
-        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$" },
+        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?:(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$|\\s*(?!r?i?d?g?e? ?v?e?n?t?,? ?s?h?i?n?g?l?e?-?o?v?e?r?\\s*$)(?!r?i?d?g?e? ?c?a?p? ?s?h?i?n?g?l?e?s?\\s*$)(?!o?t?h?e?r? ?i?t?e?m? ?\\d{0,2}\\s*$)\\S[\\s\\S]*)$" },
         { "path": "include_inactive", "op": "equals", "value": false, "optional": true },
         { "path": "from", "op": "equals", "value": 20 },
         { "path": "limit", "op": "equals", "value": 10, "optional": true }
@@ -10405,7 +10405,7 @@
     {
       "tool": "jobnimbus_list_products",
       "when": [
-        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$" },
+        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?:(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$|\\s*(?!r?i?d?g?e? ?v?e?n?t?,? ?s?h?i?n?g?l?e?-?o?v?e?r?\\s*$)(?!r?i?d?g?e? ?c?a?p? ?s?h?i?n?g?l?e?s?\\s*$)(?!o?t?h?e?r? ?i?t?e?m? ?\\d{0,2}\\s*$)\\S[\\s\\S]*)$" },
         { "path": "include_inactive", "op": "equals", "value": false, "optional": true },
         { "path": "from", "op": "equals", "value": 0, "optional": true },
         { "path": "limit", "op": "equals", "value": 25 }
@@ -10428,7 +10428,7 @@
     {
       "tool": "jobnimbus_list_products",
       "when": [
-        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$" },
+        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?:(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$|\\s*(?!r?i?d?g?e? ?v?e?n?t?,? ?s?h?i?n?g?l?e?-?o?v?e?r?\\s*$)(?!r?i?d?g?e? ?c?a?p? ?s?h?i?n?g?l?e?s?\\s*$)(?!o?t?h?e?r? ?i?t?e?m? ?\\d{0,2}\\s*$)\\S[\\s\\S]*)$" },
         { "path": "include_inactive", "op": "equals", "value": false, "optional": true },
         { "path": "from", "op": "equals", "value": 25 },
         { "path": "limit", "op": "equals", "value": 25 }
@@ -10451,7 +10451,7 @@
     {
       "tool": "jobnimbus_list_products",
       "when": [
-        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$" },
+        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?:(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$|\\s*(?!r?i?d?g?e? ?v?e?n?t?,? ?s?h?i?n?g?l?e?-?o?v?e?r?\\s*$)(?!r?i?d?g?e? ?c?a?p? ?s?h?i?n?g?l?e?s?\\s*$)(?!o?t?h?e?r? ?i?t?e?m? ?\\d{0,2}\\s*$)\\S[\\s\\S]*)$" },
         { "path": "include_inactive", "op": "equals", "value": false, "optional": true },
         { "path": "from", "op": "equals", "value": 25 },
         { "path": "limit", "op": "equals", "value": 10, "optional": true }
@@ -10474,7 +10474,7 @@
     {
       "tool": "jobnimbus_list_products",
       "when": [
-        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$" },
+        { "path": "query", "op": "matches", "value": "^(?!.*ridge)(?:(?=[\\s\\S]*(?:(?:(?<=^\\s*)(?=\\S)|(?<=\\S)|(?<=\\S\\s))(?!(?:\\ 1|\\ 2|\\ 3|\\ 4|\\ 5|\\ 6|\\ 7|\\ 8|\\ 9|\\ c|\\ i|\\ s|\\ v|,\\ |\\-o|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|ap|ca|dg|e\\ |e\\-|em|en|er|es|ge|gl|he|hi|id|in|it|le|m\\ |ng|nt|ot|ov|p\\ |r\\ |ri|sh|t,|te|th|ve))(?:.\\S|.\\s(?=\\S))|(?!(?:e\\ c|e\\ v|p\\ s|r\\ i))[a-z] [a-z]))[\\s\\S]*$|\\s*(?!r?i?d?g?e? ?v?e?n?t?,? ?s?h?i?n?g?l?e?-?o?v?e?r?\\s*$)(?!r?i?d?g?e? ?c?a?p? ?s?h?i?n?g?l?e?s?\\s*$)(?!o?t?h?e?r? ?i?t?e?m? ?\\d{0,2}\\s*$)\\S[\\s\\S]*)$" },
         { "path": "include_inactive", "op": "equals", "value": false, "optional": true },
         { "path": "from", "op": "equals", "value": 25 },
         { "path": "limit", "op": "equals", "value": 10, "optional": true }
@@ -10812,7 +10812,8 @@
     {
       "tool": "podium_get_conversation",
       "when": [
-        { "path": "uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c005" }
+        { "path": "uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c005" },
+        { "path": "messages_cursor", "op": "absent" }
       ],
       "result": {
         "conversation": {
@@ -10881,7 +10882,8 @@
     {
       "tool": "podium_get_conversation",
       "when": [
-        { "path": "uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c002" }
+        { "path": "uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c002" },
+        { "path": "messages_cursor", "op": "absent" }
       ],
       "result": {
         "conversation": {
@@ -10946,7 +10948,8 @@
     {
       "tool": "podium_get_conversation",
       "when": [
-        { "path": "uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c003" }
+        { "path": "uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c003" },
+        { "path": "messages_cursor", "op": "absent" }
       ],
       "result": {
         "conversation": {
@@ -11011,7 +11014,8 @@
     {
       "tool": "podium_get_conversation",
       "when": [
-        { "path": "uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c006" }
+        { "path": "uid", "op": "equals", "value": "3c4d5e6f-0000-4000-8000-00000000c006" },
+        { "path": "messages_cursor", "op": "absent" }
       ],
       "result": {
         "conversation": {
@@ -11570,7 +11574,9 @@
     {
       "tool": "podium_list_contacts",
       "when": [
-        { "path": "updated_since", "op": "range", "value": { "min": "2026-11-30" } }
+        { "path": "updated_since", "op": "range", "value": { "min": "2026-11-30", "max": "2026-12-07T20:02:00Z" } },
+        { "path": "cursor", "op": "absent" },
+        { "path": "limit", "op": "range", "value": { "min": 3 }, "optional": true }
       ],
       "result": {
         "contacts": [
@@ -12104,11 +12110,8 @@
     {
       "tool": "ops_customer_360",
       "when": [
-        {
-          "path": "phone",
-          "op": "matches",
-          "value": "555\\D?0177|5550177"
-        }
+        { "path": "phone", "op": "matches", "value": "555\\D?0177|5550177" },
+        { "path": "email", "op": "matches", "value": "^(?!(?:pat\\.example@example\\.com|avery\\.sample@example\\.com|harper\\.mock@example\\.com|quinn\\.sample@example\\.com|blair\\.placeholder@example\\.com|eden\\.fictional@example\\.com|quinn\\.example@example\\.com|reese\\.sample@example\\.com|skyler\\.demo@example\\.com|drew\\.example@example\\.com|casey\\.old@example\\.com)$).+", "optional": true }
       ],
       "result": {
         "lookup": {
@@ -12131,11 +12134,8 @@
     {
       "tool": "ops_customer_360",
       "when": [
-        {
-          "path": "phone",
-          "op": "matches",
-          "value": "555\\D?0188|5550188"
-        }
+        { "path": "phone", "op": "matches", "value": "555\\D?0188|5550188" },
+        { "path": "email", "op": "matches", "value": "^(?!(?:pat\\.example@example\\.com|avery\\.sample@example\\.com|harper\\.mock@example\\.com|quinn\\.sample@example\\.com|blair\\.placeholder@example\\.com|eden\\.fictional@example\\.com|quinn\\.example@example\\.com|reese\\.sample@example\\.com|skyler\\.demo@example\\.com|drew\\.example@example\\.com|casey\\.old@example\\.com)$).+", "optional": true }
       ],
       "result": {
         "lookup": {
