@@ -25,6 +25,7 @@ acceptance check still applies.
 | 10 | R03 F9, F10, F11, F14, F16 and C1 evaluation evidence | Now | Merged |
 | 11 | R03 F6, F8, F12, F13, F15, F17 to F21 and C2 to C4 wording, setup and CI | PRs 7 to 10 and 12 are merged | Merged |
 | 12 | Podium conversations above the limit | PR 9 is merged | Merged |
+| 13 | Setup without a working Corepack | PR 11 is merged | In progress |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
@@ -363,6 +364,23 @@ conversation was not read, with and without a next cursor, on a first page and o
 a page read with a cursor. Extra rows that are closed or outside the filters do
 not make it incomplete. A page within the limit gives the same answer as before,
 and message reads never exceed the limit.
+
+### PR 13. Setup without a working Corepack
+
+- **Found in PR 11.** `./scripts/session.sh build` in a clean clone fails on Node
+  22.12.0 and 22.13.1, whose Corepack refuses pnpm with `Cannot find matching
+  keyid`, and on Node 26, which ships no Corepack. It works on 22.14.0 and 24.0.0.
+  CI did not see it: it installs pnpm with an action and uses the latest Node 22.
+- **Start in** `scripts/session.sh`. If the pinned pnpm is not there and Corepack is
+  missing or fails, install that exact version with npm in a cache folder of its
+  own, never globally. Keep the Corepack path first: Codex Cloud uses its cache.
+- **Node versions.** `^22.14.0 || >=24.0.0` in `package.json` and the documents that
+  PR 11 changed. This replaces the range of F15.
+- **CI.** Add a job that runs `session.sh` on Node 22.14.0 and 26 without installing
+  pnpm first. Leave the job `check` as it is.
+
+**Done when** a clean clone builds through `session.sh` on Node 22.14.0, 24 and 26,
+an offline test covers a missing and a failing Corepack, and CI runs the new job.
 
 ### P08. Evaluate the assistant's choices
 
