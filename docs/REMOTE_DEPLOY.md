@@ -44,17 +44,20 @@ flowchart LR
   its host as verified. Other apps register dynamically, and the page says that
   their name is not verified.
 - **The API key** is a Worker secret. It never reaches a person or an app.
-- **Audit.** Every write and every file download is logged before it happens:
-  email, action, record id and outcome, with no customer data. If the log fails,
-  the write is not sent.
+- **Audit.** Every write and every file download is logged before it happens.
+  The log keeps record IDs, Podium draft IDs and masked recipients. It keeps
+  no message text and no full arguments. See
+  [SECURITY.md](../SECURITY.md#private-data). If the log fails, the write is
+  not sent.
 
 JobNimbus shows every write as made by the owner of the API key. The audit log
 is the place to see who asked for it.
 
 ## Install
 
-You need a Cloudflare account, Node.js 20 or later, pnpm, and a JobNimbus API
-key whose Access Profile allows only what your profiles need.
+You need a Cloudflare account, Node.js 22.12 or later in the 22 line, or 24 or
+later, pnpm, and a JobNimbus API key whose Access Profile allows only what
+your profiles need.
 
 ### 1. Prepare a private configuration
 
@@ -189,9 +192,10 @@ npx wrangler d1 execute roofing-ops-mcp-audit --remote -c wrangler.local.jsonc -
   "SELECT u.tool, a.action, a.outcome, u.trace_id FROM tool_usage u LEFT JOIN audit_log a ON a.trace_id = u.trace_id ORDER BY u.started_at DESC LIMIT 20"
 ```
 
-**See which protocol version each client uses.** Every request to `/mcp` writes
-one log line with the era, the version and the method, and no email or
-arguments:
+**See which protocol version each client uses.** Only a request that reaches
+protocol dispatch writes one log line with the era, the version and the
+method, and no email or arguments. A request refused earlier (sign-in, role,
+server configuration) writes none:
 
 ```bash
 npx wrangler tail --search mcp_request --format pretty -c wrangler.local.jsonc

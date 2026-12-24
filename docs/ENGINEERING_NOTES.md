@@ -56,7 +56,8 @@ cannot tell us whether the other side applied it. Only reads can be retried.
 An unknown outcome is reported as unconfirmed, with the advice to read the
 record first. For texts, an attempt with an unknown result counts as sent for 15
 minutes, because a customer who gets the same message twice is worse than one
-who waits.
+who waits. The block covers the same message (location, channel, recipient,
+text, subject, contact name and sender name).
 
 For Podium, losing a success body can leave the outcome unknown. Losing
 the diagnostic text after an explicit rejection such as HTTP 401 still
@@ -98,8 +99,9 @@ data and accountability fail closed, observation and brakes fail open.
 
 ## The token budget
 
-Each connected client pays for the catalog in every conversation, before anyone
-asks anything. Descriptions aim at 600 characters and may never pass 1,024.
+A client that loads the whole catalog pays for it in every conversation, before
+anyone asks anything. Some clients load tool definitions on demand.
+Descriptions aim at 600 characters and may never pass 1,024.
 Similar reads are one tool with a `kind` parameter. The snapshot pins the contract.
 The current `pnpm eval:size` estimates are below. The historical
 [evaluation baseline](../evals/README.md#catalog-size) stays fixed for comparison.
@@ -108,11 +110,12 @@ The current `pnpm eval:size` estimates are below. The historical
 |---|---|---|
 | `readonly` | 16 | 6,707 |
 | `ops` | 34 | 16,324 |
-| `ops` with Podium | 49 | 22,479 |
+| `ops` with Podium | 49 | 22,496 |
 
 Three more tools belong to the message card and are hidden from the model, which
-is why the demo lists 52. Answers follow the same idea: five results by default,
-counts without lists through `limit=0`, and details only on request.
+is why the demo lists 52. Answers follow the same idea: small default pages,
+which differ by tool, counts without lists through `limit=0` where the tool
+accepts it, and details only on request.
 
 ## The tool list is cached
 
@@ -170,8 +173,10 @@ understanding of two services, so it cannot discover that we are wrong. See
 Clients do not update on the same day. The remote server answers the 2026-07-28
 protocol and the earlier ones on the same address, after the same identity and
 profile checks. The SDK decides which one a request belongs to, so there is no
-second opinion to keep in step. One log line per request shows which version
-each client still uses, which is what is needed to retire the old path one day.
+second opinion to keep in step. Only a request that reaches protocol dispatch
+writes the log line that shows which version each client still uses. A request
+refused earlier (sign-in, role, server configuration) writes none. That line
+is what is needed to retire the old path one day.
 
 ## JobNimbus in practice
 

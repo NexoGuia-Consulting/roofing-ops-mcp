@@ -23,7 +23,7 @@ acceptance check still applies.
 | 8 | R03 F2 duplicate check | Now | Merged |
 | 9 | R03 F3 and F4 incomplete reads | PR 7 is merged | Merged |
 | 10 | R03 F9, F10, F11, F14, F16 and C1 evaluation evidence | Now | Merged |
-| 11 | R03 F6, F8, F12, F13, F15, F17 to F21 and C2 to C4 wording, setup and CI | PRs 7 to 10 and 12 are merged | Ready |
+| 11 | R03 F6, F8, F12, F13, F15, F17 to F21 and C2 to C4 wording, setup and CI | PRs 7 to 10 and 12 are merged | Merged |
 | 12 | Podium conversations above the limit | PR 9 is merged | Merged |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
@@ -44,9 +44,9 @@ edit `ENGINEERING_NOTES.md`, and every PR edits its own row here: the later merg
 keeps both changes. PR 12 is a later finding, outside R03, and can run at the
 same time as PR 10. PR 11 comes last because it describes the final behavior.
 
-**For the maintainer (R03 F7).** Turn on private vulnerability reporting in the
-repository settings and check it from another account. `SECURITY.md` already
-sends reporters there. It is a setting, so no PR covers it.
+**For the maintainer (R03 F7).** Private vulnerability reporting is on, and
+`SECURITY.md` sends reporters there. One check is pending: open a test report
+from another account. It is a setting, so no PR covers it.
 
 **To start a session,** use this prompt with the row number:
 
@@ -424,8 +424,9 @@ checkout. Fixes go in separate PRs.
 claim matches its evidence. Record the results in an issue or the final PR.
 
 **Result.** Assessed at `5b206d0` in
-[issue #34](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/issues/34). The
-claims do not all match yet. PRs 7 to 11 and the F7 setting close that gap.
+[issue #34](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/issues/34). At
+that revision the claims did not all match. PRs 7 to 11 fix the findings, and
+the F7 setting is on. Only its test from another account is pending.
 
 ## Completed
 

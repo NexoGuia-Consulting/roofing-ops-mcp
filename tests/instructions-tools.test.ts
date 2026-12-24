@@ -181,6 +181,39 @@ describe("server instructions name only tools the connection has", () => {
     const instructions = demo.client.getInstructions() ?? "";
     expectNamedToolsAreListed(instructions, listed);
     expect(instructions).toContain("approval of its exact text");
-    expect(instructions).toContain("Podium contact drafts also require fresh approval");
+    expect(instructions).toContain("Every draft needs the user's approval of that draft");
+  });
+
+  it("pins the draft approval rule when Podium is not connected", async () => {
+    const session = await connect(opsConfig());
+    closeables.push(session);
+    const listed = await listedNames(session.client);
+    const instructions = session.client.getInstructions() ?? "";
+    expectNamedToolsAreListed(instructions, listed);
+    expect(instructions).toContain("Every draft needs the user's approval of that draft");
+    expect(instructions).toContain("the request that asked for it is not that approval");
+    expect(instructions).toContain("Direct writes with no draft step need no repeated authorization");
+    expect(instructions).not.toMatch(/Podium/);
+  });
+
+  it("keeps the settings retry guidance, and names the create exception only when both create tools are listed", async () => {
+    const retry = "Workflow, job status and task type names are checked against JobNimbus account settings; an unknown name returns the valid ones, so retry with one of them instead of guessing.";
+    const exception = "If account settings cannot be read, a jobnimbus_create_contact or jobnimbus_create_job draft says workflow_check not_verified: tell the user that its names were not checked.";
+
+    const ops = await connect(opsConfig());
+    closeables.push(ops);
+    const opsInstructions = ops.client.getInstructions() ?? "";
+    expect(opsInstructions).toContain(retry);
+    expect(opsInstructions).toContain(exception);
+    expect(opsInstructions).toContain("Unix date_* fields come with a *_local sibling");
+    expect(opsInstructions).not.toContain("directory_date_updated");
+
+    const readonly = await connect(readonlyConfig());
+    closeables.push(readonly);
+    const readonlyInstructions = readonly.client.getInstructions() ?? "";
+    expect(readonlyInstructions).toContain(retry);
+    expect(readonlyInstructions).not.toContain("workflow_check");
+    expect(readonlyInstructions).not.toContain("jobnimbus_create_contact");
+    expect(readonlyInstructions).not.toContain("jobnimbus_create_job");
   });
 });

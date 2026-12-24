@@ -8,7 +8,7 @@ import { DEMO_PODIUM_TOKEN } from "./podium.js";
  * What the real Podium client needs around it, kept in memory: the demo's
  * token, the saved drafts and the log of writes. They follow the rules of the
  * remote server's D1 versions (src/podium/draft-store.ts and
- * src/remote/audit.ts), so a draft expires, is used once and the same text
+ * src/remote/audit.ts), so a draft expires, is used once and the same message
  * cannot be sent twice in the demo either. One process has one user, so
  * nothing is bound to an email here.
  */

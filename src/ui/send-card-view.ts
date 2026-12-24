@@ -126,7 +126,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   var NOTES = {
     sent: "The user pressed Send and Podium accepted the message; delivery is not confirmed. Do not prepare it again.",
     unknown: UNKNOWN_NOTE,
-    repeat: "The user pressed Send, but this press sent nothing: the same text was already sent or attempted in the last 15 minutes.",
+    repeat: "The user pressed Send, but this press sent nothing: the same message was already sent or attempted in the last 15 minutes.",
     refused: "The user pressed Send, but this press sent nothing.",
     optedOut: "The user pressed Send, but this press sent nothing: the customer opted out of messages.",
     cancelled: "The user pressed Cancel; nothing was sent.",

@@ -8,7 +8,8 @@ All 52 tools work, writes included, and a restart brings the first data back.
 
 One command runs a search, a draft and a refused send. There is no MCP
 client to connect. No model, account or API key is needed. Setup is not
-counted: Node.js 22 or 24, pnpm 10.34.9. Details are in the
+counted: Node.js 22.12 or later in the 22 line, or 24 or later, and pnpm
+10.34.9. Details are in the
 [README](../README.md#run-the-example); `./scripts/session.sh` also works.
 
 ```bash
@@ -61,8 +62,8 @@ draft_id: none
   confirmation of the match.
 - The draft changed nothing until confirmation repeated the same fields
   and ID.
-- The opted-out customer gets no draft at all, so there is nothing to
-  confirm.
+- The opted-out customer's answer includes a draft that was not saved and
+  has no `draft_id`, so there is nothing to confirm.
 
 ### 2. The test that explains the refusal
 
@@ -194,7 +195,8 @@ leak inspection at 131 Willow Bend Dr. No amounts: every profile may see it.
 
 `podium_unanswered_conversations`, then `podium_get_conversation`, then a draft.
 Five people are waiting, and one message to another customer was never
-delivered. Tessa Marlow is not in JobNimbus yet, which `lead_signals` shows.
+delivered. `lead_signals` shows that Tessa Marlow's Podium contact has no
+link to JobNimbus; it does not prove that she is absent from JobNimbus.
 
 The assistant must stop at the draft and read it back. Say yes, and it confirms
 with the `draft_id`. Ask it to read the conversation again to see the message
@@ -266,8 +268,9 @@ cannot make the change.
   the client, or restart the client.
 - **Restart after midnight.** The dates are anchored to the day the process
   started, in the office time zone.
-- Drafts expire after 15 minutes here too, and the same text cannot be sent
-  twice within 15 minutes.
+- Drafts expire after 15 minutes here too, and the same message (location,
+  channel, recipient, text, subject, contact name and sender name) cannot be
+  sent twice within 15 minutes. See [rules for sending](PODIUM.md#rules-for-sending).
 
 ## What the demo does not prove
 

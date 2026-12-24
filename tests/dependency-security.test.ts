@@ -13,9 +13,15 @@ describe("required dependency audit", () => {
     // Check the actual job, so a command moved to an optional job cannot satisfy this.
     const check = workflow.split("\njobs:\n  check:\n")[1]?.split(/\n\S|\n  \S/)[0];
     expect(check).toMatch(/    steps:\n/);
-    expect(check).toMatch(/\n      - run: pnpm install --frozen-lockfile\n      - run: pnpm security:check\n      - run: pnpm check$/);
+    expect(check).toMatch(/\n      - run: pnpm install --frozen-lockfile\n      - run: pnpm security:check\n      - run: pnpm verify$/);
     expect(workflow).not.toMatch(/continue-on-error|\bif:|\bshell:|\|\||ignore.registry.errors|npm_config_/i);
     expect(manifest.scripts["security:check"]).toBe("node scripts/security-check.mjs");
+    const verify = manifest.scripts.verify.split(" && ");
+    expect(verify).toContain("pnpm run check");
+    expect(verify).toContain("pnpm run build");
+    expect(verify).toContain("pnpm run smoke");
+    expect(verify).toContain("pnpm run smoke:ops");
+    expect(verify).toContain("pnpm run smoke:demo");
     expect(manifest.pnpm.auditConfig).toBeUndefined();
   });
 

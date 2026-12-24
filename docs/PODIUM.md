@@ -117,8 +117,11 @@ so it has the most checks:
    Podium record; any other 404 (another route, an unreadable body, token
    renewal) and any other status block the send before the draft is spent or an
    audit row is written, and the draft can still be confirmed until it expires.
-5. **The same text is not sent twice** to the same person within 15 minutes,
-   even from another draft. An attempt with an unknown outcome counts as sent.
+5. **The same message is not sent twice** within 15 minutes, even from another
+   draft. The block covers location, channel, recipient, text, subject, contact
+   name and sender name. The inbox setting does not matter. A different sender
+   name, or any other of those fields, is a different message. An attempt with
+   an unknown outcome counts as sent.
 6. **The draft is spent before the send**, in one atomic update. A send that
    fails does not free it. Send and cancel both require expiry strictly after
    the D1 execution time, including time spent waiting for the update.
@@ -155,7 +158,8 @@ approving another draft. The window limits repeats and cannot prove delivery.
 ### With a card
 
 In an app that supports MCP Apps, `podium_preview_message` shows a card with the
-recipient, the exact text, and Send and Cancel. Only the button sends. The card
+recipient, the exact text, and Send and Cancel. The app enforces the Send
+button; the server cannot verify a press. The card
 asks the server where its draft stands before it offers the buttons, so an old
 card drawn again cannot send twice. Its three helper tools are marked as
 visible to the app only, and the server repeats every check anyway.

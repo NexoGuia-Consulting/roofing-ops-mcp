@@ -5,7 +5,7 @@ import type { AppConfig } from "../src/config.js";
 import { FINANCE_READ_TOOLS, OPS_WRITE_TOOLS, PODIUM_READ_TOOLS, PODIUM_WRITE_TOOLS, READONLY_TOOLS } from "../src/mcp/permissions.js";
 import { PodiumClient } from "../src/podium/client.js";
 import { PODIUM_CONNECTION_KEY, PodiumTokenManager, PodiumTokenStore, type KvLike } from "../src/podium/tokens.js";
-import { unansweredConversations, type PodiumGet } from "../src/podium/unanswered.js";
+import { unansweredConversations, unansweredSchema, type PodiumGet } from "../src/podium/unanswered.js";
 import { createServer } from "../src/server.js";
 
 const NOW = Date.parse("2026-11-13T15:00:00Z");
@@ -163,12 +163,48 @@ describe("podium_unanswered_conversations logic", () => {
     await expect(unansweredConversations({}, get, now)).rejects.toThrow("Podium returned an invalid list response.");
   });
 
+  it("describes limit as the conversations checked in this call, newest activity first", () => {
+    expect(unansweredSchema.limit.description).toBe("Conversations checked in this call, newest activity first (default and max 35)");
+  });
+
+  it("warns that only this page was checked, on a first page and on a cursor page", async () => {
+    const first = fakeGet({
+      conversations: [conversation(1), conversation(2)],
+      nextCursor: "podium-next",
+      messages: { [uid(1)]: [message("inbound", hoursAgo(1))], [uid(2)]: [message("outbound", hoursAgo(2))] },
+    });
+    const page1 = await unansweredConversations({ limit: 2 }, first.get, now);
+    expect(page1.checked.conversations_listed).toBe(2);
+    expect(page1.warnings).toContain(
+      "Only this page was checked (2 conversations); older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting.",
+    );
+    expect(page1.warnings.join(" ")).not.toMatch(/most recently active/);
+
+    const second = fakeGet({
+      conversations: [conversation(3), conversation(4), conversation(5)],
+      nextCursor: "podium-later",
+      messages: {
+        [uid(3)]: [message("inbound", hoursAgo(3))],
+        [uid(4)]: [message("outbound", hoursAgo(4))],
+        [uid(5)]: [message("outbound", hoursAgo(5))],
+      },
+    });
+    const page2 = await unansweredConversations({ cursor: page1.next_cursor!, limit: 3 }, second.get, now);
+    expect(page2.checked.conversations_listed).toBe(3);
+    expect(page2.warnings).toContain(
+      "Only this page was checked (3 conversations); older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting.",
+    );
+    expect(page2.warnings.join(" ")).not.toMatch(/most recently active/);
+  });
+
   it("continues with its own cursor and refuses a cursor with different filters", async () => {
     const first = fakeGet({ conversations: [conversation(1)], nextCursor: "podium-next", messages: { [uid(1)]: [message("inbound", hoursAgo(1))] } });
     const page1 = await unansweredConversations({ days: 5, location_uid: LOCATION }, first.get, now);
     expect(page1.complete).toBe(false);
     expect(page1.next_cursor).toEqual(expect.any(String));
     expect(page1.warnings.join(" ")).toMatch(/cursor=next_cursor/);
+    expect(page1.warnings.join(" ")).toContain("Only this page was checked");
+    expect(page1.warnings.join(" ")).not.toMatch(/most recently active conversations were checked/);
 
     const second = fakeGet({ conversations: [conversation(2, { lastItemAt: hoursAgo(100) }), conversation(3, { lastItemAt: hoursAgo(24 * 6) })], messages: { [uid(2)]: [message("inbound", hoursAgo(100))] } });
     const page2 = await unansweredConversations({ cursor: page1.next_cursor!, days: 5 }, second.get, () => NOW + 3_600_000);
@@ -179,6 +215,7 @@ describe("podium_unanswered_conversations logic", () => {
     expect(page2.checked.dropped_out_of_scope).toBe(1);
     expect(page2.next_cursor).toBeNull();
     expect(page2.complete).toBe(true);
+    expect(page2.warnings.join(" ")).not.toMatch(/most recently active conversations were checked/);
 
     await expect(unansweredConversations({ cursor: page1.next_cursor!, days: 7 }, second.get, now)).rejects.toThrow(/days differs/);
     await expect(unansweredConversations({ cursor: page1.next_cursor!, location_uid: OTHER_LOCATION }, second.get, now)).rejects.toThrow(/location_uid differs/);
