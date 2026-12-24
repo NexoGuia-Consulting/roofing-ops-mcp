@@ -3,6 +3,7 @@ import { accessHandler } from "./access-handler.js";
 import type { RemoteEnv, RemoteProps } from "./env.js";
 import { handleMcpRequest } from "./mcp-handler.js";
 import { keepsLastGoodCopy, registrationRefusal } from "./redirect-allowlist.js";
+import { REFRESH_TOKEN_IDLE_SECONDS } from "./signin-lifetime.js";
 import { COMPANY } from "../business/profile.js";
 
 /**
@@ -15,9 +16,6 @@ const mcpApi: ExportedHandler<RemoteEnv> = {
     return handleMcpRequest(request, env, props?.email, undefined, (promise) => ctx.waitUntil(promise));
   },
 };
-
-/** A sign-in is dropped after this long without use (no token refresh). */
-export const REFRESH_TOKEN_IDLE_SECONDS = 30 * 24 * 3600;
 
 function publicOrigin(env: RemoteEnv): string {
   const url = new URL(env.PUBLIC_URL);

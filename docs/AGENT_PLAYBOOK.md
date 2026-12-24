@@ -190,8 +190,11 @@ Renaming a contact does not rename its jobs.
    optional and does not create the mention; JobNimbus may not keep it.
 
 To correct a note, use `jobnimbus_update_note`. It works only on a note that
-JobNimbus marks as editable, and it reads the note back. There is no tool that
-deletes notes.
+JobNimbus marks as editable, and it reads the note back. Read the full note
+with `jobnimbus_list_job_notes` first. If the note is longer than 200
+characters, keep its ending in the new text, or send `current_ending` with
+the last 40 or more characters when the ending must change. There is no tool
+that deletes notes.
 
 ## Read a PDF
 

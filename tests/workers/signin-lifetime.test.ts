@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OAuthProvider, getOAuthApi } from "@cloudflare/workers-oauth-provider";
-import { REFRESH_TOKEN_IDLE_SECONDS, oauthOptions } from "../../src/remote/worker.js";
+import { REFRESH_TOKEN_IDLE_SECONDS } from "../../src/remote/signin-lifetime.js";
+import { oauthOptions } from "../../src/remote/worker.js";
 import type { RemoteEnv } from "../../src/remote/env.js";
 
 /** In-memory KV that honours `expiration` / `expirationTtl` against the (fake) clock. */

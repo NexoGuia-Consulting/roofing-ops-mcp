@@ -19,7 +19,7 @@ import { estimateFollowups, type EstimateFollowupsInput } from "./estimate-follo
 import { invoicesReport, type InvoicesReportInput } from "./invoices-report.js";
 import { jobsByStatus, type JobsByStatusInput } from "./jobs-by-status.js";
 import { findTasks, type FindTasksInput } from "./find-tasks.js";
-import { recentActivity, type RecentActivityInput } from "./recent-activity.js";
+import { NOTE_EXCERPT_MAX, recentActivity, type RecentActivityInput } from "./recent-activity.js";
 import { schedule, type ScheduleInput } from "./schedule.js";
 import { salesReport, type SalesReportInput } from "./sales-report.js";
 import { findContacts, type FindContactsInput } from "./find-contacts.js";
@@ -93,6 +93,8 @@ export interface CreateNoteInput {
 export interface UpdateNoteInput {
   jnid: string;
   note: string;
+  /** Last 40 or more characters of the note as it is now, when the ending must change. */
+  currentEnding?: string;
 }
 
 export interface UpdateJobStatusInput {
@@ -114,6 +116,35 @@ type Read = (path: string) => Promise<unknown>;
 type HttpMethod = "GET" | "POST" | "PUT";
 
 const JNID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+/** Characters of a long note's ending that an edit must keep, unless currentEnding proves it was read. */
+const NOTE_ENDING_CHARS = 40;
+
+function normalizeNoteText(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+/** Shortest normalized suffix of at least 40 characters that occurs only once. */
+function requiredNoteEnding(storedNorm: string): string {
+  const start = Math.min(NOTE_ENDING_CHARS, storedNorm.length);
+  for (let length = start; length < storedNorm.length; length++) {
+    const ending = storedNorm.slice(-length);
+    if (storedNorm.indexOf(ending) === storedNorm.length - length) return ending;
+  }
+  return storedNorm;
+}
+
+function assertLongNoteEnding(stored: string, next: string, proof: string | undefined): void {
+  if (stored.length <= NOTE_EXCERPT_MAX) return;
+  const storedNorm = normalizeNoteText(stored);
+  const nextNorm = normalizeNoteText(next);
+  const ending = requiredNoteEnding(storedNorm);
+  if (nextNorm.includes(ending)) return;
+  const proofNorm = proof === undefined ? "" : normalizeNoteText(proof);
+  if (proofNorm.length >= ending.length && storedNorm.endsWith(proofNorm)) return;
+  throw new JobNimbusApiError(
+    "Note update blocked: the new text lacks the end of the current note. No write was sent. Read the full note with jobnimbus_list_job_notes, then keep the ending or send current_ending with the end of the current note, at least 40 characters, more if that text repeats.",
+  );
+}
 
 function createdId(value: unknown): string | null {
   if (!value || typeof value !== "object" || !("jnid" in value)) return null;
@@ -841,6 +872,7 @@ export class JobNimbusClient {
     // A true flag is required, rather than interpreting a missing flag as permission.
     if (before.is_editable !== true) throw new JobNimbusApiError("Note update blocked: JobNimbus did not confirm is_editable=true. No write was sent.");
     if (before.note === input.note) return before;
+    assertLongNoteEnding(before.note as string, input.note, input.currentEnding);
     await this.putNote(input.jnid, input.note);
     let after: unknown;
     try { after = await this.request("GET", path); }

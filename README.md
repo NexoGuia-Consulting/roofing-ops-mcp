@@ -163,10 +163,11 @@ The local server's settings are listed in [.env.example](.env.example).
 ## Development
 
 ```bash
-pnpm check        # types, Node tests and Workers-runtime tests
-pnpm smoke        # the built server over stdio: readonly, 16 tools
-pnpm smoke:ops    # ops, 34 tools
-pnpm smoke:demo   # demo, 52 tools
+pnpm check         # types, Node tests and Workers-runtime tests
+pnpm smoke         # the built server over stdio: readonly, 16 tools
+pnpm smoke:ops     # ops, 34 tools
+pnpm smoke:demo    # demo, 52 tools
+pnpm smoke:worker  # remote Worker starts; / is 200 and /mcp without a token is 401
 ```
 
 These checks run offline with fictional data. `pnpm check` compares the tool

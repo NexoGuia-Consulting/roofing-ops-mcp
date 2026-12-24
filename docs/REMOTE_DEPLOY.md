@@ -273,4 +273,4 @@ in `detail`.
 `pnpm test` covers roles, sign-in, audit and the routing of both protocol eras
 in Node. `pnpm test:workers` runs the Worker inside the Workers runtime with a
 local database and a fake JobNimbus. `pnpm check` runs both, and
-`pnpm worker:check` bundles the Worker without publishing it.
+`pnpm worker:check` bundles the Worker without publishing it. `pnpm smoke:worker` starts the Worker locally with fictional secrets and checks that `/` answers and that `/mcp` refuses a request without a token.

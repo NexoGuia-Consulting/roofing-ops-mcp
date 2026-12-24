@@ -180,6 +180,12 @@ const createNoteInputSchema = z.strictObject({
 const updateNoteInputSchema = z.strictObject({
   jnid: jnidSchema.shape.jnid,
   note: z.string().min(1).max(8_000),
+  current_ending: z
+    .string()
+    .min(1)
+    .max(8_000)
+    .optional()
+    .describe("End of the note as it is now, at least 40 characters, more if that text repeats; from jobnimbus_list_job_notes"),
 });
 
 const updateJobStatusInputSchema = z.strictObject({
@@ -724,7 +730,7 @@ export function registerTools(
       {
         title: "Update JobNimbus note",
         description:
-          "Replaces the text of one active note. Use the note jnid from the job context, not the job id. The server first checks that the note is editable (missing or false editability blocks the change), skips unchanged text, and the saved text is verified by reading the note back. If the result is unconfirmed, read the note before any retry; a failed read-back does not mean rollback, and concurrent edits are possible.",
+          "Replaces the text of one active note. Use the note jnid from the job context, not the job id. The server first checks that the note is editable (missing or false editability blocks the change), skips unchanged text, and the saved text is verified by reading the note back. A note longer than 200 characters is refused unless the new text keeps its ending or current_ending copies that ending from jobnimbus_list_job_notes. If the result is unconfirmed, read the note before any retry; a failed read-back does not mean rollback, and concurrent edits are possible.",
         inputSchema: updateNoteInputSchema,
         annotations: UPDATE_ANNOTATIONS,
       },
@@ -735,6 +741,7 @@ export function registerTools(
               await client.updateNote({
                 jnid: input.jnid,
                 note: input.note,
+                currentEnding: input.current_ending,
               }),
             ),
           );
