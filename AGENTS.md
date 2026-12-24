@@ -75,6 +75,11 @@ rewrite history or weaken a check to get a pass.
 - Never publish packages, deploy, change secrets or use live provider APIs in
   portfolio work. P09 calls an external model: run it only after the
   maintainer approves its cost, and only with fictional Tier S fixtures.
+- **The evaluation simulator is closed.** It covers a fixed set of scenes, and gaps
+  outside them are accepted limits, not open work. Its fixtures, tasks and text
+  checks change only when a recorded evaluation run was graded wrongly or when a
+  change in `src/` requires it. A wording or gap that a reviewer imagines is not
+  a reason.
 
 ## Where things go
 

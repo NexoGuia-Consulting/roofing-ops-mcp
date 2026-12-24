@@ -26,9 +26,9 @@ that gap in three steps, and always says which one answered.
 { "query": "Ferris Property Group", "field": "client" }
 ```
 
-Start with the street alone. `any` also looks for the query among clients, so
-"Hartley" finds both of Ellen Hartley's jobs. Job numbers are always exact, and
-are given without `#`.
+Start with the street alone, or paste a full US address. `any` also looks for
+the query among clients, so "Hartley" finds both of Ellen Hartley's jobs. Job
+numbers are always exact, and are given without `#`.
 
 ## The three steps
 
@@ -98,6 +98,29 @@ An edit is one letter added, removed, changed or swapped with its neighbor.
 **An approximate match may be another street.** The assistant must tell the
 user the address found and get a yes before using the job. That matters most
 before a task, a note or a status change, which have no draft step.
+
+## Full addresses
+
+A pasted US address may end with a state, a ZIP code and a country. The search
+reads those from the end: the 50 states, DC and Puerto Rico, as a code or a
+name; a five-digit ZIP, with the last four digits of a ZIP+4 dropped; and US,
+USA or United States. The rest of the query is compared as usual.
+
+When the query names the state, a job in a different state is left out, in the
+partial step and in the approximate step. The city written before the state
+must be the job's city. The state never makes a job match by itself: "OH" and
+"Sampleville, OH" do not find a job because it is in Ohio. A job with no state
+recorded can still be returned, because nothing contradicts the query.
+
+Limits:
+
+- A state with neither a comma nor the job's city before it is compared as an
+  ordinary word, as in "5 Heron Point Road OH".
+- Before the state there must be a house number or a street type. "Heron,
+  Sampleville, OH" is not read as an address, because it could be a person.
+- The city is checked when there is a comma before it, or when the state has no
+  comma. In "12 Dayton St Dayton, OH" the street alone can match both words.
+- Only US addresses are read this way.
 
 ## The list behind partial search
 

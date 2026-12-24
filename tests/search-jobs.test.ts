@@ -787,3 +787,171 @@ describe("house numbers and streets in the job name", () => {
     expect((await run("27 Stamford", [home("j4", null, { name: null })])).ids).toEqual([]);
   });
 });
+
+describe("full address search", () => {
+  // Invented streets and people.
+  const home = (jnid: string, line1: string | null, fields: Record<string, unknown> = {}) => ({
+    jnid, number: `9${jnid.replace(/\D/g, "") || "0"}`, name: line1 ?? "No address", is_active: true, date_created: 1_700_000_000, date_updated: 100,
+    address_line1: line1, city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: `c-${jnid}`, name: "Pat Example" }, ...fields,
+  });
+  type Field = "any" | "address" | "name" | "client";
+  async function run(query: string, rows: unknown[], field?: Field, index?: JobIndexCache) {
+    const read = vi.fn(async () => ({ count: 0, results: [] }));
+    const scanRead = vi.fn(async () => ({ count: rows.length, results: rows }));
+    const result = await searchJobs({ query, ...(field ? { field } : {}) }, 100, read, scanRead, index);
+    return { result, ids: result.results.map((r) => r.jnid), words: (result as { approximate_words?: unknown }).approximate_words, note: (result as { match_note?: string }).match_note ?? "", read, scanRead };
+  }
+  const NOTE = "No job has these words as written. These jobs are on streets spelled alike, so they may not be the one meant: tell the user the address found and get a yes before using it.";
+  const HERON = home("heron", "5 Heron Point Road");
+  const FIELDS = ["any", "address"] as const;
+  const FULL = [
+    "5 Heron Point Road, Sampleville, OH",
+    "5 Heron Point Road, Sampleville, OH 00100",
+    "5 Heron Point Road, Sampleville, Ohio 00100",
+    "5 Heron Point Road, Sampleville, OH 00100-1234",
+    "5 Heron Point Road, Sampleville, OH 00100, USA",
+    "5 Heron Point Road, Sampleville OH 00100",
+    "5 Heron Point Road, Sampleville 00100-1234",
+    "5 Heron Point Road, Sampleville 00100, USA",
+  ];
+
+  it.each(FIELDS)("finds a job from a full address with field=%s", async (field) => {
+    for (const query of FULL) {
+      const found = await run(query, [HERON], field);
+      expect(found.ids, query).toEqual(["heron"]);
+      expect(found.result.match_mode, query).toBe("partial_words");
+    }
+    for (const query of FULL) {
+      const close = await run(query.replace("Heron", "Herron"), [HERON], field);
+      expect(close.ids, query).toEqual(["heron"]);
+      expect(close.result.match_mode, query).toBe("approximate");
+      expect(close.note, query).toBe(NOTE);
+      expect(close.words, query).toEqual([{ searched: "herron", found: ["heron"] }]);
+    }
+  });
+
+  it.each(FIELDS)("does not return a job that differs by state, city, ZIP or house number with field=%s", async (field) => {
+    const rows = [
+      HERON,
+      home("il", "5 Heron Point Road", { state_text: "IL" }),
+      home("city", "5 Heron Point Road", { city: "Otherville" }),
+      home("zip", "5 Heron Point Road", { zip: "00101" }),
+      home("num", "6 Heron Point Road"),
+      home("main-il", "5 Main St", { state_text: "IL", primary: { id: "c-main", name: "Pat Example" } }),
+      home("ohara", "5 Heron Point Road", { state_text: "IL", primary: { id: "c-ohara", name: "Riley O'Hara" } }),
+    ];
+    const miss = [
+      ["5 Heron Point Road, Sampleville, IL", ["il", "ohara"]],
+      ["5 Heron Point Road, Otherville, OH", ["city"]],
+      ["5 Heron Point Road, Sampleville, OH 00101", ["zip"]],
+      ["6 Heron Point Road, Sampleville, OH", ["num"]],
+      ["5 Heron Point Road, Sampleville, OH", ["heron", "zip"]],
+    ] as const;
+    for (const [query, ids] of miss) {
+      expect((await run(query, rows, field)).ids, query).toEqual([...ids]);
+      const close = await run(query.replace("Heron", "Herron"), rows, field);
+      expect(close.ids, query).toEqual([...ids]);
+      expect(close.result.match_mode, query).toBe("approximate");
+    }
+    expect((await run("5 Main St, Sampleville, MA", rows, field)).ids).toEqual([]);
+    expect((await run("5 Maim St, Sampleville, MA", rows, field)).ids).toEqual([]);
+  });
+
+  it.each(FIELDS)("never matches a job by its state alone with field=%s", async (field) => {
+    const rows = [
+      HERON,
+      home("daniel", "9 Egret Way", { city: "Otherville", primary: { id: "c-daniel", name: "Daniel Oh" } }),
+      home("other", "8 Finch Ln", { primary: { id: "c-other", name: "Daniel West" } }),
+    ];
+    expect((await run("OH", rows, field)).ids).toEqual(field === "any" ? ["daniel"] : []);
+    expect((await run("Ohio", rows, field)).ids).toEqual([]);
+    expect((await run("Sampleville, OH", rows, field)).ids).toEqual([]);
+    expect((await run("Daniel Oh", rows, field)).ids).toEqual(field === "any" ? ["daniel"] : []);
+    expect((await run("Daniel E, Oh", [home("west", "8 Egret Way", { primary: { id: "c-west", name: "Daniel West" } })], field)).ids).toEqual([]);
+  });
+
+  it.each(FIELDS)("requires the city written before the state with field=%s", async (field) => {
+    const dayton = home("dayton", "12 Dayton St", { city: "Dayton" });
+    const columbus = home("columbus", "12 Dayton St", { city: "Columbus" });
+    const unit = home("unit", "5 Heron Point Road", { address_line2: "Unit 2" });
+    const blankCity = home("line2", "5 Heron Point Road", { city: "", address_line2: "Sampleville" });
+    expect((await run("12 Dayton St, Dayton, OH", [dayton, columbus], field)).ids).toEqual(["dayton"]);
+    const close = await run("12 Daytin St, Dayton, OH", [dayton, columbus], field);
+    expect(close.ids).toEqual(["dayton"]);
+    expect(close.result.match_mode).toBe("approximate");
+    expect((await run("5 Heron Point Road, Unit 2, OH", [unit], field)).ids).toEqual(["unit"]);
+    expect((await run("5 Heron Point Road, Sampleville, OH", [blankCity], field)).ids).toEqual(["line2"]);
+  });
+
+  it.each(FIELDS)("keeps a state name that belongs to the street or the city with field=%s", async (field) => {
+    const rows = [
+      home("ohio-st", "12 Ohio Street"),
+      home("va-ave", "8 Virginia Ave", { state_text: "MD" }),
+      home("ohio-full", "12 Ohio Street"),
+      home("lake", "12 Lake Washington Blvd", { state_text: "OH" }),
+      home("wash-city", "5 Main St", { city: "Washington", state_text: "PA", zip: "00150" }),
+      HERON,
+    ];
+    expect((await run("12 Ohio Street", rows, field)).ids).toEqual(["ohio-st", "ohio-full"]);
+    expect((await run("8 Virginia Ave", rows, field)).ids).toEqual(["va-ave"]);
+    expect((await run("12 Ohio Street, Sampleville, OH", rows, field)).ids).toEqual(["ohio-st", "ohio-full"]);
+    expect((await run("12 Lake Washington", rows, field)).ids).toEqual(["lake"]);
+    expect((await run("5 Main St, Washington", rows, field)).ids).toEqual(["wash-city"]);
+  });
+
+  it.each(FIELDS)("accepts a blank state, a state name, two-word states and the extra street cases with field=%s", async (field) => {
+    const rows = [
+      home("blank", "5 Heron Point Road", { state_text: "" }),
+      home("ohio", "5 Heron Point Road", { state_text: "Ohio" }),
+      home("ny", "5 Heron Point Road", { state_text: "NY" }),
+      home("wv", "5 Oak St", { state_text: "WV", city: "Sampleville" }),
+      home("va", "5 Oak St W", { state_text: "VA", city: "Sampleville" }),
+      home("ct", "5 Heron Rd", { state_text: "CT", zip: "00100" }),
+      home("job5", "99 Heron Point Road", { number: "5" }),
+      home("unit", "5 Heron Point Road", { address_line2: "Unit 2" }),
+      home("nth", "5 15th St"),
+      home("court", "5 Court St"),
+    ];
+    expect((await run("5 Heron Point Road, Sampleville, OH", [rows[0]!], field)).ids).toEqual(["blank"]);
+    expect((await run("5 Heron Point Road, Sampleville, OH", [rows[1]!], field)).ids).toEqual(["ohio"]);
+    expect((await run("5 Heron Point Road, Sampleville, New York", [rows[2]!], field)).ids).toEqual(["ny"]);
+    expect((await run("5 Heron Point Road, Sampleville, NY 00100", [rows[2]!], field)).ids).toEqual(["ny"]);
+    expect((await run("5 Oak St, Sampleville, West Virginia", rows, field)).ids).toEqual(["wv"]);
+    expect((await run("5 Oak St W, Sampleville, Virginia", rows, field)).ids).toEqual(["va"]);
+    const courtZip = await run("5 Heron Ct 00100", rows, field);
+    expect(courtZip.result.match_mode).toBe("approximate");
+    expect(courtZip.ids).toEqual(["blank", "ohio", "ny", "ct", "unit"]);
+    expect((await run("5 Heron Point Road, Sampleville, OH", rows, field)).ids).not.toContain("job5");
+    expect((await run("5 Heron Point Road Unit 2, Sampleville, OH", rows, field)).ids).toEqual(["unit"]);
+    expect((await run("5 15th St, Sampleville, OH", rows, field)).ids).toEqual(["nth"]);
+    expect((await run("5 Court St, Sampleville, OH", rows, field)).ids).toEqual(["court"]);
+  });
+
+  it.each(["name", "client"] as const)("leaves field=%s as it was", async (field) => {
+    const rows = [HERON, home("daniel", "9 Egret Way", { name: "Daniel Oh", primary: { id: "c-daniel", name: "Daniel Oh" } })];
+    expect((await run("5 Heron Point Road, Sampleville, OH", rows, field)).ids).toEqual([]);
+    expect((await run("Daniel Oh", rows, field)).ids).toEqual(["daniel"]);
+    expect((await run("5 Heron Point Road", rows, field)).ids).toEqual(field === "name" ? ["heron"] : []);
+  });
+
+  it("keeps the request count and URLs, and reuses the cache", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      const path = new URL(String(url));
+      const filter = JSON.parse(path.searchParams.get("filter")!);
+      if (path.pathname.endsWith("/contacts")) return mockPage([]);
+      if (filter.must) return mockPage([HERON]);
+      return mockPage([]);
+    });
+    const client = new JobNimbusClient(config, fetchMock);
+    const first = await client.searchJobs({ query: "5 Heron Point Road, Sampleville, OH 00100", field: "address" });
+    expect(first).toMatchObject({ match_mode: "partial_words", total_matches: 1 });
+    const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls).toHaveLength(2);
+    expect(new URL(urls[0]!).pathname).toBe("/api1/jobs");
+    expect(new URL(urls[1]!).searchParams.get("fields")).toContain("state_text");
+    const second = await client.searchJobs({ query: "5 Heron Point Road, Sampleville, OH", field: "address" });
+    expect(second.results.map((r) => r.jnid)).toEqual(["heron"]);
+    expect(fetchMock.mock.calls.length).toBe(3);
+    expect((second as { match_note?: string }).match_note).toContain("reused from less than a minute ago");
+  });
+});

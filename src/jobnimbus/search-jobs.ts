@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { JobNimbusApiError } from "./errors.js";
+import { readFullAddress, stateCode, type FullAddress } from "./full-address.js";
 import { scanAll } from "./jobs-by-status.js";
 import { scanStopWarning } from "./paging.js";
 import {
-  NO_CONTROL_CHARACTERS, isHouseNumber, leadingHouseNumber, nameTerms, noControlCharacters, rememberingSplit, streetMatchers, wordMatcher,
+  NO_CONTROL_CHARACTERS, STREET_TYPES, isHouseNumber, leadingHouseNumber, nameTerms, noControlCharacters, rememberingSplit, streetMatchers, wordMatcher,
   type SplitWords, type StreetMatch,
 } from "./text-match.js";
 
@@ -141,20 +142,74 @@ const clientName = (row: Row): unknown => (record(row.primary) ? row.primary.nam
 const filled = (values: unknown[]): string[] => texts(values).filter((value) => value.trim() !== "");
 /** A job with no address line whose name is filled: its name is where its street is written. */
 const streetInName = (row: Row): boolean => !filled([row.address_line1, row.address_line2]).length && filled([row.name]).length > 0;
+const streetLines = (row: Row, fromName: boolean): string[] => (fromName ? texts([row.name]) : texts([row.address_line1, row.address_line2]));
+
+function sameWord(a: string, b: string, split: SplitWords): boolean {
+  return a === b || split(a).all.includes(b) || split(b).all.includes(a);
+}
+
+function cityEndsBefore(before: string, city: string, split: SplitWords): boolean {
+  const cityRaw = split(city).raw;
+  if (!cityRaw.length) return false;
+  const beforeRaw = split(before).raw;
+  if (beforeRaw.length < cityRaw.length) return false;
+  return cityRaw.every((word, i) => sameWord(beforeRaw[beforeRaw.length - cityRaw.length + i]!, word, split));
+}
+
+function wholeWords(values: string[], split: SplitWords): Set<string> {
+  return new Set(values.flatMap((value) => split(value).all));
+}
+
+/** The query named this row's state: a comma or the city is in front of it, and it is not a street or city word. */
+function stateStated(address: FullAddress, street: string[], city: string, split: SplitWords): boolean {
+  if (!address.state) return false;
+  if (!address.comma && !cityEndsBefore(address.before, city, split)) return false;
+  const place = wholeWords([...street, city], split);
+  const prior = wholeWords([address.before], split);
+  const inPlace = address.stateWords.every((word) => place.has(word) || split(word).all.some((form) => place.has(form)));
+  const inBefore = address.stateWords.every((word) => prior.has(word) || split(word).all.some((form) => prior.has(form)));
+  return !(inPlace && !inBefore);
+}
+
+function stateAgrees(address: FullAddress, row: Row): boolean {
+  const recorded = texts([row.state_text])[0]?.trim() ?? "";
+  if (!recorded) return true;
+  return stateCode(recorded) === address.state;
+}
+
+/** When the state is stated, the city written before it must be the job's city. */
+function placeAgrees(address: FullAddress, row: Row, split: SplitWords): boolean {
+  if (!stateAgrees(address, row)) return false;
+  const comma = address.before.lastIndexOf(",");
+  if (comma < 0) return true;
+  const cityText = address.before.slice(comma + 1).trim();
+  const cityWords = split(cityText).raw;
+  if (!cityWords.length || cityWords.some((word) => /\d/.test(word) || STREET_TYPES.has(word))) return true;
+  const city = texts([row.city])[0]?.trim() ?? "";
+  if (!city) return true;
+  return cityWords.some((word) => wordMatcher(word, split)?.([city]));
+}
 
 /**
  * Active jobs on a street spelled like the query, closest first and then most
  * recently updated. Joined and split words are tried only when no street is
  * close word by word. A job without an address is compared by its name.
  */
-function approximateJobs(rows: Row[], query: string, field: "any" | "address", split: SplitWords): { row: Row; match: StreetMatch; fromName: boolean }[] {
-  const matchers = streetMatchers(query, split);
-  if (!matchers) return [];
-  for (const compare of [matchers.separate, matchers.joined]) {
+function approximateJobs(rows: Row[], query: string, field: "any" | "address", split: SplitWords, address: FullAddress | null): { row: Row; match: StreetMatch; fromName: boolean }[] {
+  const queryMatchers = streetMatchers(address ? address.plain : query, split);
+  const restMatchers = address?.state ? streetMatchers(address.rest, split) : null;
+  if (!queryMatchers && !restMatchers) return [];
+  for (const kind of ["separate", "joined"] as const) {
     const found = rows.flatMap((row) => {
       const fromName = streetInName(row);
-      const match = row.is_active === false ? null : compare({
-        street: fromName ? texts([row.name]) : texts([row.address_line1, row.address_line2]), zip: texts([row.zip])[0] ?? "",
+      const street = streetLines(row, fromName);
+      const city = texts([row.city])[0] ?? "";
+      const stated = Boolean(address && stateStated(address, street, city, split));
+      if (stated && address && !placeAgrees(address, row, split)) return [];
+      const matchers = stated ? restMatchers : queryMatchers;
+      const compare = matchers?.[kind];
+      const match = !compare || row.is_active === false ? null : compare({
+        street, zip: texts([row.zip])[0] ?? "",
         other: texts([row.city, ...(field === "any" ? [...(fromName ? [] : [row.name]), clientName(row)] : [])]),
       });
       return match ? [{ row, match, fromName }] : [];
@@ -250,11 +305,31 @@ export async function searchJobs(
         (field !== "name" && (isHouseNumber(texts([row.address_line1, row.address_line2]), houseNumber, split) || hasWord([row.zip], houseNumber))) ||
         (field !== "address" && isHouseNumber(texts([row.name]), houseNumber, split)) ||
         (field === "any" && hasWord([row.number, clientName(row)], houseNumber));
-      const found = scan.rows.filter((row) => row.is_active !== false && matches(haystack(row)) && housed(row)).sort((a, b) => updated(b) - updated(a));
+      const address = field === "any" || field === "address" ? readFullAddress(query) : null;
+      const restMatch = address ? wordMatcher(address.rest, split) : null;
+      const plainMatch = address ? wordMatcher(address.plain, split) : null;
+      const beforeMatchers = address
+        ? split(address.before).raw.filter((word) => word !== houseNumber).map((word) => wordMatcher(word, split)).filter((matcher): matcher is NonNullable<typeof matcher> => matcher !== null)
+        : [];
+      const streetOf = (row: Row): string[] =>
+        field === "address" ? texts([row.address_line1, row.address_line2]) : streetLines(row, streetInName(row));
+      const streetHouse = (street: string[]): boolean => !houseNumber || isHouseNumber(street, houseNumber, split);
+      const found = scan.rows.filter((row) => {
+        if (row.is_active === false) return false;
+        const today = Boolean(matches(haystack(row)) && housed(row));
+        if (!address) return today;
+        const street = streetOf(row);
+        if (!beforeMatchers.some((matcher) => matcher(street))) return today;
+        const city = texts([row.city])[0] ?? "";
+        if (stateStated(address, street, city, split)) {
+          return placeAgrees(address, row, split) && Boolean(restMatch?.(haystack(row))) && streetHouse(street);
+        }
+        return today || (Boolean(plainMatch?.(haystack(row))) && streetHouse(street));
+      }).sort((a, b) => updated(b) - updated(a));
       jobs = { rows: found.slice(from, from + limit), total: found.length };
       matchMode = "partial_words";
       matchNote = "No exact match, so active jobs were scanned for every word you searched (start of a word, case ignored, street abbreviations like Rd/Road normalized). Confirm the right job before using it.";
-      const close = !found.length && (field === "any" || field === "address") ? approximateJobs(scan.rows, query, field, split) : [];
+      const close = !found.length && (field === "any" || field === "address") ? approximateJobs(scan.rows, query, field, split, address) : [];
       if (close.length) {
         const listed = close.slice(from, from + limit);
         jobs = { rows: listed.map(({ row }) => row), total: close.length };
