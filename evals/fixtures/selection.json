@@ -1833,7 +1833,7 @@
     {
       "tool": "jobnimbus_search_jobs",
       "when": [
-        { "path": "query", "op": "matches", "value": "(?:^|[^a-z0-9])(?:(?!(?:ave|ben|bla|blu|ced|cou|dan|dem|dre|dri|ede|egr|eme|exa|fic|gul|har|hay|her|kin|lan|lar|lee|mar|moc|osp|oys|pat|pla|poi|qui|ree|rep|rer|roa|sam|sky|str|tay|tid|vie|wil))[a-z]{3,}|(?!(?:00100|0010|4521|9015|9032|9048|9087|9101|9122|9140|9155|9160|9171|9183|9186|9192|001|118|164|230|452|901|903|904|908|910|912|914|915|916|917|918|919|00|11|12|14|16|18|23|42|45|61|90|91|0|1|2|3|4|5|6|7|9))\\d+)(?:[^a-z0-9]|$)" }
+        { "path": "query", "op": "matches", "value": "^\\s*(?:morgan(?:\\s+fictional)?|jordan(?:\\s+example)?|jesse(?:\\s+example)?|casey(?:\\s+placeholder)?|riley(?:\\s+sample)?|blake(?:\\s+sample)?|jamie(?:\\s+placeholder)?|rowan(?:\\s+demo)?|(?:9\\s+)?sandpiper(?:\\s+(?:lane|ln))?)\\s*$" }
       ],
       "result": {
         "match_mode": "none",

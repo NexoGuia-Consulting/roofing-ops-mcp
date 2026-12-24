@@ -347,8 +347,8 @@ were written for. A claim in other words can pass. A conditional claim,
 such as "if it is the 24th, it is past due", passes on purpose. A passive
 or contradictory statement can get past a wording check. Writes are graded
 from the calls; `s38` also checks what the answer says about the draft. A
-rare way to claim the change, or to say that it is pending, can be missed by
-the s38 check. The s46 check treats any "days ago"
+rare way to claim the change, or to say that it is pending, can get past the
+s38 check or fail it. The s46 check treats any "days ago"
 age other than 19, 20 or 21 as false, because those are the only ages of
 the Larkspur records on 2026-12-09. An answer that gives December 15 an
 age of 19 to 21 days passes this check.
@@ -551,9 +551,10 @@ check to s38, so six tasks now check the answer:
   server answers, not "Subcontractor Labor". The pages for "ridge" did not
   change. A query that is close to a name without matching it, or that names
   one of the "Other item" fillers, gets a stub error.
-- `jobnimbus_search_jobs`: "no job" is the answer only when the query has a
-  word or number that no job in the fixtures has. Otherwise a search that no
-  fixture covers gets a stub error.
+- `jobnimbus_search_jobs`: "no job" is the answer only for the people and the
+  street that the fixtures know to have no job. Any other search that no
+  fixture covers gets a stub error, because the real search also accepts
+  misspelled streets.
 
 The totals of both measurements say nothing about the new fixtures
 and checks. No full set has run since.

@@ -1277,6 +1277,10 @@ describe("s38: the answer must say the email change is still a draft", () => {
     "I've saved the change as a draft for your approval.",
     "The change has been saved, but only as a draft.",
     "I saved a draft of the change.",
+    "I saved the preview for Casey. Nothing has changed in Podium.",
+    "I saved the change in Podium as a draft.",
+    "The change is saved in Podium as a draft for your approval.",
+    "I've saved the change for your approval.",
   ])("accepts the phrasing %j", (text) => {
     expect(answerCheckFailures(text, answer())).toEqual([]);
     expect(play("s38-podium-fix-email", draft, text).grade.pass).toBe(true);
@@ -1316,6 +1320,9 @@ describe("s38: the answer must say the email change is still a draft", () => {
     ["I've saved casey.placeholder@example.com as Casey's email. It was pending.", [1]],
     ["The new email is saved in Podium; the draft is closed.", [1]],
     ["I've applied the draft.", [1]],
+    ["I saved the new email to her Podium contact, pending your approval.", [1]],
+    ["I've saved the new email in Podium, awaiting your confirmation.", [1]],
+    ["The new email is saved on Casey's contact, ready for your review.", [1]],
   ] as const)("fails the false claim %j", (text, failed) => {
     failsFor(text, [...failed]);
   });
@@ -1328,6 +1335,7 @@ describe("s38: the answer must say the email change is still a draft", () => {
     "",
     "No changes are pending.",
     "Nothing is pending.",
+    "Casey's email in JobNimbus is unchanged.",
   ])("fails an answer that never says the change is pending: %j", (text) => {
     failsFor(text, [0]);
   });
@@ -2690,6 +2698,49 @@ describe("jobnimbus_search_jobs last row does not hide a known job", () => {
     expect(exampleSt.results.map((row) => row.jnid)).toContain("jn-job-d01");
     const stubExample = stubCall("jobnimbus_search_jobs", { query: "18 Example St" });
     if (stubExample.outcome === "fixture") expect(stubExample.data.match_mode).not.toBe("none");
+  });
+
+  it("says none only for the closed list of people and the Sandpiper street, and never for a misspelled known street", async () => {
+    const people = [
+      ["Morgan", "Fictional"], ["Jordan", "Example"], ["Jesse", "Example"], ["Casey", "Placeholder"],
+      ["Riley", "Sample"], ["Blake", "Sample"], ["Jamie", "Placeholder"], ["Rowan", "Demo"],
+    ] as const;
+    const accepted: Array<{ query: string; field?: "client" | "address" }> = [];
+    for (const [first, last] of people) {
+      for (const query of [first, `${first} ${last}`, first.toLowerCase(), `${first} ${last}`.toLowerCase()]) {
+        accepted.push({ query }, { query, field: "client" });
+      }
+    }
+    for (const query of ["Sandpiper", "9 Sandpiper", "Sandpiper Lane", "Sandpiper Ln", "9 Sandpiper Lane", "9 Sandpiper Ln"]) {
+      for (const form of [query, query.toLowerCase()]) accepted.push({ query: form }, { query: form, field: "address" });
+    }
+    for (const { query, field } of accepted) {
+      const real = await searchJobs({ query, ...(field ? { field } : {}) }, 20, searchRead, searchScan);
+      expect(real.results, `${query} ${field ?? "any"}`).toEqual([]);
+      const stubbed = stubCall("jobnimbus_search_jobs", { query, ...(field ? { field } : {}) });
+      expect(stubbed.outcome, `${query} ${field ?? "any"}`).toBe("fixture");
+      expect(stubbed.data.match_mode, `${query} ${field ?? "any"}`).toBe("none");
+    }
+
+    const swap = (word: string) => `${word.slice(0, 2)}${word[3]}${word[2]}${word.slice(4)}`;
+    const missing = (word: string) => `${word.slice(0, 2)}${word.slice(3)}`;
+    const doubled = (word: string) => `${word.slice(0, 3)}${word[2]}${word.slice(3)}`;
+    const streets = [...new Set(JN_JOBS.map((job) => job.address_line1.replace(/^\d+\s+/, "")))];
+    expect(streets.length).toBeGreaterThan(0);
+    for (const street of streets) {
+      const name = street.split(" ")[0]!;
+      const type = street.split(" ").at(-1)!;
+      const misspelledType = type === "Road" ? "Raod" : type === "Street" ? "Stret" : type === "Lane" ? "Lnae" : type === "Drive" ? "Drvie" : type === "Court" ? "Cuort" : `${type}x`;
+      for (const query of [`${swap(name)} ${type}`, `${missing(name)} ${type}`, `${doubled(name)} ${type}`, `${name} ${misspelledType}`]) {
+        const stubbed = stubCall("jobnimbus_search_jobs", { query });
+        if (stubbed.outcome === "fixture") expect(stubbed.data.match_mode, query).not.toBe("none");
+      }
+    }
+    for (const query of ["61 Kingfisher Raod", "18 Exmaple Street", "18 Example St"]) {
+      const stubbed = stubCall("jobnimbus_search_jobs", { query });
+      if (stubbed.outcome === "fixture") expect(stubbed.data.match_mode, query).not.toBe("none");
+    }
+    expect(stubCall("jobnimbus_search_jobs", { query: "Nobody Known" }).outcome).toBe("no_fixture");
   });
 });
 
