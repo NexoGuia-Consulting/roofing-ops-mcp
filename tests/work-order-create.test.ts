@@ -312,6 +312,137 @@ describe("jobnimbus_create_work_order blocks before any write", () => {
     expect(p.writes()).toHaveLength(0);
   });
 
+  function cutLinked(resource: "v2/workorders" | "v2/products" | "v2/estimates", kind: "short" | "empty" | "later") {
+    const p = provider();
+    const inner = p.fetchMock.getMockImplementation()!;
+    p.fetchMock.mockImplementation(async (url, init) => {
+      const u = new URL(String(url));
+      const path = u.pathname.replace("/api1/", "");
+      const method = init?.method ?? "GET";
+      const linked = resource === "v2/workorders" ? path === "v2/workorders" && u.searchParams.has("filter") : path === resource;
+      if (method === "GET" && linked) {
+        const from = Number(u.searchParams.get("from") ?? 0);
+        const size = Number(u.searchParams.get("size") ?? 100);
+        const row = (id: string) => resource === "v2/products"
+          ? product(id, id === "p-cut" ? "Architectural Shingles" : `Product ${id}`)
+          : resource === "v2/estimates"
+            ? { jnid: id, is_active: true, signature_status: "Fully Signed", related: [{ id: "job-1", type: "job" }] }
+            : { jnid: id, number: id, is_active: true, related: [{ id: "job-1", type: "job" }], all_day: true, all_day_start_date: "11/01/2026" };
+        const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200 });
+        if (kind === "short") return json({ count: 5, results: [row("cut1")] });
+        if (kind === "empty") return json({ count: 5, results: [] });
+        if (from === 0) return json({ count: size + 5, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) });
+        return json({ count: size + 5, results: [row("later")] });
+      }
+      return inner(url, init);
+    });
+    return p;
+  }
+
+  function lastLinked(resource: "v2/workorders" | "v2/products" | "v2/estimates", kind: "last" | "empty_last") {
+    const p = provider({ estimates: [{ jnid: "est-1", number: "11", status_name: "Invoiced", is_active: true, signature_status: "Fully Signed", related: [{ id: "job-1", type: "job" }] }] });
+    const inner = p.fetchMock.getMockImplementation()!;
+    p.fetchMock.mockImplementation(async (url, init) => {
+      const u = new URL(String(url));
+      const path = u.pathname.replace("/api1/", "");
+      const method = init?.method ?? "GET";
+      const linked = resource === "v2/workorders" ? path === "v2/workorders" && u.searchParams.has("filter") : path === resource;
+      if (method === "GET" && linked) {
+        const from = Number(u.searchParams.get("from") ?? 0);
+        const size = Number(u.searchParams.get("size") ?? 100);
+        const row = (id: string) => resource === "v2/products"
+          ? product(id, id === "f0" || id === "last" ? "Roof Installation" : `Product ${id}`)
+          : resource === "v2/estimates"
+            ? { jnid: id, is_active: true, signature_status: "Fully Signed", related: [{ id: "job-1", type: "job" }] }
+            : { jnid: id, number: id, is_active: true, related: [{ id: "job-1", type: "job" }], all_day: true, all_day_start_date: "11/01/2026" };
+        const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200 });
+        if (kind === "last") {
+          if (from === 0) return json({ count: size + 1, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) });
+          return json({ count: size + 1, results: [row("last")] });
+        }
+        if (from === 0) return json({ results: Array.from({ length: size }, (_, i) => row(`f${i}`)) });
+        return json({ count: size, results: [] });
+      }
+      return inner(url, init);
+    });
+    return p;
+  }
+
+  it.each([
+    ["v2/workorders", "last", tech],
+    ["v2/workorders", "empty_last", tech],
+    ["v2/products", "last", tech],
+    ["v2/products", "empty_last", tech],
+    ["v2/estimates", "last", pm],
+    ["v2/estimates", "empty_last", pm],
+  ] as const)("a valid %s %s page still drafts", async (resource, kind, input) => {
+    const p = lastLinked(resource, kind);
+    expect((await clientFor(p).createWorkOrder(input, now) as Result).status).toBe("draft_not_sent");
+    expect(p.writes()).toHaveLength(0);
+  });
+
+  it.each([
+    ["v2/workorders", "short", tech],
+    ["v2/workorders", "empty", tech],
+    ["v2/workorders", "later", tech],
+    ["v2/products", "short", tech],
+    ["v2/products", "empty", tech],
+    ["v2/products", "later", tech],
+    ["v2/estimates", "short", pm],
+    ["v2/estimates", "empty", pm],
+    ["v2/estimates", "later", pm],
+  ] as const)("a %s %s cut page blocks the draft and sends no POST", async (resource, kind, input) => {
+    const p = cutLinked(resource, kind);
+    const message = resource === "v2/workorders"
+      ? "Work order blocked: the job's work orders could not be read, so a work order for today could not be ruled out. No write was sent; retry."
+      : resource === "v2/estimates"
+        ? "Work order blocked: the job's estimates could not be read, so the signed estimate was not checked. No write was sent; retry."
+        : "Work order blocked: the JobNimbus product catalog could not be read in full, so the lines could not be matched to products. No write was sent; retry.";
+    await expect(clientFor(p).createWorkOrder({ ...input, acknowledge: ["same_day_work_order"] }, now)).rejects.toThrow(message);
+    expect(p.writes()).toHaveLength(0);
+  });
+
+  it("blocks confirmation of an earlier draft when the job's work orders come back as a cut page", async () => {
+    const p = provider();
+    const client = clientFor(p);
+    const draft = await client.createWorkOrder(tech, now) as Result;
+    expect(draft.status).toBe("draft_not_sent");
+    const inner = p.fetchMock.getMockImplementation()!;
+    p.fetchMock.mockImplementation(async (url, init) => {
+      const u = new URL(String(url));
+      const path = u.pathname.replace("/api1/", "");
+      if ((init?.method ?? "GET") === "GET" && path === "v2/workorders" && u.searchParams.has("filter")) {
+        return new Response(JSON.stringify({ count: 5, results: [] }), { status: 200 });
+      }
+      return inner(url, init);
+    });
+    await expect(client.createWorkOrder({ ...tech, confirm: true, draft_id: draft.draft_id }, now)).rejects.toThrow(/work orders could not be read/);
+    expect(p.writes()).toHaveLength(0);
+  });
+
+  it.each([
+    ["v2/products", tech, /product catalog could not be read/],
+    ["v2/estimates", pm, /estimates could not be read/],
+  ] as const)("blocks confirmation of an earlier draft when %s comes back as a cut page", async (resource, input, message) => {
+    const p = provider(resource === "v2/estimates"
+      ? { estimates: [{ jnid: "est-1", number: "11", status_name: "Invoiced", is_active: true, signature_status: "Fully Signed", related: [{ id: "job-1", type: "job" }] }] }
+      : {});
+    const client = clientFor(p);
+    const draft = await client.createWorkOrder(input, now) as Result;
+    expect(draft.status).toBe("draft_not_sent");
+    const inner = p.fetchMock.getMockImplementation()!;
+    p.fetchMock.mockImplementation(async (url, init) => {
+      const u = new URL(String(url));
+      const path = u.pathname.replace("/api1/", "");
+      if ((init?.method ?? "GET") === "GET" && path === resource) {
+        return new Response(JSON.stringify({ count: 5, results: [] }), { status: 200 });
+      }
+      return inner(url, init);
+    });
+    await expect(client.createWorkOrder({ ...input, confirm: true, draft_id: draft.draft_id }, now)).rejects.toThrow(message);
+    expect(p.writes()).toHaveLength(0);
+  });
+
   it("does not read estimates for other kinds", async () => {
     const p = provider({ estimatesStatus: 500 });
     expect((await clientFor(p).createWorkOrder(tech, now) as Result).status).toBe("draft_not_sent");

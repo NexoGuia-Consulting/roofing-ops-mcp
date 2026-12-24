@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { invoicesReport } from "../src/jobnimbus/invoices-report.js";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
 
 // Period 2026-11-02..2026-11-11 in America/New_York (EST, UTC-5): 2026-11-02T05:00Z .. 2026-11-12T05:00Z.
 const at = (iso: string) => Date.parse(iso) / 1000;
@@ -199,6 +200,190 @@ describe("invoices report", () => {
     expect(result.complete).toBe(false);
     expect(result.send_history).toBe("partial");
     expect(result.warnings.join(" ")).toMatch(/only part was read/);
+  });
+
+  const sendRow = (jnid: string) => sent("still", NOV_3);
+  function cutActivities(kind: "short" | "empty" | "later" | "last" | "empty_last", earlier = false) {
+    const base = provider();
+    return vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/activities") return base(path);
+      const must = ((JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Must }).must) ?? [];
+      const isEarlier = must.some((m) => m.range && "date_created" in m.range && (m.range.date_created as { lt?: number }).lt === START);
+      if (earlier !== isEarlier) return base(path);
+      const from = Number(url.searchParams.get("from") ?? 0);
+      const size = Number(url.searchParams.get("size") ?? 100);
+      const row = (id: string) => ({ ...sendRow(id), jnid: id });
+      if (kind === "short") return { count: 5, activity: [row("a1")] };
+      if (kind === "empty") return { count: 5, activity: [] };
+      if (kind === "later") {
+        if (from === 0) return { count: size + 5, activity: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: size + 5, activity: [row("later")] };
+      }
+      if (kind === "last") {
+        if (from === 0) return { count: size + 1, activity: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: size + 1, activity: [row("last")] };
+      }
+      if (from === 0) return { activity: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+      return { count: size, activity: [] };
+    });
+  }
+
+  function cutInvoices(kind: "short" | "empty" | "later" | "last" | "empty_last") {
+    const base = provider();
+    return vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/v2/invoices") return base(path);
+      const must = ((JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Must }).must) ?? [];
+      if (must.some((m) => m.terms && "jnid" in m.terms)) return base(path);
+      const from = Number(url.searchParams.get("from") ?? 0);
+      const size = Number(url.searchParams.get("size") ?? 100);
+      const row = (id: string) => invoice(id, { status_name: "Sent", date_created: NOV_3, date_status_change: NOV_3 });
+      if (kind === "short") return { count: 5, results: [row("i1")] };
+      if (kind === "empty") return { count: 5, results: [] };
+      if (kind === "later") {
+        if (from === 0) return { count: size + 5, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: size + 5, results: [row("later")] };
+      }
+      if (kind === "last") {
+        if (from === 0) return { count: size + 1, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: size + 1, results: [row("last")] };
+      }
+      if (from === 0) return { results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+      return { count: size, results: [] };
+    });
+  }
+
+  it.each(["short", "empty", "later"] as const)("a %s send-history page with a higher count is incomplete and does not say More than", async (kind) => {
+    const result = await invoicesReport(PERIOD, cutActivities(kind), () => NOW);
+    expect(result.complete).toBe(false);
+    expect(result.send_history).toBe("partial");
+    expect(result.warnings.join(" ")).not.toMatch(/More than/);
+    expect(result.warnings.join(" ")).toContain(cutPageWarning("invoice send records"));
+  });
+
+  it.each(["short", "empty", "later"] as const)("a %s invoice scan page with a higher count is incomplete and does not say More than", async (kind) => {
+    const result = await invoicesReport(PERIOD, cutInvoices(kind), () => NOW);
+    expect(result.complete).toBe(false);
+    expect(result.warnings.join(" ")).not.toMatch(/More than/);
+    expect(result.warnings.join(" ")).toContain(cutPageWarning("invoices"));
+  });
+
+  it.each(["short", "empty", "later"] as const)("a %s earlier-send page with a higher count marks first sends unchecked", async (kind) => {
+    const base = cutActivities(kind, true);
+    const read = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/activities") return base(path);
+      const must = ((JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Must }).must) ?? [];
+      const isEarlier = must.some((m) => m.range && "date_created" in m.range && (m.range.date_created as { lt?: number }).lt === START);
+      if (!isEarlier) return base(path);
+      const page = await base(path) as { count: number; activity: Row[] };
+      if (kind === "empty") return { count: page.count, activity: [] };
+      const notes = page.activity.map((_, i) => ({ jnid: `n${i}`, record_type_name: "Note", is_active: true, date_created: OCT_20, primary: { id: "still", type: "invoice" } }));
+      return { count: page.count, activity: [sent("resent", OCT_20), ...notes.slice(1)] };
+    });
+    const result = await invoicesReport(PERIOD, read, () => NOW);
+    expect(result.complete).toBe(false);
+    expect(result.warnings.join(" ")).not.toMatch(/More than/);
+    expect(result.needs_review.find((r) => r.jnid === "still")?.reason).toBe("Earlier send records could not be checked; it may have been first sent before the period.");
+    if (kind === "empty") {
+      expect(result.needs_review.find((r) => r.jnid === "resent")?.reason).toBe("Earlier send records could not be checked; it may have been first sent before the period.");
+    } else {
+      expect(result.needs_review.some((r) => r.jnid === "resent")).toBe(false);
+      expect(result.resent_in_period?.some((r) => r.jnid === "resent")).toBe(true);
+    }
+  });
+
+  it("an earlier-send page limit names the 1,000 record scan and marks unchecked invoices", async () => {
+    const base = provider();
+    const read = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/activities") return base(path);
+      const must = ((JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Must }).must) ?? [];
+      const isEarlier = must.some((m) => m.range && "date_created" in m.range && (m.range.date_created as { lt?: number }).lt === START);
+      if (!isEarlier) return base(path);
+      const from = Number(url.searchParams.get("from") ?? 0);
+      const size = Number(url.searchParams.get("size") ?? 100);
+      return { count: 50_000, activity: Array.from({ length: size }, (_, i) => ({ jnid: `e${from + i}`, record_type_name: "Note", date_created: OCT_20, primary: { id: "still", type: "invoice" } })) };
+    });
+    const result = await invoicesReport(PERIOD, read, () => NOW);
+    expect(result.complete).toBe(false);
+    expect(result.warnings.join(" ")).toContain("More than 1000 earlier send records");
+    expect(result.warnings.filter((w) => w.includes("More than 1000 earlier send records")).length).toBe(1);
+    expect(result.needs_review.find((r) => r.jnid === "still")?.reason).toBe("Earlier send records could not be checked; it may have been first sent before the period.");
+  });
+
+  const earlierCutWarning = "Earlier send records were not read in full. Invoices may be counted as first sent in the period although they were sent before, so the count may be too high. Repeat the same call.";
+  const earlierLimitWarning = "More than 1000 earlier send records for some invoices; only part was read. Invoices may be counted as first sent in the period although they were sent before, so the count may be too high. Use a shorter range.";
+  const earlierFailedWarning = "Earlier send records could not be read for some invoices; they are counted as first sent in the period and listed in needs_review.";
+
+  it("an unchecked earlier send is approximate, stays counted, and is listed in needs_review", async () => {
+    const cut = await invoicesReport(PERIOD, cutActivities("short", true), () => NOW);
+    expect(cut.results.find((r) => r.jnid === "still")).toMatchObject({ sent_date_confidence: "approximate" });
+    expect(cut.by_confidence?.exact.count).toBe(0);
+    expect(cut.by_confidence?.approximate.count).toBe(6);
+    expect(cut.totals.count).toBe(6);
+    expect(cut.needs_review.find((r) => r.jnid === "still")?.reason).toBe("Earlier send records could not be checked; it may have been first sent before the period.");
+    expect(cut.warnings).toContain(earlierCutWarning);
+    expect(cut.warnings.join(" ")).not.toMatch(/lower bound/);
+    expect(cut.warnings.filter((w) => w.includes("may be too high")).length).toBe(1);
+
+    const base = provider();
+    const failed = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/activities") return base(path);
+      const must = ((JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Must }).must) ?? [];
+      const isEarlier = must.some((m) => m.range && "date_created" in m.range && (m.range.date_created as { lt?: number }).lt === START);
+      if (isEarlier) throw new Error("earlier down");
+      return base(path);
+    });
+    const unread = await invoicesReport(PERIOD, failed, () => NOW);
+    expect(unread.results.find((r) => r.jnid === "still")).toMatchObject({ sent_date_confidence: "approximate" });
+    expect(unread.by_confidence?.exact.count).toBe(0);
+    expect(unread.by_confidence?.approximate.count).toBe(6);
+    expect(unread.totals.count).toBe(6);
+    expect(unread.needs_review.find((r) => r.jnid === "still")?.reason).toBe("Earlier send records could not be checked; it may have been first sent before the period.");
+    expect(unread.warnings).toContain(earlierFailedWarning);
+  });
+
+  it("an earlier-send page limit says the count may be too high and to use a shorter range", async () => {
+    const base = provider();
+    const read = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/activities") return base(path);
+      const must = ((JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Must }).must) ?? [];
+      const isEarlier = must.some((m) => m.range && "date_created" in m.range && (m.range.date_created as { lt?: number }).lt === START);
+      if (!isEarlier) return base(path);
+      const from = Number(url.searchParams.get("from") ?? 0);
+      const size = Number(url.searchParams.get("size") ?? 100);
+      return { count: 50_000, activity: Array.from({ length: size }, (_, i) => ({ jnid: `e${from + i}`, record_type_name: "Note", date_created: OCT_20, primary: { id: "still", type: "invoice" } })) };
+    });
+    const result = await invoicesReport(PERIOD, read, () => NOW);
+    expect(result.warnings).toContain(earlierLimitWarning);
+    expect(result.warnings.join(" ")).toContain("More than 1000 earlier send records");
+    expect(result.warnings.join(" ")).not.toMatch(/lower bound/);
+    expect(result.warnings.filter((w) => w.includes("may be too high")).length).toBe(1);
+    expect(result.results.find((r) => r.jnid === "still")).toMatchObject({ sent_date_confidence: "approximate" });
+    expect(result.by_confidence?.exact.count).toBe(0);
+    expect(result.totals.count).toBe(6);
+  });
+
+  it.each(["last", "empty_last"] as const)("a valid %s send-history page stays complete", async (kind) => {
+    const result = await invoicesReport(PERIOD, cutActivities(kind), () => NOW);
+    expect(result.send_history).toBe("ok");
+    expect(result.complete).toBe(true);
+  });
+
+  it.each(["last", "empty_last"] as const)("a valid %s invoice scan page stays complete", async (kind) => {
+    const result = await invoicesReport(PERIOD, cutInvoices(kind), () => NOW);
+    expect(result.complete).toBe(true);
+    expect(result.warnings.join(" ")).not.toMatch(/fewer/);
+  });
+
+  it.each(["last", "empty_last"] as const)("a valid %s earlier-send page stays complete", async (kind) => {
+    const result = await invoicesReport(PERIOD, cutActivities(kind, true), () => NOW);
+    expect(result.send_history).toBe("ok");
+    expect(result.complete).toBe(true);
   });
 
   it("falls back to the Sent status date when the history cannot be read, and says so", async () => {

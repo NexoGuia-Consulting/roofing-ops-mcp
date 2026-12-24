@@ -234,7 +234,10 @@ and a job with no estimate is counted in `jobs_without_value`, never as zero:
 ```
 
 A scan reads up to 30 pages of 100 records. Past that, `complete` is `false`
-and a warning says to narrow the question.
+and a warning says to narrow the question. A page shorter than requested
+while JobNimbus's count says more rows exist is also incomplete: some records
+were not read, counts are a lower bound, and the warning says to repeat the
+same call.
 
 ## Contacts and users
 
@@ -344,8 +347,13 @@ read the schedule.
 
 `ops_recent_activity` takes `since` or `hours_back` and covers at most 7 days.
 Its `next_since` is the `since` of the next check, which makes a scheduled
-summary exact, with no gap and no overlap. Invoices and payments are
-`not_available` on a profile without the finance tools.
+summary exact, with no gap and no overlap. If a requested section is
+incomplete or failed, read the same window again with `since` and `until`
+before moving on. Do not use `hours_back` for that reread. A section that
+passed the page limit needs shorter windows with `since` and `until`. If it
+still cannot be read in full, tell the user what is missing before continuing
+from `next_since`. Invoices and payments are `not_available` on a profile
+without the finance tools.
 
 ## Finance and reports
 
@@ -397,8 +405,11 @@ each row names its source:
   blocks an explicit selection. Invalid or conflicting values are ignored
   with a warning and `complete: false`. Check the source before using totals.
 - **Invoices sent**, in order: the send record; a status change into Sent; the
-  status date, while the invoice is still Sent; the creation date. Only the
-  last is `approximate`, and it is also listed in `needs_review`.
+  status date, while the invoice is still Sent; the creation date. The
+  creation date is `approximate`, and it is also listed in `needs_review`.
+  An invoice whose earlier sends could not be checked is also `approximate`,
+  so `by_confidence.exact` does not include it; it stays counted and in
+  `needs_review`.
 - **Sales report**: each job counts once per metric, when it entered that
   status in the period, even if it moved on later. Close rate is signed divided
   by signed plus lost.
@@ -447,7 +458,8 @@ On the `ops` and `admin` profiles. "Draft" marks the writes that need a
 The type, the first status, the labor product and the form come from the
 business profile. If a work order is already dated today on that job, or a
 project manager's work order has no signed estimate, the tool first returns
-`needs_user_answer`; the answered codes go back in `acknowledge`.
+`needs_user_answer`; the answered codes go back in `acknowledge`. An
+incomplete read of the job's work orders blocks the create.
 
 ```json
 {

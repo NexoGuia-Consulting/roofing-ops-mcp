@@ -7,6 +7,7 @@ import { JobNimbusClient } from "../src/jobnimbus/client.js";
 import { resolvePermissions } from "../src/mcp/permissions.js";
 import { createServer } from "../src/server.js";
 import { MAX_SCAN_PAGES, SCAN_PAGE, scanAll } from "../src/jobnimbus/jobs-by-status.js";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
 import { JobIndexCache, searchJobs, searchJobsSchema } from "../src/jobnimbus/search-jobs.js";
 import { SETTINGS } from "./support/settings-fixture.js";
 
@@ -566,6 +567,95 @@ describe("approximate street match", () => {
     const close = await run("27 Stamford", [home("j1", "27 Stanford Rd")], { field: "address" });
     const none = await run("27 Sandpiper", [home("j1", "27 Stanford Rd")], { field: "address" });
     expect([close.read, close.scanRead, none.read, none.scanRead].map((f) => f.mock.calls.length)).toEqual([1, 1, 1, 1]);
+  });
+
+  it.each(["short", "empty", "later"] as const)("a %s scan page with a higher count is incomplete and is not cached", async (kind) => {
+    const index = new JobIndexCache();
+    const homeRow = (jnid: string) => home(jnid, "27 Stanford Rd");
+    let loads = 0;
+    const scanRead = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      loads += 1;
+      if (kind === "short") return { count: 5, results: [homeRow("j1")] };
+      if (kind === "empty") return { count: 5, results: [] };
+      if (from === 0) return { count: 5, results: Array.from({ length: size }, (_, i) => homeRow(`f${i}`)) };
+      return { count: 5, results: [homeRow("later")] };
+    });
+    const first = await searchJobs({ query: "27 Stamford", field: "address" }, 2, async () => ({ count: 0, results: [] }), scanRead, index);
+    expect(first.incomplete).toBe(true);
+    expect(first.incomplete_reasons.join(" ")).not.toMatch(/Only the|More than/);
+    expect(first.incomplete_reasons.join(" ")).toContain(cutPageWarning("active jobs"));
+    const afterFirst = scanRead.mock.calls.length;
+    const second = await searchJobs({ query: "27 Stamford", field: "address" }, 2, async () => ({ count: 0, results: [] }), scanRead, index);
+    expect(scanRead.mock.calls.length).toBeGreaterThan(afterFirst);
+    expect(second.incomplete).toBe(true);
+    expect(loads).toBeGreaterThan(1);
+  });
+
+  it("reads again after a cut page and can become complete", async () => {
+    const index = new JobIndexCache();
+    let cut = true;
+    const scanRead = vi.fn(async () => cut
+      ? { count: 5, results: [home("j1", "27 Stanford Rd")] }
+      : { count: 1, results: [home("j1", "27 Stanford Rd")] });
+    const first = await searchJobs({ query: "27 Stamford", field: "address" }, 100, async () => ({ count: 0, results: [] }), scanRead, index);
+    expect(first.incomplete).toBe(true);
+    cut = false;
+    const second = await searchJobs({ query: "27 Stamford", field: "address" }, 100, async () => ({ count: 0, results: [] }), scanRead, index);
+    expect(second).toMatchObject({ match_mode: "approximate", incomplete: false, total_matches: 1 });
+  });
+
+  it("still reuses a page-limit scan from the cache", async () => {
+    const index = new JobIndexCache();
+    const full = Array.from({ length: 100 }, (_, i) => home(`j${i}`, `${i} Stanford Rd`));
+    const scanRead = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      const from = Number(url.searchParams.get("from"));
+      return { count: 99_999, results: full.slice(0, Number(url.searchParams.get("size"))) };
+    });
+    const first = await searchJobs({ query: "27 Stamford", field: "address" }, 100, async () => ({ count: 0, results: [] }), scanRead, index);
+    expect(first.incomplete_reasons.join(" ")).toContain(`Only the ${MAX_SCAN_PAGES * SCAN_PAGE} most recently created active jobs were scanned`);
+    const calls = scanRead.mock.calls.length;
+    const second = await searchJobs({ query: "27 Stamford", field: "address" }, 100, async () => ({ count: 0, results: [] }), scanRead, index);
+    expect(scanRead.mock.calls.length).toBe(calls);
+    expect(second.incomplete).toBe(true);
+  });
+
+  it("shares one in-flight cut-page read between concurrent searches", async () => {
+    const index = new JobIndexCache();
+    let started = 0;
+    const scanRead = vi.fn(async () => {
+      started += 1;
+      await Promise.resolve();
+      return { count: 5, results: [home("j1", "27 Stanford Rd")] };
+    });
+    const read = async () => ({ count: 0, results: [] });
+    const [a, b] = await Promise.all([
+      searchJobs({ query: "27 Stamford", field: "address" }, 100, read, scanRead, index),
+      searchJobs({ query: "27 Stamford", field: "address" }, 100, read, scanRead, index),
+    ]);
+    expect(started).toBe(1);
+    expect(a.incomplete).toBe(true);
+    expect(b.incomplete).toBe(true);
+  });
+
+  it.each(["last", "empty_last"] as const)("a valid %s scan page stays complete", async (kind) => {
+    const scanRead = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      if (kind === "last") {
+        if (from === 0) return { count: size + 1, results: Array.from({ length: size }, (_, i) => home(`f${i}`, `${i} Stanford Rd`)) };
+        return { count: size + 1, results: [home("j1", "27 Stanford Rd")] };
+      }
+      if (from === 0) return { results: Array.from({ length: size }, (_, i) => home(`f${i}`, `${i} Stanford Rd`)) };
+      return { count: size, results: [] };
+    });
+    const result = await searchJobs({ query: "27 Stamford", field: "address" }, 2, async () => ({ count: 0, results: [] }), scanRead);
+    expect(result.incomplete).toBe(false);
+    expect(result.incomplete_reasons.join(" ")).not.toMatch(/Only the|fewer/);
   });
 
   it("keeps the warning of an incomplete job list and the age of a reused one", async () => {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { officeDateTime } from "../jobnimbus/office-time.js";
 import { PodiumApiError, safePodiumErrorMessage } from "./errors.js";
-import { requireListData } from "./sanitize.js";
+import { isUsableUid, listCursor, listMetadata, requireListData, requireRows, type PodiumEnvelope } from "./sanitize.js";
 
 /**
  * Podium conversations waiting on a reply from the team: open conversations with
@@ -21,7 +21,6 @@ export const UNANSWERED_MAX_LIMIT = 35;
 const EXCERPT_MAX = 200;
 const CONCURRENCY = 5;
 const HOUR_MS = 3_600_000;
-const CONVERSATION_UID = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export interface UnansweredInput {
   days?: number;
@@ -40,8 +39,7 @@ export const unansweredSchema = {
 };
 
 type Json = Record<string, unknown>;
-type Envelope = { data: unknown; metadata: Record<string, unknown> };
-export type PodiumGet = (path: string, query: Record<string, string | number | undefined>) => Promise<Envelope>;
+export type PodiumGet = (path: string, query: Record<string, string | number | undefined>) => Promise<PodiumEnvelope>;
 
 const obj = (value: unknown): Json => (value && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {});
 const arr = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -139,8 +137,8 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
 
   // Failure here is the whole answer failing: never an empty list.
   const page = await get("/conversations", query);
-  const rows = requireListData(page.data).slice(0, limit).map(obj);
-  const podiumNext = typeof page.metadata.nextCursor === "string" && page.metadata.nextCursor ? page.metadata.nextCursor : null;
+  const rows = requireListData(page).slice(0, limit).map(obj);
+  const podiumNext = listCursor(listMetadata(page));
 
   const assigneesReadable = (row: Json) => {
     const hasAssigned = "assignedUserUid" in row;
@@ -164,7 +162,7 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
     if (activity !== null && activity < sinceMs) { dropped++; continue; }
     if (state.location_uid && locationOk && !sameUid(row.locationUid, state.location_uid)) { dropped++; continue; }
     if (state.assigned_user_uid && assigneesOk && !assigneesMatch(row, state.assigned_user_uid)) { dropped++; continue; }
-    const uidOk = typeof row.uid === "string" && CONVERSATION_UID.test(row.uid);
+    const uidOk = isUsableUid(row.uid);
     if (!uidOk || activity === null || typeof row.closed !== "boolean"
       || (Boolean(state.location_uid) && !locationOk)
       || (Boolean(state.assigned_user_uid) && !assigneesOk)) {
@@ -231,15 +229,20 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
     let morePages: boolean;
     try {
       const envelope = await get(`/conversations/${encodeURIComponent(String(conversation.uid))}/messages`, { order: "desc" });
-      messages = requireListData(envelope.data).map(obj);
-      morePages = Boolean(envelope.metadata.nextCursor);
+      messages = requireRows(envelope);
+      morePages = listCursor(listMetadata(envelope)) !== null;
     } catch (error) {
       return { kind: "could_not_check", row: uncheckedRow(conversation, "read_failed", safePodiumErrorMessage(error)), incomplete: true, readFailed: true };
     }
     // Newest first by date, whatever order the provider used.
     messages.sort((a, b) => (time(b.createdAt) ?? -Infinity) - (time(a.createdAt) ?? -Infinity));
     const newest = messages[0];
-    if (!newest) return { kind: "could_not_check", row: uncheckedRow(conversation, "no_messages"), incomplete: false, readFailed: false };
+    if (!newest) {
+      if (morePages) {
+        return { kind: "could_not_check", row: uncheckedRow(conversation, "read_failed", "Podium returned an empty messages page while more messages remain."), incomplete: true, readFailed: true };
+      }
+      return { kind: "could_not_check", row: uncheckedRow(conversation, "no_messages"), incomplete: false, readFailed: false };
+    }
     const newestAt = time(newest.createdAt);
     const dir = direction(newest);
     if (dir === "inbound") {

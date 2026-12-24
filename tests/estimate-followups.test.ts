@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { estimateFollowups } from "../src/jobnimbus/estimate-followups.js";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
 
 const NOW = Date.UTC(2026, 10, 9, 15) * 1; // 2026-11-09 10:00 New York
 const at = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d, 16) / 1000;
@@ -98,5 +99,138 @@ describe("estimate follow-ups", () => {
     const read = provider();
     await expect(estimateFollowups({ min_days_waiting: -1 }, 100, read)).rejects.toThrow(/min_days_waiting/);
     expect(read).not.toHaveBeenCalled();
+  });
+
+  function cutJobs(kind: "short" | "empty" | "later" | "last" | "empty_last") {
+    const base = provider();
+    return vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/jobs") return base(path);
+      const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must: Record<string, Record<string, unknown>>[] };
+      if (filter.must.find((m) => m.terms && "jnid" in m.terms)) return base(path);
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      const row = (id: string) => job(id, { record_type_name: "Retail", status_name: "Estimate Sent", date_status_change: at(2026, 10, 20) });
+      if (kind === "short") return { count: 5, results: [row("c1")] };
+      if (kind === "empty") return { count: 5, results: [] };
+      if (kind === "later") {
+        if (from === 0) return { count: 5, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: 5, results: [row("later")] };
+      }
+      if (kind === "last") {
+        if (from === 0) return { count: size + 1, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: size + 1, results: [row("last")] };
+      }
+      if (from === 0) return { results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+      return { count: size, results: [] };
+    });
+  }
+
+  function cutSent(kind: "short" | "empty" | "later" | "last" | "empty_last") {
+    const base = provider();
+    return vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/v2/estimates") return base(path);
+      const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must: Record<string, Record<string, unknown>>[] };
+      if (!filter.must.find((m) => m.terms && "status_name" in m.terms)) return base(path);
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      const row = (id: string) => est(id, "l", "Sent", at(2026, 10, 30));
+      if (kind === "short") return { count: 5, results: [row("e-cut")] };
+      if (kind === "empty") return { count: 5, results: [] };
+      if (kind === "later") {
+        if (from === 0) return { count: size + 5, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: size + 5, results: [row("later")] };
+      }
+      if (kind === "last") {
+        if (from === 0) return { count: size + 1, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: size + 1, results: [row("last")] };
+      }
+      if (from === 0) return { results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+      return { count: size, results: [] };
+    });
+  }
+
+  function cutPerJob(kind: "short" | "empty" | "later" | "last" | "empty_last") {
+    const base = provider();
+    return vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/v2/estimates") return base(path);
+      const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must: Record<string, Record<string, unknown>>[] };
+      if (filter.must.find((m) => m.terms && "status_name" in m.terms)) return base(path);
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      const row = (id: string) => est(id, "a", "Sent", at(2026, 10, 25));
+      if (kind === "short") return { count: 5, results: [row("e-cut")] };
+      if (kind === "empty") return { count: 5, results: [] };
+      if (kind === "later") {
+        if (from === 0) return { count: size + 5, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: size + 5, results: [row("later")] };
+      }
+      if (kind === "last") {
+        if (from === 0) return { count: size + 1, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: size + 1, results: [row("last")] };
+      }
+      if (from === 0) return { results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+      return { count: size, results: [] };
+    });
+  }
+
+  it.each(["short", "empty", "later"] as const)("a %s job page with a higher count is incomplete and does not say More than", async (kind) => {
+    const result = await estimateFollowups({}, 2, cutJobs(kind), () => NOW);
+    expect(result.complete).toBe(false);
+    expect(result.warnings.join(" ")).not.toMatch(/More than/);
+    expect(result.warnings.join(" ")).toContain(cutPageWarning("jobs"));
+  });
+
+  it.each(["short", "empty", "later"] as const)("a %s sent-estimate page with a higher count is incomplete and does not say More than", async (kind) => {
+    const result = await estimateFollowups({}, 100, cutSent(kind), () => NOW);
+    expect(result.complete).toBe(false);
+    expect(result.warnings.join(" ")).not.toMatch(/More than/);
+    expect(result.warnings.join(" ")).toContain("JobNimbus returned fewer estimates than its own count");
+    expect(result.warnings.join(" ")).not.toMatch(/fewer jobs than its own count/);
+    expect(result.results.map((r) => r.jnid)).toEqual(expect.arrayContaining(["a", "b", "r"]));
+  });
+
+  it.each(["short", "empty", "later"] as const)("a %s estimates-per-job page with a higher count is partial and does not say More than", async (kind) => {
+    const result = await estimateFollowups({}, 100, cutPerJob(kind), () => NOW);
+    expect(result.complete).toBe(false);
+    expect(result.warnings.join(" ")).not.toMatch(/More than/);
+    expect(result.warnings.join(" ")).toContain("JobNimbus returned fewer estimates than its own count");
+  });
+
+  it.each(["last", "empty_last"] as const)("a valid %s job page stays complete", async (kind) => {
+    const result = await estimateFollowups({}, 2, cutJobs(kind), () => NOW);
+    expect(result.complete).toBe(true);
+    expect(result.warnings.join(" ")).not.toMatch(/fewer/);
+  });
+
+  it.each(["last", "empty_last"] as const)("a valid %s sent-estimate page stays complete", async (kind) => {
+    const result = await estimateFollowups({}, 100, cutSent(kind), () => NOW);
+    expect(result.complete).toBe(true);
+    expect(result.warnings.join(" ")).not.toMatch(/fewer/);
+  });
+
+  it.each(["last", "empty_last"] as const)("a valid %s estimates-per-job page stays complete", async (kind) => {
+    const result = await estimateFollowups({}, 100, cutPerJob(kind), () => NOW);
+    expect(result.complete).toBe(true);
+    expect(result.warnings.join(" ")).not.toMatch(/fewer/);
+  });
+
+  it("a cut page of extra jobs by ID leaves the sent scan incomplete", async () => {
+    const base = provider();
+    const read = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/jobs") return base(path);
+      const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must: Record<string, Record<string, unknown>>[] };
+      if (!filter.must.find((m) => m.terms && "jnid" in m.terms)) return base(path);
+      return { count: 5, results: [] };
+    });
+    const result = await estimateFollowups({}, 100, read, () => NOW);
+    expect(result.complete).toBe(false);
+    expect(result.warnings.join(" ")).not.toMatch(/More than/);
+    expect(result.warnings.join(" ")).toContain("JobNimbus returned fewer jobs than its own count");
+    expect(result.warnings.join(" ")).not.toMatch(/fewer estimates than its own count/);
+    expect(result.results.map((r) => r.jnid)).toEqual(expect.arrayContaining(["a", "b", "r"]));
   });
 });

@@ -5,6 +5,7 @@ import { loadConfig } from "../src/config.js";
 import { JobNimbusClient } from "../src/jobnimbus/client.js";
 import { createServer } from "../src/server.js";
 import { jobValue, jobsByStatus } from "../src/jobnimbus/jobs-by-status.js";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
 import { countUpstreamRequest, withRequestCounter } from "../src/request-count.js";
 
 const NOW = Date.UTC(2026, 10, 9, 15); // 2026-11-09 10:00 New York
@@ -138,6 +139,43 @@ describe("jobs by workflow and status", () => {
     expect(result.complete).toBe(false);
     expect(result.total_jobs).toBe(3000);
     expect(result.warnings[0]).toMatch(/More than 3000/);
+  });
+
+  const cutJob = (jnid: string) => job(jnid, "Service Plan", "1st Visit Complete");
+  function cutScan(kind: "short" | "empty" | "later" | "last" | "empty_last", pageSize: number) {
+    return vi.fn(async (path: string) => {
+      if (path === "account/settings") return SETTINGS;
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname === "/contacts") return { count: 0, results: [] };
+      if (url.pathname !== "/jobs") throw new Error(`unexpected ${path}`);
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      if (kind === "short") return { count: 5, results: [cutJob("c1")] };
+      if (kind === "empty") return { count: 5, results: [] };
+      if (kind === "later") {
+        if (from === 0) return { count: 5, results: Array.from({ length: size }, (_, i) => cutJob(`f${i}`)) };
+        return { count: 5, results: [cutJob("later")] };
+      }
+      if (kind === "last") {
+        if (from === 0) return { count: size + 1, results: Array.from({ length: size }, (_, i) => cutJob(`f${i}`)) };
+        return { count: size + 1, results: [cutJob("last")] };
+      }
+      if (from === 0) return { results: Array.from({ length: size }, (_, i) => cutJob(`f${i}`)) };
+      return { count: size, results: [] };
+    });
+  }
+
+  it.each(["short", "empty", "later"] as const)("a %s page with a higher count is incomplete and does not say More than", async (kind) => {
+    const result = await jobsByStatus({ workflow: "Service Plan", statuses: ["1st Visit Complete"], limit: 0 }, 2, cutScan(kind, 2), () => NOW);
+    expect(result.complete).toBe(false);
+    expect(result.warnings.join(" ")).not.toMatch(/More than/);
+    expect(result.warnings.join(" ")).toContain(cutPageWarning("jobs"));
+  });
+
+  it.each(["last", "empty_last"] as const)("a valid %s page stays complete", async (kind) => {
+    const result = await jobsByStatus({ workflow: "Service Plan", statuses: ["1st Visit Complete"], limit: 0 }, 2, cutScan(kind, 2), () => NOW);
+    expect(result.complete).toBe(true);
+    expect(result.warnings.join(" ")).not.toMatch(/More than|fewer/);
   });
 });
 

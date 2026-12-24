@@ -9,8 +9,8 @@ import { GET_BUDGET_TIMEOUTS, GET_RETRY_MIN_WINDOW_MS, GET_RETRY_PAUSE_MS, type 
 import { officeDateTime } from "../jobnimbus/office-time.js";
 import { countUpstreamRequest } from "../request-count.js";
 import {
-  requireListData, sanitizeCall, sanitizeContact, sanitizeConversation, sanitizeLocation, sanitizeMessage,
-  sanitizeUser, sanitizeVoicemail,
+  listCursor, listMetadata, requireRecord, requireRows, sanitizeCall, sanitizeContact, sanitizeConversation,
+  sanitizeLocation, sanitizeMessage, sanitizeUser, sanitizeVoicemail,
 } from "./sanitize.js";
 import type { StoredConnection } from "./tokens.js";
 import { unansweredConversations, type UnansweredInput } from "./unanswered.js";
@@ -182,11 +182,12 @@ interface Envelope {
   httpStatus: number;
   data: unknown;
   metadata: Record<string, unknown>;
+  rawMetadata?: unknown;
 }
 
 function listResult<T>(envelope: Envelope, map: (item: unknown) => T) {
-  const data = requireListData(envelope.data);
-  const next = typeof envelope.metadata.nextCursor === "string" && envelope.metadata.nextCursor ? envelope.metadata.nextCursor : null;
+  const data = requireRows(envelope);
+  const next = listCursor(listMetadata(envelope));
   return {
     count: data.length,
     next_cursor: next,
@@ -906,11 +907,12 @@ export class PodiumClient {
       if (!isWrite && (response.status === 429 || response.status >= 500)) throw new RetryableReadError(message, response.status, diagnostic);
       throw new PodiumApiError(message, response.status, diagnostic, writeUnknown);
     }
-    if (text.trim() === "") return { httpStatus: response.status, data: null, metadata: {} };
+    if (text.trim() === "") return { httpStatus: response.status, data: null, metadata: {}, rawMetadata: undefined };
     try {
       const parsed = JSON.parse(text) as { data?: unknown; metadata?: unknown };
+      const rawMetadata = "metadata" in parsed ? parsed.metadata : undefined;
       const metadata = parsed.metadata && typeof parsed.metadata === "object" ? (parsed.metadata as Record<string, unknown>) : {};
-      return { httpStatus: response.status, data: "data" in parsed ? parsed.data : parsed, metadata };
+      return { httpStatus: response.status, data: "data" in parsed ? parsed.data : parsed, metadata, rawMetadata };
     } catch {
       throw new PodiumApiError("Podium returned a response that is not JSON.", response.status, undefined, isWrite);
     }
@@ -929,12 +931,27 @@ export class PodiumClient {
   }
 
   async getContact(identifier: string) {
+    const raw = await this.readContactRecord(identifier);
+    return { contact: sanitizeContact(raw) };
+  }
+
+  /** Same contact read as getContact, plus the uncut attributes used only to find the JobNimbus link. */
+  async getContactForLink(identifier: string) {
+    const raw = await this.readContactRecord(identifier);
+    return { contact: sanitizeContact(raw), linkAttributes: raw.attributes === undefined || raw.attributes === null ? [] : raw.attributes };
+  }
+
+  /** One contact GET: a usable record whose attributes, when present, are an array of records. */
+  private async readContactRecord(identifier: string) {
     const id = normalizeContactIdentifier(identifier);
     const envelope = await this.request("GET", `/contacts/${encodeURIComponent(id)}`);
-    if (!isRecord(envelope.data) || typeof envelope.data.uid !== "string" || !envelope.data.uid.trim()) {
-      throw new PodiumApiError("Podium returned no contact record.");
+    const raw = requireRecord(envelope, "Podium returned no contact record.");
+    if (raw.attributes !== undefined && raw.attributes !== null) {
+      if (!Array.isArray(raw.attributes) || raw.attributes.some((entry) => !isRecord(entry))) {
+        throw new PodiumApiError("Podium returned no contact record.");
+      }
     }
-    return { contact: sanitizeContact(envelope.data) };
+    return raw;
   }
 
   async listContacts(input: ListContactsInput) {
@@ -959,6 +976,11 @@ export class PodiumClient {
   async getConversation(input: GetConversationInput, options?: GetConversationOptions) {
     const uid = encodeURIComponent(input.uid);
     const conversation = await this.request("GET", `/conversations/${uid}`);
+    // Check the conversation before its messages: a bad record is not a conversation with a failed messages page.
+    const raw = requireRecord(conversation, "Podium returned no conversation record.");
+    if (String(raw.uid).toLowerCase() !== input.uid.toLowerCase()) {
+      throw new PodiumApiError("Podium returned a different conversation than the one asked for.");
+    }
     const limit = Math.min(Math.max(input.message_limit ?? 10, 1), MESSAGES_PAGE);
     let messages: ConversationMessages | { status: "error"; error: string };
     try {
@@ -969,7 +991,7 @@ export class PodiumClient {
     } catch (error) {
       messages = { status: "error", error: safePodiumErrorMessage(error) };
     }
-    const sanitized = sanitizeConversation(conversation.data);
+    const sanitized = sanitizeConversation(raw);
     const result = {
       conversation: sanitized,
       messages,
@@ -994,11 +1016,23 @@ export class PodiumClient {
 
   async getCall(uid: string) {
     const id = encodeURIComponent(uid);
-    const call = sanitizeCall((await this.request("GET", `/calls/${id}`)).data);
+    const raw = requireRecord(await this.request("GET", `/calls/${id}`), "Podium returned no call record.");
+    if (String(raw.uid).toLowerCase() !== uid.toLowerCase()) {
+      throw new PodiumApiError("Podium returned a different call than the one asked for.");
+    }
+    if (raw.hasVoicemail !== undefined && raw.hasVoicemail !== null && typeof raw.hasVoicemail !== "boolean") {
+      throw new PodiumApiError("Podium returned no call record.");
+    }
+    const call = sanitizeCall(raw);
     let voicemail: ReturnType<typeof sanitizeVoicemail> | null | { status: "error"; error: string } = null;
     if (call.has_voicemail) {
       try {
-        voicemail = sanitizeVoicemail((await this.request("GET", `/calls/${id}/voicemail`)).data);
+        const envelope = await this.request("GET", `/calls/${id}/voicemail`);
+        const record = requireRecord(envelope, "Voicemail could not be read.");
+        if (!(record.transcript === undefined || record.transcript === null || typeof record.transcript === "string")) {
+          throw new PodiumApiError("Voicemail could not be read.");
+        }
+        voicemail = sanitizeVoicemail(record);
       } catch (error) {
         voicemail = error instanceof MissingResourceError ? null : { status: "error", error: "Voicemail could not be read." };
       }
@@ -1121,8 +1155,13 @@ export class PodiumClient {
       if (error instanceof PodiumApiError) throw new PodiumApiError(`${unread} ${safePodiumErrorMessage(error)}`);
       throw error;
     }
-    if (!Array.isArray(envelope.data)) throw new PodiumApiError(`${unread} Podium returned no list.`);
-    const page = listResult(envelope, sanitizeLocation);
+    let page: ReturnType<typeof listResult<ReturnType<typeof sanitizeLocation>>>;
+    try {
+      page = listResult(envelope, sanitizeLocation);
+    } catch (error) {
+      if (error instanceof PodiumApiError) throw new PodiumApiError(`${unread} ${safePodiumErrorMessage(error)}`);
+      throw error;
+    }
     const active = page.results.filter((location) => location.archived !== true);
     if (active.some((location) => location.uid === null || !UUID.test(location.uid))) throw new PodiumApiError(`${unread} Podium returned a location without a uid.`);
     if (active.length === 1 && !page.incomplete) return active[0]!.uid!;
@@ -1142,23 +1181,35 @@ export class PodiumClient {
       if (error instanceof PodiumApiError) throw new PodiumApiError(`The Podium conversation could not be read, so the recipient could not be checked. ${NOTHING_SAVED} ${safePodiumErrorMessage(error)}`);
       throw error;
     }
-    const conversation = sanitizeConversation(envelope.data);
-    if (conversation.uid?.toLowerCase() !== uid) {
+    if (envelope.httpStatus !== 200 || !isRecord(envelope.data)) {
+      throw new PodiumApiError(`The Podium conversation could not be read, so the recipient could not be checked. ${NOTHING_SAVED}`);
+    }
+    const raw = envelope.data;
+    if (typeof raw.uid !== "string" || raw.uid.toLowerCase() !== uid) {
       throw new PodiumApiError(`Podium returned a different conversation than the one asked for, so the recipient could not be checked. ${NOTHING_SAVED}`);
     }
-    const type = conversationChannelType(conversation.channel.type);
+    if (!isRecord(raw.channel)) {
+      throw new PodiumApiError(`This Podium conversation is not a phone (text) or email conversation, so this tool cannot send on it. ${NOTHING_SAVED}`);
+    }
+    const type = conversationChannelType(typeof raw.channel.type === "string" ? raw.channel.type : null);
     if (!type) throw new PodiumApiError(`This Podium conversation is not a phone (text) or email conversation, so this tool cannot send on it. ${NOTHING_SAVED}`);
     if (request.channel_type !== undefined && request.channel_type !== type) {
       throw new PodiumApiError(`channel_type ${request.channel_type} does not match this conversation, which is ${type === "phone" ? "a phone (text)" : "an email"} conversation. ${NOTHING_SAVED}`);
     }
+    const rawIdentifier = raw.channel.identifier;
+    if (typeof rawIdentifier !== "string" || rawIdentifier.length > 256) {
+      throw new PodiumApiError(`This Podium conversation has no usable ${type === "phone" ? "phone number" : "email address"}. ${NOTHING_SAVED}`);
+    }
     let identifier: string;
     try {
-      identifier = channelIdentifier(type, conversation.channel.identifier ?? "");
+      identifier = channelIdentifier(type, rawIdentifier);
     } catch {
       throw new PodiumApiError(`This Podium conversation has no usable ${type === "phone" ? "phone number" : "email address"}. ${NOTHING_SAVED}`);
     }
-    const location = request.location_uid ?? (conversation.location_uid && UUID.test(conversation.location_uid) ? conversation.location_uid : undefined);
+    const rawLocation = raw.locationUid;
+    const location = request.location_uid ?? (typeof rawLocation === "string" && UUID.test(rawLocation) ? rawLocation : undefined);
     if (location === undefined) throw new PodiumApiError(`This Podium conversation names no location; give location_uid. ${NOTHING_SAVED}`);
+    const conversation = sanitizeConversation(raw);
     return {
       location_uid: location,
       channel: { type, identifier },

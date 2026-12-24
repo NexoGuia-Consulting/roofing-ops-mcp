@@ -5,6 +5,7 @@ import { SETTINGS_PATH, workflowsOf } from "./settings.js";
 import { OFFICE_TIME_ZONE } from "../business/profile.js";
 import { EMAIL_FIELDS, isEmailActivity, parseEmail } from "./job-emails.js";
 import { isMarkedPrivate } from "./operational-reads.js";
+import { scanEnd, scanStopWarning, type ScanStop } from "./paging.js";
 
 /**
  * Read-only digest of what changed in JobNimbus in a window of at most 7 days:
@@ -116,7 +117,7 @@ interface ScanSpec {
   accept: (row: Row) => boolean;
 }
 
-interface ScanResult { rows: Row[]; dropped: number; complete: boolean; total: number | null; duplicates: boolean }
+interface ScanResult { rows: Row[]; dropped: number; complete: boolean; total: number | null; duplicates: boolean; stopped: ScanStop | null }
 
 function rowsOf(value: unknown, size: number, label: string): { rows: Row[]; total: number | null } {
   // /activities answers with "activity" (documented) or "results".
@@ -133,6 +134,7 @@ async function scan(spec: ScanSpec, maxPageSize: number, read: Read): Promise<Sc
   let dropped = 0;
   let duplicates = false;
   let total: number | null = null;
+  const ends = scanEnd(size);
   for (let index = 0; index < spec.pages; index++) {
     const from = index * size;
     const query = new URLSearchParams({
@@ -147,11 +149,11 @@ async function scan(spec: ScanSpec, maxPageSize: number, read: Read): Promise<Sc
       if (!spec.accept(row)) { dropped++; continue; }
       seen.set(jnid, row);
     }
-    if (page.rows.length < size || (page.total !== null && from + page.rows.length >= page.total)) {
-      return { rows: [...seen.values()], dropped, complete: true, total, duplicates };
-    }
+    const end = ends(from, page.rows.length, page.total);
+    if (end === "complete") return { rows: [...seen.values()], dropped, complete: true, total, duplicates, stopped: null };
+    if (end === "cut_page") return { rows: [...seen.values()], dropped, complete: false, total, duplicates, stopped: "cut_page" };
   }
-  return { rows: [...seen.values()], dropped, complete: false, total, duplicates };
+  return { rows: [...seen.values()], dropped, complete: false, total, duplicates, stopped: "page_limit" };
 }
 
 const inWindow = (w: Window) => (row: Row): boolean => {
@@ -172,7 +174,8 @@ interface SectionBase {
 
 function scanWarnings(result: ScanResult, label: string, scannedLimit: number): string[] {
   const warnings: string[] = [];
-  if (!result.complete) warnings.push(`More than ${scannedLimit} ${label} were found in the window and only the newest ${scannedLimit} were read; counts are a lower bound. Use a shorter window.`);
+  const stopWarning = scanStopWarning(result.stopped, `More than ${scannedLimit} ${label} were found in the window and only the newest ${scannedLimit} were read; counts are a lower bound. Use a shorter window.`, label);
+  if (stopWarning) warnings.push(stopWarning);
   if (result.dropped > 0) warnings.push(`${result.dropped} record(s) returned by JobNimbus did not match this section and were left out.`);
   if (result.duplicates) warnings.push("JobNimbus returned some records twice while paging; each is counted once.");
   return warnings;
@@ -185,7 +188,7 @@ function finish<T>(items: T[], total: number | null, complete: boolean, limit: n
     complete,
     total,
     listed: listed.length,
-    has_more: total === null ? !complete : total > listed.length,
+    has_more: !complete || (total !== null && total > listed.length),
     ...extra,
     items: listed,
     warnings,
@@ -210,7 +213,11 @@ const PLAN: Record<RecentSection, { page: number; pages: number }> = {
   new_payments: { page: 100, pages: 3 },
 };
 
-type Ctx = { w: Window; limit: number; maxPageSize: number; read: Read };
+type Ctx = { w: Window; limit: number; maxPageSize: number; read: Read; stops: Partial<Record<RecentSection, ScanStop>> };
+
+function noteStop(ctx: Ctx, section: RecentSection, stopped: ScanStop | null) {
+  if (stopped) ctx.stops[section] = stopped;
+}
 
 function spec(section: RecentSection, rest: Omit<ScanSpec, "page" | "pages">): ScanSpec {
   return { ...PLAN[section], ...rest };
@@ -222,6 +229,7 @@ async function newJobs(ctx: Ctx) {
     resource: "jobs", fields: JOB_FIELDS, must: [dateRange(ctx.w)], label: "job",
     accept: (row) => inWindow(ctx.w)(row) && row.is_active !== false,
   }), ctx.maxPageSize, ctx.read);
+  noteStop(ctx, "new_jobs", result.stopped);
   const rows = result.rows.sort(newestFirst);
   const items = rows.map((row) => ({
     jnid: row.jnid as string,
@@ -262,6 +270,7 @@ async function statusChanges(ctx: Ctx) {
     accept: (row) => inWindow(ctx.w)(row) && row.record_type_name === "Status Changed" && row.is_active !== false
       && isRow(row.primary) && row.primary.type === "job" && idOf(row.primary) !== null,
   }), ctx.maxPageSize, ctx.read);
+  noteStop(ctx, "status_changes", result.stopped);
   const rows = result.rows.sort(newestFirst);
   const nameOf = (id: number | null) => (id === null || !names ? null : names.get(id) ?? null);
   let unknownIds = false;
@@ -295,6 +304,7 @@ async function newNotes(ctx: Ctx) {
     must: [{ term: { record_type_name: "Note" } }, { term: { is_active: true } }, dateRange(ctx.w)],
     accept: (row) => inWindow(ctx.w)(row) && row.record_type_name === "Note" && row.is_active === true && typeof row.note === "string",
   }), ctx.maxPageSize, ctx.read);
+  noteStop(ctx, "new_notes", result.stopped);
   const rows = result.rows.sort(newestFirst);
   const items = rows.map((row) => {
     const note = (row.note as string).trim();
@@ -319,6 +329,7 @@ async function receivedEmails(ctx: Ctx) {
     must: [{ term: { record_type_name: "Email" } }, { term: { is_active: true } }, dateRange(ctx.w)],
     accept: (row) => inWindow(ctx.w)(row) && isEmailActivity(row) && row.is_active === true && typeof row.note === "string",
   }), ctx.maxPageSize, ctx.read);
+  noteStop(ctx, "received_emails", result.stopped);
   const rows = result.rows.sort(newestFirst);
   const privateCount = rows.filter((row) => isMarkedPrivate(row.is_private)).length;
   // An unknown format may be a received email: it is listed with format_unknown, never dropped.
@@ -359,6 +370,7 @@ async function completedTasks(ctx: Ctx) {
     accept: (row) => inWindow(ctx.w)(row) && TASK_EVENTS.includes(row.record_type_name as string) && row.is_active !== false
       && isRow(row.primary) && row.primary.type === "task" && idOf(row.primary) !== null,
   }), ctx.maxPageSize, ctx.read);
+  noteStop(ctx, "completed_tasks", result.stopped);
   // The last event of each task in the window decides its state.
   const last = new Map<string, Row>();
   for (const row of result.rows) {
@@ -395,6 +407,7 @@ async function newInvoices(ctx: Ctx) {
     resource: "v2/invoices", fields: INVOICE_FIELDS, must: [dateRange(ctx.w)], label: "invoice",
     accept: (row) => inWindow(ctx.w)(row) && row.is_active !== false,
   }), ctx.maxPageSize, ctx.read);
+  noteStop(ctx, "new_invoices", result.stopped);
   const rows = result.rows.sort(newestFirst);
   const items = rows.map((row) => {
     const job = linked(row, "job");
@@ -424,6 +437,7 @@ async function newPayments(ctx: Ctx) {
     resource: "payments", fields: PAYMENT_FIELDS, must: [dateRange(ctx.w)], label: "payment",
     accept: (row) => inWindow(ctx.w)(row) && row.is_active !== false,
   }), ctx.maxPageSize, ctx.read);
+  noteStop(ctx, "new_payments", result.stopped);
   const rows = result.rows.sort(newestFirst);
   const items = rows.map((row) => {
     const job = linked(row, "job");
@@ -446,6 +460,27 @@ async function newPayments(ctx: Ctx) {
       sum_total: result.complete ? sum : null,
       basis: "Payments recorded in the window (created date), amounts as stored in JobNimbus; refunds are shown apart. Not an accounting statement.",
     });
+}
+
+const COMPLETE_NOTE = "Pass next_since as since on the next check to continue exactly where this window ended.";
+
+/** Incomplete or failed sections: reread this window with since and until, never hours_back. */
+function continuationNote(w: Window, results: readonly (readonly [RecentSection, Row])[], stops: Partial<Record<RecentSection, ScanStop>>): string {
+  const affected: { name: RecentSection; pageLimit: boolean }[] = [];
+  for (const [name, result] of results) {
+    if (result.status === "not_available") continue;
+    if (result.status === "error" || result.complete !== true) {
+      affected.push({ name, pageLimit: stops[name] === "page_limit" });
+    }
+  }
+  if (!affected.length) return COMPLETE_NOTE;
+  const names = affected.map((item) => item.name).join(", ");
+  let note = `Read the same window again before moving on: since=${w.start} and until=${w.end}. Do not use hours_back. Affected sections: ${names}.`;
+  if (affected.some((item) => item.pageLimit)) {
+    note += " A section that passed the page limit cannot be completed by repeating the same window: split it into shorter windows with since and until.";
+  }
+  note += " If a section still cannot be read in full, tell the user what is missing before continuing from next_since.";
+  return note;
 }
 
 const READERS: Record<RecentSection, (ctx: Ctx) => Promise<Row>> = {
@@ -475,7 +510,7 @@ export async function recentActivity(input: RecentActivityInput, maxPageSize: nu
   const nowSeconds = Math.floor(now() / 1000);
   const w = window(data, nowSeconds);
   const wanted = explicit ?? RECENT_SECTIONS.filter((s) => options.finance || !FINANCE_SECTIONS.includes(s));
-  const ctx: Ctx = { w, limit: data.limit, maxPageSize, read };
+  const ctx: Ctx = { w, limit: data.limit, maxPageSize, read, stops: {} };
 
   const results = await Promise.all(wanted.map(async (section) => {
     try { return [section, await READERS[section](ctx)] as const; } catch (error) {
@@ -490,7 +525,9 @@ export async function recentActivity(input: RecentActivityInput, maxPageSize: nu
   }
   if (results.every(([, r]) => r.status === "error")) {
     const first = results[0]?.[1] as { error?: string } | undefined;
-    throw new JobNimbusApiError(`No section could be read; nothing is known about this window. First error: ${first?.error ?? "unknown"}`);
+    const firstError = first?.error ?? "unknown";
+    const firstSentence = /[.!?]$/.test(firstError) ? firstError : `${firstError}.`;
+    throw new JobNimbusApiError(`No section could be read; nothing is known about this window. First error: ${firstSentence} ${continuationNote(w, results, ctx.stops)}`);
   }
 
   const summary: Partial<Record<RecentSection, number | null>> = {};
@@ -509,7 +546,7 @@ export async function recentActivity(input: RecentActivityInput, maxPageSize: nu
       time_zone: OFFICE_TIME_ZONE,
     },
     next_since: w.end,
-    next_since_note: "Pass next_since as since on the next check to continue exactly where this window ended.",
+    next_since_note: continuationNote(w, results, ctx.stops),
     complete: results.every(([, r]) => r.status === "ok" && r.complete === true),
     summary,
     sections,

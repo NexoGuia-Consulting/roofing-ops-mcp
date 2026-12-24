@@ -6,6 +6,7 @@ import { officeDateTime } from "./office-time.js";
 import { parseUserDirectory, type DirectoryUser } from "./user-directory.js";
 import { key, SETTINGS_PATH, taskTypesOf } from "./settings.js";
 import { createdRange, dateSchema, isRow, localDate, nameSchema, parseInput, scanAll, str, unix } from "./jobs-by-status.js";
+import { scanStopWarning } from "./paging.js";
 
 /**
  * Read-only schedule: scheduled work orders (installs) and dated tasks
@@ -170,7 +171,8 @@ export async function schedule(input: ScheduleInput, maxPageSize: number, read: 
         ? await scanAll("v2/workorders", WORK_ORDER_FIELDS, must, maxPageSize, read, "work order")
         : await scanAll("tasks", TASK_FIELDS, must, maxPageSize, read, "task");
       const label = section === "work_orders" ? "work orders" : "tasks";
-      if (!scan.complete) warnings.push(`More than ${scan.scanned_limit} ${label} match the range; only the first ${scan.scanned_limit} were checked. Use a shorter range.`);
+      const scanWarning = scanStopWarning(scan.stopped, `More than ${scan.scanned_limit} ${label} match the range; only the first ${scan.scanned_limit} were checked. Use a shorter range.`, label);
+      if (scanWarning) warnings.push(scanWarning);
       if (scan.duplicates) warnings.push(`JobNimbus returned some ${label} twice while paging; duplicates were counted once.`);
       const kept = scan.rows.filter((row) => {
         if (row.is_active !== true) return false;

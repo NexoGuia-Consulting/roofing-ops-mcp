@@ -168,6 +168,28 @@ describe("ops_customer_360", () => {
     expect(result.podium.contact).toMatchObject({ status: "error", error: expect.stringMatching(/no contact record/) });
   });
 
+  it("reports an incomplete Podium contact read as a section error, not not_found", async () => {
+    const jnFetch = vi.fn<typeof fetch>().mockResolvedValue(json({ count: 0, results: [] }));
+    const podiumFetch = vi.fn<typeof fetch>().mockResolvedValue(json({ data: { uid: "p1", name: "Nora", channels: [{ type: "phone", identifier: "+15555550146" }], conversations: [{ uid: CONVERSATION }] }, metadata: {} }, 206));
+    const { jobnimbus, podium } = await clients(jnFetch, podiumFetch);
+    const result = await customer360({ phone: "5555550146" }, jobnimbus, podium);
+    expect(result.podium.contact).toMatchObject({ status: "error" });
+    expect(result.podium.contact).not.toMatchObject({ status: "not_found" });
+    expect(result.podium.latest_conversation).toMatchObject({ status: "skipped" });
+  });
+
+  it("reports an incomplete Podium conversation read as a section error", async () => {
+    const jnFetch = vi.fn<typeof fetch>().mockResolvedValue(json({ count: 0, results: [] }));
+    const podiumFetch = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ data: { uid: "p1", name: "Nora", channels: [{ type: "phone", identifier: "+15555550146" }], conversations: [{ uid: CONVERSATION }] }, metadata: {} }))
+      .mockResolvedValueOnce(json({ data: { uid: CONVERSATION, contactName: "Nora" }, metadata: {} }, 206));
+    const { jobnimbus, podium } = await clients(jnFetch, podiumFetch);
+    const result = await customer360({ phone: "5555550146" }, jobnimbus, podium);
+    expect(result.podium.contact).toMatchObject({ status: "ok" });
+    expect(result.podium.latest_conversation).toMatchObject({ status: "error" });
+    expect(result.podium.latest_conversation).not.toMatchObject({ status: "not_found" });
+  });
+
   it("requires a phone or email", async () => {
     const { jobnimbus, podium } = await clients(vi.fn<typeof fetch>(), vi.fn<typeof fetch>());
     await expect(customer360({}, jobnimbus, podium)).rejects.toThrow(/phone or email/);
@@ -299,6 +321,21 @@ describe("ops_customer_360 lead source", () => {
       const failingResult = await customer360({ phone: "5555550146" }, failingClients.jobnimbus, failingClients.podium);
       expect(failingResult.podium.jobnimbus_link).toMatchObject({ jnid: "c9wxyz", in_this_answer: false, status: "error", lead_source: null });
       expect(failingResult.podium.jobnimbus_link!.note).toMatch(/unknown, not none/);
+    });
+
+    it("finds a JNID past the 20 attributes the contact view keeps, and never returns the uncut attributes", async () => {
+      const attributes = [...Array.from({ length: 20 }, (_, i) => ({ label: `Tag ${i}`, value: `v${i}` })), { label: "JNID", value: "c9wxyz" }];
+      const jnFetch = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(json(contactsWith("c1abcd")))
+        .mockResolvedValueOnce(json(noJobs))
+        .mockResolvedValueOnce(json({ jnid: "c9wxyz", is_active: true, source: 4, source_name: "Referral" }));
+      const { jobnimbus, podium } = await clients(jnFetch, podiumWith(attributes));
+      const result = await customer360({ phone: "5555550146" }, jobnimbus, podium);
+      expect(result.podium.contact).toMatchObject({ status: "ok" });
+      expect(result.podium.contact.status === "ok" ? result.podium.contact.data.attributes : []).toHaveLength(20);
+      expect(result.podium.jobnimbus_link).toMatchObject({ jnid: "c9wxyz", in_this_answer: false, status: "linked" });
+      expect(JSON.stringify(result)).not.toContain("linkAttributes");
+      expect(JSON.stringify(result.podium.contact)).not.toContain("c9wxyz");
     });
 
     it("is null without a JNID attribute or without a Podium contact", async () => {

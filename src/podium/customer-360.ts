@@ -31,11 +31,12 @@ export async function customer360(input: Customer360Input, jobnimbus: JobNimbusC
       (data) => ({ status: "ok" as const, data }),
       (error: unknown) => ({ status: "error" as const, error: safeJobNimbusErrorMessage(error) }),
     ),
-    (async (): Promise<Section<Awaited<ReturnType<PodiumClient["getContact"]>>["contact"]>> => {
+    (async (): Promise<Section<Awaited<ReturnType<PodiumClient["getContact"]>>["contact"]> & { linkAttributes?: unknown }> => {
       let lastError: unknown;
       for (const identifier of [phone, email].filter((value): value is string => Boolean(value))) {
         try {
-          return { status: "ok", data: (await podium.getContact(identifier)).contact };
+          const loaded = await podium.getContactForLink(identifier);
+          return { status: "ok", data: loaded.contact, linkAttributes: loaded.linkAttributes };
         } catch (error) {
           if (error instanceof MissingResourceError) continue;
           lastError = error;
@@ -68,7 +69,11 @@ export async function customer360(input: Customer360Input, jobnimbus: JobNimbusC
   return {
     lookup: { phone: phone ?? null, email: email ?? null },
     jobnimbus: jobnimbusSection,
-    podium: { contact: podiumContact, latest_conversation: latestConversation, jobnimbus_link: jobnimbusLink },
+    podium: {
+      contact: podiumContact.status === "ok" ? { status: "ok", data: podiumContact.data } : podiumContact,
+      latest_conversation: latestConversation,
+      jobnimbus_link: jobnimbusLink,
+    },
     notes: [
       "JobNimbus contacts are kept only when a phone or the email matches exactly; several contacts can share a number (e.g. a property manager).",
       "Use jobnimbus_get_job_context or jobnimbus_get_job_financials with a job jnid for details.",
@@ -100,12 +105,12 @@ const UNREAD_NOTE = "The JobNimbus contact Podium links to could not be read; it
  * request is made; otherwise one JobNimbus contact read adds its lead source.
  */
 async function podiumJobNimbusLink(
-  podiumContact: Section<{ attributes: unknown }>,
+  podiumContact: Section<{ attributes: unknown }> & { linkAttributes?: unknown },
   jn: { status: "ok"; data: { contacts: Array<{ jnid: string }>; contacts_incomplete: boolean } } | { status: "error"; error: string },
   jobnimbus: JobNimbusClient,
 ): Promise<PodiumJobNimbusLink | null> {
   if (podiumContact.status !== "ok") return null;
-  const jnid = jobnimbusJnidFromAttributes(podiumContact.data.attributes);
+  const jnid = jobnimbusJnidFromAttributes(podiumContact.linkAttributes ?? podiumContact.data.attributes);
   if (jnid === null) return null;
   if (jn.status === "ok" && jn.data.contacts.some((contact) => contact.jnid === jnid)) return { jnid, in_this_answer: true };
   const link = await readJobNimbusContactLink(jobnimbus, jnid);

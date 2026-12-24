@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { JobNimbusApiError } from "./errors.js";
 import { scanAll } from "./jobs-by-status.js";
+import { scanStopWarning } from "./paging.js";
 import {
   NO_CONTROL_CHARACTERS, isHouseNumber, leadingHouseNumber, nameTerms, noControlCharacters, rememberingSplit, streetMatchers, wordMatcher,
   type SplitWords, type StreetMatch,
@@ -57,7 +58,8 @@ export class JobIndexCache {
     if (!this.loading) {
       const loading = load().then((result) => {
         const index = { ...result, read_at: this.now() };
-        this.cached = index;
+        // A cut page is not a usable list: the next search must read again.
+        if (result.stopped !== "cut_page") this.cached = index;
         return index;
       });
       this.loading = loading;
@@ -265,7 +267,10 @@ export async function searchJobs(
         const minutes = Math.max(0, Math.floor(ageMs / 60_000));
         matchNote += ` The active-job list was reused from ${minutes === 0 ? "less than a minute" : `${minutes} minute${minutes === 1 ? "" : "s"}`} ago (kept up to 5 minutes), so a job created or changed since then may be missing; search by job number or the exact address if it is not found.`;
       }
-      if (!scan.complete) reasons.push(`Only the ${scan.scanned_limit} most recently created active jobs were scanned for partial matches; older jobs were not checked. Add more of the address or use the job number.`);
+      if (!scan.complete) {
+        const warning = scanStopWarning(scan.stopped, `Only the ${scan.scanned_limit} most recently created active jobs were scanned for partial matches; older jobs were not checked. Add more of the address or use the job number.`, "active jobs");
+        if (warning) reasons.push(warning);
+      }
     }
   }
   if (jobs.total !== null && jobs.rows.length && jobs.total < from + jobs.rows.length) {

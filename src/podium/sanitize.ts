@@ -8,10 +8,71 @@ import { PodiumApiError } from "./errors.js";
 
 type Json = Record<string, unknown>;
 
-/** List reads require an array even when the page is empty. */
-export function requireListData(data: unknown): unknown[] {
-  if (!Array.isArray(data)) throw new PodiumApiError("Podium returned an invalid list response.");
-  return data;
+/** Envelope of one Podium API answer, as the client returns it. */
+export interface PodiumEnvelope {
+  httpStatus: number;
+  data: unknown;
+  metadata: Record<string, unknown>;
+  /** Original metadata from the provider, before a non-record is replaced with {}. */
+  rawMetadata?: unknown;
+}
+
+/** Characters a view keeps in a uid: letters, digits, `_` and `-`, at most 64. */
+const USABLE_UID = /^[a-zA-Z0-9_-]{1,64}$/;
+
+export function isUsableUid(value: unknown): value is string {
+  return typeof value === "string" && USABLE_UID.test(value);
+}
+
+const isRecord = (value: unknown): value is Json => value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * A list read is usable only as HTTP 200 with an array. A non-empty string
+ * cursor means another page; missing, null or "" is the last page. Any other
+ * cursor is malformed, so the read fails instead of looking complete.
+ */
+export function requireListData(envelope: PodiumEnvelope): unknown[] {
+  if (envelope.httpStatus !== 200 || !Array.isArray(envelope.data)) {
+    throw new PodiumApiError("Podium returned an invalid list response.");
+  }
+  listCursor(listMetadata(envelope));
+  return envelope.data;
+}
+
+/** A list whose every row is a record with a usable uid. */
+export function requireRows(envelope: PodiumEnvelope): Json[] {
+  const data = requireListData(envelope);
+  if (data.some((item) => !isRecord(item) || !isUsableUid(item.uid))) {
+    throw new PodiumApiError("Podium returned an invalid list response.");
+  }
+  return data as Json[];
+}
+
+/**
+ * List metadata must be a record. Missing or null is a last page with no cursor.
+ * A string, number or array is a failed list read, never a complete page.
+ */
+export function listMetadata(envelope: PodiumEnvelope): Record<string, unknown> {
+  const raw = envelope.rawMetadata !== undefined ? envelope.rawMetadata : envelope.metadata;
+  if (raw === undefined || raw === null) return {};
+  if (isRecord(raw)) return raw;
+  throw new PodiumApiError("Podium returned an invalid list response.");
+}
+
+/** The next-page cursor of a list answer, or null on the last page. */
+export function listCursor(metadata: Record<string, unknown>): string | null {
+  const next = metadata.nextCursor;
+  if (next === undefined || next === null || next === "") return null;
+  if (typeof next === "string") return next;
+  throw new PodiumApiError("Podium returned an invalid list response.");
+}
+
+/** A single-record read: HTTP 200, a record and a usable uid. */
+export function requireRecord(envelope: PodiumEnvelope, message: string): Json {
+  if (envelope.httpStatus !== 200 || !isRecord(envelope.data) || !isUsableUid(envelope.data.uid)) {
+    throw new PodiumApiError(message);
+  }
+  return envelope.data;
 }
 
 const obj = (value: unknown): Json => (value && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {});

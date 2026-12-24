@@ -181,6 +181,15 @@ describe("podium_get_conversation lead_signals", () => {
     }
   });
 
+  it("reports an incomplete Podium contact read as an error, not as no attributes", async () => {
+    const jn = vi.fn<typeof fetch>();
+    const { result } = await run(() => json(podiumContact([{ label: "JNID", value: JNID }]), 206), jn);
+    await sameAsBaseline(result);
+    expect(jn).not.toHaveBeenCalled();
+    expect(result.lead_signals).toMatchObject({ status: "error", jobnimbus_contact: { status: "error", jnid: null } });
+    expect(result.lead_signals!.jobnimbus_contact.status).not.toBe("not_linked");
+  });
+
   it("keeps the conversation when the Podium contact read fails", async () => {
     const jn = vi.fn<typeof fetch>();
     const { result, requests } = await run(() => json({ code: "internal_server_error" }, 500), jn);
@@ -214,5 +223,21 @@ describe("podium_get_conversation lead_signals", () => {
   it("builds the section with null dates when the conversation has none", () => {
     const section = leadSignals({ channel: { type: null }, created_at: null }, { ok: true, attributes: [] }, null);
     expect(section).toMatchObject({ status: "ok", channel: null, first_contact_at: null, first_contact_at_local: null });
+  });
+
+  it("reports an error, never not_linked, when contact attributes are not an array of records", async () => {
+    const jn = vi.fn<typeof fetch>();
+    const { result } = await run(() => json({ data: { uid: "pc1", name: NAME, attributes: "JNID" }, metadata: {} }), jn);
+    expect(jn).not.toHaveBeenCalled();
+    expect(result.lead_signals).toMatchObject({ status: "error", jobnimbus_contact: { status: "error", jnid: null } });
+    expect(result.lead_signals!.jobnimbus_contact.status).not.toBe("not_linked");
+  });
+
+  it("finds the JobNimbus link past the 20 attributes the contact view keeps", async () => {
+    const attributes = [...Array.from({ length: 20 }, (_, i) => ({ label: `Tag ${i}`, value: `v${i}` })), { label: "JNID", value: JNID }];
+    const jn = vi.fn<typeof fetch>(async () => json({ jnid: JNID, is_active: true, source: 1, source_name: "Website" }));
+    const { result } = await run(() => json(podiumContact(attributes)), jn);
+    expect(result.lead_signals).toMatchObject({ status: "ok", jobnimbus_contact: { status: "linked", jnid: JNID } });
+    expect((await (await podiumClient(podiumFetchWith(() => json(podiumContact(attributes))))).getContact(CONVERSATION)).contact.attributes).toHaveLength(20);
   });
 });
