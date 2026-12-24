@@ -77,13 +77,6 @@ const summarySchema = z.strictObject({
   }),
   rounds: z.array(roundSchema),
   repeat_difference_in_passes: z.number().int().optional(),
-  notes: z.array(z.string()).optional(),
-}).superRefine((summary, ctx) => {
-  if (summary.notes === undefined) return;
-  const tasks = summary.rounds.flatMap((round) => round.tasks);
-  if (tasks.length === 0 || tasks.some((task) => task.tier !== "S")) {
-    ctx.addIssue({ code: "custom", path: ["notes"], message: "notes are allowed only when every task is tier S" });
-  }
 });
 
 function issuePath(path) {

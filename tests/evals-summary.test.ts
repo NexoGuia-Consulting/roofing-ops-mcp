@@ -113,9 +113,17 @@ describe("evaluation summary", () => {
     expect(() => validateSummary({ ...summary, model: "sonnet[1m]", model_reported: "claude-sonnet-5-5[1m]" })).not.toThrow();
   });
 
-  it("refuses notes in a mixed or tier L summary, and unknown keys, without repeating values", () => {
+  it("refuses notes in any tier, and unknown keys, without repeating values", () => {
     const summary = summarize([{ file: "base.json", results: results([true]) }]);
-    expect(() => validateSummary({ ...summary, notes: ["a staff note"] })).not.toThrow();
+    try {
+      validateSummary({ ...summary, notes: ["a staff note"] });
+      throw new Error("expected validation to fail");
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      expect(text).toMatch(/\(summary\): unknown key/);
+      expect(text).not.toContain("a staff note");
+      expect(text).not.toContain("notes");
+    }
     const leaked = "Paid in Full at Harbor Lane";
     try {
       validateSummary({ ...summary, rounds: [{ ...summary.rounds[0], tasks: [{ ...summary.rounds[0].tasks[0], answer: leaked }] }] });

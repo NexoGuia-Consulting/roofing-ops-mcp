@@ -42,38 +42,44 @@ const LIVE = join(ROOT, "scripts", "evals", "live-server.mjs");
 export const PRIVATE_DIR_ENV = "OPS_EVALS_PRIVATE_DIR";
 
 /**
- * Resolves a path by following links, including a dangling symbolic link.
- * A missing tail is joined onto the nearest existing parent. A loop or any
- * other resolution failure throws, so the caller can fail closed.
+ * Resolves a path one component at a time: follow a link when it is met, and
+ * apply `..` to the real folder reached so far. A missing tail is joined onto
+ * that folder. A loop or any other resolution failure throws, so the caller
+ * can fail closed.
  */
-function resolvePath(path, seen = new Set()) {
-  let current = resolve(path);
-  const missing = [];
-  while (true) {
-    if (seen.has(current)) throw new Error("path resolution loop");
+function resolvePath(path, depth = 0) {
+  if (depth > 40) throw new Error("path resolution loop");
+  const parts = isAbsolute(path) ? path.split(sep).slice(1) : path.split(sep);
+  let current = isAbsolute(path) ? sep : realpathSync.native(".");
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      current = dirname(current);
+      continue;
+    }
+    const next = current === sep ? `${sep}${part}` : join(current, part);
     let stats;
     try {
-      stats = lstatSync(current);
+      stats = lstatSync(next);
     } catch (error) {
       if (error && error.code === "ENOENT") {
-        missing.unshift(basename(current));
-        const parent = dirname(current);
-        if (parent === current) return missing.length ? join(current, ...missing) : current;
-        current = parent;
-        continue;
+        const missing = parts.slice(i).filter((item) => item !== "" && item !== ".");
+        // The system cannot open `..` after a folder that does not exist.
+        if (missing.includes("..")) throw new Error("path cannot be resolved");
+        return join(current, ...missing);
       }
       throw error;
     }
     if (stats.isSymbolicLink()) {
-      seen.add(current);
-      const target = readlinkSync(current);
-      const base = realpathSync.native(dirname(current));
-      const resolved = resolvePath(resolve(base, target), seen);
-      return missing.length ? join(resolved, ...missing) : resolved;
+      const target = readlinkSync(next);
+      const rest = parts.slice(i + 1).join(sep);
+      const followed = isAbsolute(target) ? target : `${current}${sep}${target}`;
+      return resolvePath(rest ? `${followed}${sep}${rest}` : followed, depth + 1);
     }
-    const real = realpathSync.native(current);
-    return missing.length ? join(real, ...missing) : real;
+    current = realpathSync.native(next);
   }
+  return current;
 }
 
 /** Whether a path is the repository or inside it. */
@@ -332,7 +338,6 @@ export function extractRun({ events, stubLog, catalogTools, definitionTokens = 0
   const firstUsage = assistant[0]?.message?.usage;
   const usage = result?.usage ?? {};
   const totalInput = (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
-  const catalogNames = catalogTools;
   const initMcpNames = initTools.filter((name) => typeof name === "string" && name.startsWith(TOOL_PREFIX)).map((name) => name.slice(TOOL_PREFIX.length));
   const lastListed = listed.length ? listed[listed.length - 1] : null;
   const checks = {
@@ -355,7 +360,7 @@ export function extractRun({ events, stubLog, catalogTools, definitionTokens = 0
   else if (checks.mcp_server_status !== null && checks.mcp_server_status !== "connected") problems.push(`MCP server status ${checks.mcp_server_status}`);
   if (init && !Array.isArray(init.tools)) problems.push("no tool list in the init event");
   else if (init) {
-    const mismatch = toolNameProblem(initMcpNames, catalogNames, "model");
+    const mismatch = toolNameProblem(initMcpNames, catalogTools, "model");
     if (mismatch) problems.push(mismatch);
   }
   if (listed.length === 0) problems.push("no tools/list entry in the stub log");
@@ -364,7 +369,7 @@ export function extractRun({ events, stubLog, catalogTools, definitionTokens = 0
       problems.push("a tools/list entry without names");
       continue;
     }
-    const mismatch = toolNameProblem(entry.names, catalogNames, "stub");
+    const mismatch = toolNameProblem(entry.names, catalogTools, "stub");
     if (mismatch) problems.push(mismatch);
   }
   if (init && (typeof init.model !== "string" || init.model === "")) problems.push("no reported model");
@@ -441,12 +446,17 @@ function toolNameProblem(actual, expected, whose) {
   return parts.join("; ");
 }
 
+function transcriptRunPaths(transcriptsDir, taskId, run) {
+  const stem = join(transcriptsDir, `${safeName(taskId)}-run${run}`);
+  return { jsonl: `${stem}.jsonl`, stub: `${stem}.stub.jsonl`, stderr: `${stem}.stderr.txt` };
+}
+
 function transcriptPaths(transcriptsDir, tasks, runs) {
   const paths = [];
   for (const task of tasks) {
     for (let run = 1; run <= runs; run += 1) {
-      const stem = join(transcriptsDir, `${safeName(task.id)}-run${run}`);
-      paths.push(`${stem}.jsonl`, `${stem}.stub.jsonl`, `${stem}.stderr.txt`);
+      const files = transcriptRunPaths(transcriptsDir, task.id, run);
+      paths.push(files.jsonl, files.stub, files.stderr);
     }
   }
   return paths;
@@ -599,15 +609,15 @@ export async function runTasks(options) {
         record = { task_id: task.id, tier: task.tier, run, wall_ms: wallMs, exit_code: output.exitCode, ...rest, ...(answer ? { answer } : {}), error: problems.length ? problems.join("; ") : null };
         if (transcriptsDir) {
           mkdirSync(transcriptsDir, { recursive: true });
-          const stem = join(transcriptsDir, `${safeName(task.id)}-run${run}`);
+          const files = transcriptRunPaths(transcriptsDir, task.id, run);
           if (task.tier === "L") {
-            for (const path of [`${stem}.jsonl`, `${stem}.stub.jsonl`, `${stem}.stderr.txt`]) {
+            for (const path of [files.jsonl, files.stub, files.stderr]) {
               refuseIfInside(path, "Tier L transcripts must be outside the repository (they hold customer data)");
             }
           }
-          writeFileSync(`${stem}.jsonl`, output.stdout);
-          writeFileSync(`${stem}.stub.jsonl`, readFileSync(stubLogPath, "utf8"));
-          if (output.stderr) writeFileSync(`${stem}.stderr.txt`, output.stderr);
+          writeFileSync(files.jsonl, output.stdout);
+          writeFileSync(files.stub, readFileSync(stubLogPath, "utf8"));
+          if (output.stderr) writeFileSync(files.stderr, output.stderr);
         }
       } catch (error) {
         if (error instanceof PrivatePathError) throw error;

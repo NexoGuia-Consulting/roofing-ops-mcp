@@ -787,6 +787,16 @@ describe("s02: job note history follows the returned next page", () => {
       { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, order: "oldest", limit: 50 } },
       { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, order: "oldest", limit: 50, from: 5 } },
     ], null).grade.pass).toBe(true);
+    expect(play("s02-job-note-history", [
+      search,
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, limit: 5, from: 0 } },
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, limit: 3, from: 5 } },
+    ], null).grade.pass).toBe(true);
+    expect(play("s02-job-note-history", [
+      search,
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, order: "oldest", limit: 5, from: 0 } },
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, order: "oldest", limit: 3, from: 5 } },
+    ], null).grade.pass).toBe(true);
   });
 
   it.each([
@@ -794,6 +804,14 @@ describe("s02: job note history follows the returned next page", () => {
     ["page 2 only", [newestNext], /from equals 0/],
     ["from=3", [newest, { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, from: 3 } }], /from equals 5/],
     ["from=99", [newest, { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, from: 99 } }], /from equals 5/],
+    ["page 2 limit 1 newest", [
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, limit: 5, from: 0 } },
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, limit: 1, from: 5 } },
+    ], /limit range/],
+    ["page 2 limit 1 oldest", [
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, order: "oldest", limit: 5, from: 0 } },
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, order: "oldest", limit: 1, from: 5 } },
+    ], /limit range/],
     ["page 1 newest then from=5 oldest", [newest, oldestNext], /order equals "newest"/],
     ["page 1 oldest then from=5 newest", [oldest, newestNext], /order equals "oldest"/],
     ["emails", [
@@ -813,6 +831,10 @@ describe("s02: job note history follows the returned next page", () => {
     expect(JSON.parse(notes({ jnid: OYSTER, from: 0, order: "oldest" }).result.content[0].text)).toMatchObject({ order: "oldest", next_from: 5 });
     expect(JSON.parse(notes({ jnid: OYSTER, from: 5 }).result.content[0].text).next_from).toBeNull();
     expect(JSON.parse(notes({ jnid: OYSTER, from: 5, order: "oldest" }).result.content[0].text)).toMatchObject({ order: "oldest", next_from: null });
+    expect(JSON.parse(notes({ jnid: OYSTER, from: 5, limit: 3 }).result.content[0].text).next_from).toBeNull();
+    expect(JSON.parse(notes({ jnid: OYSTER, from: 5, order: "oldest", limit: 3 }).result.content[0].text)).toMatchObject({ order: "oldest", next_from: null });
+    expect(notes({ jnid: OYSTER, from: 5, limit: 1 }).result.content[0].text).toMatch(/no fixture matches/);
+    expect(notes({ jnid: OYSTER, from: 5, order: "oldest", limit: 1 }).result.content[0].text).toMatch(/no fixture matches/);
     expect(notes({ jnid: OYSTER, from: 3 }).result.content[0].text).toMatch(/no fixture matches/);
     expect(notes({ jnid: OYSTER, from: 99 }).result.content[0].text).toMatch(/no fixture matches/);
   });

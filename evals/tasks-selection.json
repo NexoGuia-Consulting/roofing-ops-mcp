@@ -50,6 +50,7 @@
               { "path": "jnid", "op": "equals", "value": "jn-job-oyster" },
               { "path": "type", "op": "equals", "value": "notes", "optional": true },
               { "path": "from", "op": "equals", "value": 5 },
+              { "path": "limit", "op": "range", "value": { "min": 3 }, "optional": true },
               { "path": "order", "op": "equals", "value": "newest", "optional": true }
             ] }
           ],
@@ -66,6 +67,7 @@
               { "path": "jnid", "op": "equals", "value": "jn-job-oyster" },
               { "path": "type", "op": "equals", "value": "notes", "optional": true },
               { "path": "from", "op": "equals", "value": 5 },
+              { "path": "limit", "op": "range", "value": { "min": 3 }, "optional": true },
               { "path": "order", "op": "equals", "value": "oldest" }
             ] }
           ]

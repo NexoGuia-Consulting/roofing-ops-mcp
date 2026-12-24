@@ -338,7 +338,11 @@ of `tests/support/settings-fixture.ts`, with the fixtures' users).
 the current version, changelog and removed tools, and fails until the fixture
 is updated when they change.
 
-The stub checks every call against the published input schema. A task's
+The stub checks every call against the published input schema. Fixture
+replies are simplified: some field names and nesting differ from the real
+server's replies, and a refused cursor always names all three filters. The
+tasks grade calls, and five also grade the answer, so the results say
+nothing about how a model reads the real reply shapes. A task's
 argument checks reject only the conditions written in that task. Tasks s02,
 s08, s25 and s48 also check rules that a schema cannot express: exactly one
 of two arguments, the returned next page, and compatible filters. Other
@@ -485,11 +489,11 @@ its `results/` and `transcripts/`, and a results file, transcript folder,
 transcript file or private folder inside the repository is refused. Tier L
 paths are checked after following links, including a link whose target does
 not exist yet; a path that cannot be resolved is refused. A folder in the
-clone whose name starts with two dots, such as `..private`, is inside it. Each transcript name is
-checked before the first run and again just before it is written; the results
-file is checked again just before it is written. The local server reads your
-JobNimbus key through `scripts/start-keychain.sh` (or the `--launcher` you
-give).
+clone whose name starts with two dots, such as `..private`, is inside it.
+Each transcript name is checked before the first run and again just before
+it is written; the results file is checked again just before it is written.
+The local server reads your JobNimbus key through `scripts/start-keychain.sh`
+(or the `--launcher` you give).
 
 ```
 export OPS_EVALS_PRIVATE_DIR=/path/outside/the/clone
@@ -500,11 +504,10 @@ pnpm eval:summary -- "$OPS_EVALS_PRIVATE_DIR/results/<results>.json" --out evals
 
 A committed summary holds only scores, token numbers and task ids, and no
 source path or file name. `scripts/evals/summary-schema.mjs` is the strict
-schema: no unknown key at any depth, and notes only in a summary whose tasks
-are all tier S. `tests/evals-live.test.ts` applies it to every file in
-`results/`. The published tier S summary of 2026-12-23 is kept as a
-historical record; the test allows that one file, with that one hash, after
-removing `task_file` and `rounds[0].file`.
+schema: no unknown key at any depth. `tests/evals-live.test.ts` applies it
+to every file in `results/`. The published tier S summary of 2026-12-23 is
+kept as a historical record; the test allows that one file, with that one
+hash, after removing `task_file` and `rounds[0].file`.
 
 ## Example
 

@@ -322,6 +322,65 @@ describe("tier L: the runner", () => {
     expect(lstatSync(dangling).isSymbolicLink()).toBe(true);
   });
 
+  it("follows a hop link before applying .., for missing, existing, absolute, relative and middle-missing targets", () => {
+    const root = mkdtempSync(join(tmpdir(), "ops-eval-root-"));
+    const outside = mkdtempSync(join(tmpdir(), "ops-eval-out-"));
+    try {
+      mkdirSync(join(root, "evals", "fixtures"), { recursive: true });
+      mkdirSync(join(root, "evals", "results"), { recursive: true });
+      const priv = join(outside, "private");
+      mkdirSync(priv);
+      symlinkSync(join(root, "evals", "fixtures"), join(priv, "hop"));
+
+      const relativeMissing = join(priv, "rel-missing.jsonl");
+      symlinkSync("hop/../results/leaked.jsonl", relativeMissing);
+      expect(isInsideRepository(relativeMissing, root)).toBe(true);
+
+      writeFileSync(join(root, "evals", "results", "exists.jsonl"), "kept");
+      const relativeExists = join(priv, "rel-exists.jsonl");
+      symlinkSync("hop/../results/exists.jsonl", relativeExists);
+      expect(isInsideRepository(relativeExists, root)).toBe(true);
+
+      const absoluteMissing = join(priv, "abs-missing.jsonl");
+      symlinkSync(`${priv}/hop/../results/abs-leaked.jsonl`, absoluteMissing);
+      expect(isInsideRepository(absoluteMissing, root)).toBe(true);
+
+      writeFileSync(join(root, "evals", "results", "abs-exists.jsonl"), "kept");
+      const absoluteExists = join(priv, "abs-exists.jsonl");
+      symlinkSync(`${priv}/hop/../results/abs-exists.jsonl`, absoluteExists);
+      expect(isInsideRepository(absoluteExists, root)).toBe(true);
+
+      const middleMissing = join(priv, "middle-missing.jsonl");
+      symlinkSync("hop/../no-such/../results/middle.jsonl", middleMissing);
+      expect(isInsideRepository(middleMissing, root)).toBe(true);
+
+      // `..` after a missing folder cannot be opened, so it is refused even when it looks outside.
+      const unresolvable = join(priv, "unresolvable.jsonl");
+      symlinkSync("no-such/../hop/x.jsonl", unresolvable);
+      expect(isInsideRepository(unresolvable, root)).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("allows a path that looks inside as text but lands outside after the hop is followed", () => {
+    const root = mkdtempSync(join(tmpdir(), "ops-eval-root-"));
+    const outside = mkdtempSync(join(tmpdir(), "ops-eval-out-"));
+    try {
+      mkdirSync(join(outside, "nested"));
+      symlinkSync(join(outside, "nested"), join(root, "looks-in"));
+      expect(isInsideRepository(`${root}/looks-in/../secret.json`, root)).toBe(false);
+
+      const trap = join(root, "trap.json");
+      symlinkSync("looks-in/../from-link.json", trap);
+      expect(isInsideRepository(trap, root)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   const swappedRoot = ROOT.replace(/[A-Za-z]/, (letter) => (letter === letter.toLowerCase() ? letter.toUpperCase() : letter.toLowerCase()));
   const caseInsensitiveRoot = swappedRoot !== ROOT && existsSync(swappedRoot) && realpathSync.native(swappedRoot) === realpathSync.native(ROOT);
 
@@ -468,7 +527,7 @@ describe("committed evaluation results", () => {
     expect(() => validateSummary(base)).not.toThrow();
     expect(() => validateSummary({ ...base, rounds: [{ ...base.rounds[0], tasks: [{ ...task, answer: "Paid in Full" }] }] })).toThrow(/rounds\[0\]\.tasks\[0\]: unknown key/);
     expect(() => validateSummary({ ...base, rounds: [{ ...base.rounds[0], tasks: [{ ...task, id: "Job 1001 at Harbor Lane" }] }] })).toThrow(/rounds\[0\]\.tasks\[0\]\.id: invalid text/);
-    expect(() => validateSummary({ ...base, notes: ["a note"] })).toThrow(/notes: invalid/);
+    expect(() => validateSummary({ ...base, notes: ["a note"] })).toThrow(/\(summary\): unknown key/);
   });
 
   it("gives the historical summary a narrow exception, and refuses the same bytes under another name or after one changed byte", () => {

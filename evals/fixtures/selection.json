@@ -4775,6 +4775,12 @@
           "value": 5
         },
         {
+          "path": "limit",
+          "op": "range",
+          "value": { "min": 3 },
+          "optional": true
+        },
+        {
           "path": "order",
           "op": "equals",
           "value": "oldest"
@@ -4830,6 +4836,12 @@
           "path": "from",
           "op": "equals",
           "value": 5
+        },
+        {
+          "path": "limit",
+          "op": "range",
+          "value": { "min": 3 },
+          "optional": true
         },
         {
           "path": "order",
