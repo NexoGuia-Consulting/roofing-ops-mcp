@@ -2,6 +2,7 @@ import { z } from "zod";
 import { OFFICE_TIME_ZONE } from "../business/profile.js";
 import { JobNimbusApiError, safeJobNimbusErrorMessage } from "./errors.js";
 import { matchOwners } from "./find-tasks.js";
+import { itemDay, itemEndDay } from "./item-day.js";
 import { officeDateTime } from "./office-time.js";
 import { parseUserDirectory, type DirectoryUser } from "./user-directory.js";
 import { key, SETTINGS_PATH, taskTypesOf } from "./settings.js";
@@ -28,6 +29,8 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const DAY = 86_400;
 const DAY_MS = DAY * 1000;
 export const MAX_SCHEDULE_DAYS = 31;
+/** How far before the range a start date is read, to find work that is still under way. */
+export const LOOKBACK_DAYS = 31;
 export const MAX_JOB_REP_READS = 20;
 const MEMBERS_SHOWN = 10;
 const MAX_CREW_GROUPS = 30;
@@ -65,27 +68,6 @@ const weekday = (d: string) => WEEKDAYS[new Date(toUtcMs(d)).getUTCDay()]!;
 const ids = (list: unknown): string[] =>
   Array.isArray(list) ? [...new Set(list.filter(isRow).map((r) => r.id).filter((id): id is string => typeof id === "string" && ID.test(id)))] : [];
 
-/** JobNimbus all-day dates are MM/DD/YYYY strings; returns YYYY-MM-DD or null. */
-export function allDayDate(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value.trim());
-  if (!m) return null;
-  const iso = `${m[3]}-${m[1]!.padStart(2, "0")}-${m[2]!.padStart(2, "0")}`;
-  const t = new Date(`${iso}T00:00:00Z`);
-  return Number.isNaN(t.getTime()) || t.toISOString().slice(0, 10) !== iso ? null : iso;
-}
-
-/** The calendar day an item is on: its all-day start date when all-day, else its scheduled start in office time. */
-export function itemDay(row: Row): string | null {
-  if (row.all_day === true) { const d = allDayDate(row.all_day_start_date); if (d) return d; }
-  return localDate(row.date_start);
-}
-
-function itemEndDay(row: Row, start: string): string | null {
-  const end = (row.all_day === true ? allDayDate(row.all_day_end_date) : null) ?? localDate(row.date_end);
-  return end && end > start ? end : null;
-}
-
 function jobLink(row: Row) {
   const refs = Array.isArray(row.related) ? row.related.filter((r): r is Row => isRow(r) && r.type === "job" && typeof r.id === "string" && ID.test(r.id)) : [];
   const first = refs[0];
@@ -100,7 +82,7 @@ function contactLink(row: Row) {
 
 const ownSalesRep = (row: Row): string | null => typeof row.sales_rep === "string" && ID.test(row.sales_rep) ? row.sales_rep : null;
 
-interface Item { kind: "work_order" | "task"; row: Row; day: string; crew: { source: CrewSource; members: string[] } }
+interface Item { kind: "work_order" | "task"; row: Row; first: string; last: string; day: string; crew: { source: CrewSource; members: string[] } }
 
 export async function schedule(input: ScheduleInput, maxPageSize: number, read: Read, now: () => number = () => Date.now()) {
   const options = parseInput(scheduleSchema, input);
@@ -153,9 +135,10 @@ export async function schedule(input: ScheduleInput, maxPageSize: number, read: 
   }
 
   // 3. One bounded scan per section. The provider range is widened by a day on
-  // each side because all-day dates are stored as a day, not an office time.
-  const providerRange = { gte: window.gte! - DAY, lte: window.lte! + DAY };
-  const inWindow = (row: Row) => { const d = itemDay(row); return d !== null && d >= fromDate && d <= toDate; };
+  // each side because all-day dates are stored as a day, not an office time, and
+  // by LOOKBACK_DAYS at the start to find multi-day items still under way.
+  const providerRange = { gte: window.gte! - (LOOKBACK_DAYS + 1) * DAY, lte: window.lte! + DAY };
+  const inWindow = (row: Row) => { const d = itemDay(row); return d !== null && d <= toDate && (itemEndDay(row, d) ?? d) >= fromDate; };
   const sectionState: Record<Section, Row> = {
     work_orders: { status: "not_requested", complete: true, total: null },
     tasks: { status: "not_requested", complete: true, total: null },
@@ -231,7 +214,9 @@ export async function schedule(input: ScheduleInput, maxPageSize: number, read: 
         : rep ? { source: "sales_rep", members: [rep] }
         : jobRep ? { source: "job_sales_rep", members: [jobRep] }
         : { source: "unassigned", members: [] };
-      all.push({ kind: section === "work_orders" ? "work_order" : "task", row, day: itemDay(row)!, crew });
+      const first = itemDay(row)!;
+      // An item already under way is listed on the first day of the range.
+      all.push({ kind: section === "work_orders" ? "work_order" : "task", row, first, last: itemEndDay(row, first) ?? first, day: first < fromDate ? fromDate : first, crew });
     }
   }
 
@@ -255,7 +240,7 @@ export async function schedule(input: ScheduleInput, maxPageSize: number, read: 
   const byDay = [];
   for (let i = 0; i < days; i++) {
     const date = addDays(fromDate, i);
-    const items = list.filter((x) => x.day === date);
+    const items = list.filter((x) => x.first <= date && x.last >= date);
     byDay.push({ date, weekday: weekday(date), work_orders: items.filter((x) => x.kind === "work_order").length, tasks: items.filter((x) => x.kind === "task").length });
   }
 
@@ -282,14 +267,14 @@ export async function schedule(input: ScheduleInput, maxPageSize: number, read: 
     let day = pageDays[pageDays.length - 1];
     if (!day || day.date !== item.day) { day = { date: item.day, weekday: weekday(item.day), items: [] }; pageDays.push(day); }
     const row = item.row;
-    const endDay = itemEndDay(row, item.day);
     day.items.push({
       kind: item.kind,
       jnid: row.jnid as string,
       ...(item.kind === "work_order" ? { number: str(row.number, 32) } : { title: str(row.title, 512) }),
       type: str(row.record_type_name, 128),
       ...(item.kind === "work_order" ? { status: str(row.status_name, 128) } : { completed: row.is_completed === true }),
-      ...(row.all_day === true ? { all_day: true, ...(endDay ? { last_day: endDay } : {}) } : { start: officeDateTime(row.date_start), end: officeDateTime(row.date_end) }),
+      ...(item.first < item.day ? { first_day: item.first } : {}),
+      ...(row.all_day === true ? { all_day: true, ...(item.last > item.first ? { last_day: item.last } : {}) } : { start: officeDateTime(row.date_start), end: officeDateTime(row.date_end) }),
       crew: {
         source: item.crew.source,
         members: item.crew.members.slice(0, MEMBERS_SHOWN).map((id) => ({ id, name: nameOf(id) })),
@@ -311,7 +296,7 @@ export async function schedule(input: ScheduleInput, maxPageSize: number, read: 
       include_completed: options.include_completed,
     },
     crew_matched: crewMatched ? crewMatched.map((u) => ({ id: u.id, name: u.name, is_active: u.is_active })) : null,
-    how_counted: `Active work orders and tasks whose scheduled day is in the range (office time, ${OFFICE_TIME_ZONE}); all-day items use their all-day start date. Items are listed on their first day only. Crew = the item's assigned users, else its sales rep, else the linked job's sales rep, else unassigned. Work orders show schedule fields only, never amounts.`,
+    how_counted: `Active work orders and tasks scheduled on at least one day of the range (office time, ${OFFICE_TIME_ZONE}); all-day items use their all-day dates. A multi-day item is listed and totalled once, on its first day in the range (first_day shows an earlier start), and by_day counts it on every day it covers. Items that started more than ${LOOKBACK_DAYS} days before the range are not read. Crew = the item's assigned users, else its sales rep, else the linked job's sales rep, else unassigned. Work orders show schedule fields only, never amounts.`,
     sections: sectionState,
     total_items: list.length,
     by_day: byDay,

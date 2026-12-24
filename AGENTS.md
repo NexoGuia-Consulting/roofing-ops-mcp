@@ -16,15 +16,11 @@ a fictional company, Summit Roofing Co. Start with [README.md](README.md) and
 
 ## How a change gets made
 
-One author, one independent reviewer, one record. The open work is in the
-[plan](docs/PORTFOLIO_PLAN.md).
+One author, one independent reviewer, one record: the pull request.
 
-1. **Prepare.** Claude Code coordinates. It fetches, then creates the branch
-   `plan/pr-N` for row N from `origin/main` in its own worktree. The first commit
-   marks the row In progress. Push it at once and open a draft PR. If that
-   branch already exists or the push is rejected, another session has the row:
-   stop, unless you were asked to resume it. Then turn the brief into a prompt
-   with acceptance checks.
+1. **Prepare.** Claude Code coordinates. It fetches, creates a branch from
+   `origin/main` in its own worktree and checks that no open PR covers the same
+   work. Then it turns the task into a prompt with acceptance checks.
 2. **Implement.** Cursor writes a failing offline test, then the fix and the
    related docs. The regression test stays with the fix. Changes to writes,
    permissions or storage also test failure paths, concurrent requests, user
@@ -46,11 +42,10 @@ for example out of quota, a different model from the one that wrote the change
 reviews it through Cursor in read-only mode, and the PR names that model.
 
 Stop and ask the maintainer when the models disagree, or when a change alters
-what a user is allowed to do beyond its plan entry.
+what a user is allowed to do beyond what was asked.
 
-The PR holds the summary, review decisions and test results. The only other
-record is the state in the plan, updated in the same PR. Do not add status
-files, task files, handoff notes or review reports. Never edit `main` directly,
+The PR holds the summary, review decisions and test results. Do not add plans,
+status files, task files, handoff notes or review reports to the repository. Never edit `main` directly,
 rewrite history or weaken a check to get a pass.
 
 ## Rules
@@ -73,8 +68,9 @@ rewrite history or weaken a check to get a pass.
 - **Never commit a credential** or a real Cloudflare id. `wrangler.local.jsonc`
   is git-ignored for that purpose.
 - Never publish packages, deploy, change secrets or use live provider APIs in
-  portfolio work. P09 calls an external model: run it only after the
-  maintainer approves its cost, and only with fictional Tier S fixtures.
+  work on this repository. A model evaluation calls an external model: run it
+  only after the maintainer approves its cost, and only with the fictional
+  tier S fixtures.
 - **The evaluation simulator is closed.** It covers a fixed set of scenes, and gaps
   outside them are accepted limits, not open work. Its fixtures, tasks and text
   checks change only when a recorded evaluation run was graded wrongly or when a

@@ -49,7 +49,7 @@ are outside the demo. To ask the question yourself,
 [connect an MCP client](docs/DEMO.md#connect-a-client) and try the
 [nine office scenarios](docs/DEMO.md#a-tour-in-nine-scenes).
 
-For an interview, follow the
+For a short tour, follow the
 [three-minute walkthrough](docs/DEMO.md#three-minute-walkthrough): one
 command, a refused send, and the test that explains it.
 [PR #29](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/29)
@@ -182,8 +182,20 @@ transitive dependencies. Use `pnpm security:prod` for a production-only view.
 
 ## Status and limits
 
-- The demo imitates only the part of both APIs that this server uses. It does
-  not validate how the real services behave.
+- **Simulated services only.** The tests, the demo and the evaluations use
+  fictional data and simulated JobNimbus and Podium answers. Nothing in this
+  repository shows how the server behaves with a real account. Before relying on
+  an answer, compare it with JobNimbus: ordinary reads with the `readonly`
+  profile, the finance reports with `ops`, which can also write.
+- **Checked locally, not in the cloud.** The remote server runs in the local
+  Workers runtime in tests and in `pnpm smoke:worker`. No result here comes from
+  a real Cloudflare deployment.
+- **Capped reads.** Large accounts can pass a report's page limit. The answer
+  then says `complete: false` and why; its counts are a lower bound.
+- **Duplicate checks help, they do not guarantee.** A new job with the name of an
+  existing one but no address gets no warning.
+- `jobnimbus_update_note` can change a private note when given its id
+  ([details](docs/PERMISSIONS.md)).
 - The message card is covered by tests, but has not been tried in any real
   client. Clients without card support can use the text draft and confirmation
   flow described in the [demo](docs/DEMO.md#2-customers-waiting-on-a-reply).

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { allDayDate, MAX_JOB_REP_READS, schedule } from "../src/jobnimbus/schedule.js";
+import { allDayDate } from "../src/jobnimbus/office-time.js";
+import { MAX_JOB_REP_READS, schedule } from "../src/jobnimbus/schedule.js";
 import { cutPageWarning } from "../src/jobnimbus/paging.js";
 import { MAX_SCAN_PAGES } from "../src/jobnimbus/jobs-by-status.js";
 
@@ -98,6 +99,26 @@ describe("jobnimbus_schedule", () => {
     const read = provider([workOrder("w1", "2026-11-13", { all_day_end_date: "11/15/2026" })], []);
     const result = await schedule({}, 100, read, () => NOW);
     expect(flat(result)[0]).toMatchObject({ last_day: "2026-11-15" });
+  });
+
+  it("lists work that started before the range and is still under way", async () => {
+    const read = provider([
+      workOrder("install", "2026-11-09", { all_day_end_date: "11/13/2026" }), // Monday to Friday
+      workOrder("finished", "2026-11-09", { all_day_end_date: "11/11/2026" }),
+      workOrder("timed", "2026-11-11", { all_day: false, date_start: utc(11, 11, 13), date_end: utc(11, 12, 21) }),
+      workOrder("until-midnight", "2026-11-11", { all_day: false, date_start: utc(11, 11, 13), date_end: utc(11, 12, 5) }),
+    ], []);
+    const day = await schedule({ from_date: "2026-11-12", to_date: "2026-11-12" }, 100, read, () => NOW);
+    expect(flat(day).map((i) => [i.jnid, i.first_day, i.last_day])).toEqual([["install", "2026-11-09", "2026-11-13"], ["timed", "2026-11-11", undefined]]);
+    expect(day.days.map((d) => d.date)).toEqual(["2026-11-12"]);
+
+    const longest = provider([workOrder("long", "2026-10-12", { all_day_end_date: "11/13/2026" })], []); // 31 days before
+    expect((await schedule({ from_date: "2026-11-12", to_date: "2026-11-12" }, 100, longest, () => NOW)).total_items).toBe(1);
+
+    const week = await schedule({ from_date: "2026-11-09", to_date: "2026-11-15", crew: "Rep Nine" }, 100, read, () => NOW);
+    expect(week.total_items).toBe(4);
+    expect(week.by_day.map((d) => d.work_orders)).toEqual([2, 2, 4, 2, 1, 0, 0]);
+    expect(flat(week).every((i) => i.first_day === undefined)).toBe(true);
   });
 
   it("applies the crew rule: owners, else own sales rep, else the job's sales rep, else unassigned", async () => {

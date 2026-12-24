@@ -88,6 +88,22 @@ describe("signed contracts report", () => {
     expect(report.complete).toBe(false);
   });
 
+  it("counts every approved estimate of a job, with the same total as the sales report", async () => {
+    const estimate = (jnid: string, number: string, jobId: string, total: number, status_name = "Approved") =>
+      ({ jnid, number, status_name, total, is_active: true, date_updated: OCT_15, related: [{ id: jobId, type: "job" }] });
+    const read = provider({ estimatesFor: [
+      estimate("roof", "9301", "a", 15000), estimate("gutters", "9302", "a", 3000), // no approved total on the job: added up
+      estimate("skylight", "9304", "a", 2000, "Pending Approval"), // not accepted yet
+      estimate("only-part", "9303", "e", 12000), // the job's own approved total (30000) wins
+    ] });
+    const report = await signedContractsReport({ month: "2026-10" }, 100, read);
+    expect(report.contracts.map((c) => [c.jnid, c.contract_value, c.value_source, c.estimate_number])).toEqual([
+      ["a", 18000, "sum of 2 accepted estimates", "9301, 9302"],
+      ["e", 30000, "job.approved_estimate_total", "9303"],
+    ]);
+    expect(report.total.total_contract_value).toBe(48000);
+  });
+
   it("uses the status history, so jobs that moved past Signed Contract are still dated", async () => {
     const OCT_12 = Date.UTC(2026, 9, 12, 16) / 1000;
     const change = (id: string, status: number | string, when: number, type = "job") => ({ jnid: `act-${id}-${when}`, is_status_change: true, is_active: true, date_created: when, primary: { id, type, new_status: status } });
@@ -548,7 +564,7 @@ describe("contract date identity", () => {
     });
     const report = await signedContractsReport({ month: "2026-10" }, 100, wrapped);
     expect(report.complete).toBe(false);
-    expect(report.warnings.join(" ")).toContain("Some jobs have more estimates than one page; their contract value may come from job totals instead.");
+    expect(report.warnings.join(" ")).toContain("Some jobs have more estimates than one page; their contract value may be too low.");
   });
 
   it("marks contract values incomplete when the estimate lookup fails", async () => {

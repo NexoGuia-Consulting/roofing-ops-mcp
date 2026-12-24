@@ -2,6 +2,7 @@ import { z } from "zod";
 import { JobNimbusApiError, safeJobNimbusErrorMessage } from "./errors.js";
 import { localDate, unix } from "./jobs-by-status.js";
 import { contactLeadSource, ownLeadSource, type LeadSource } from "./lead-source.js";
+import { allDayFields } from "./office-time.js";
 import { isMarkedPrivate } from "./operational-reads.js";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -40,7 +41,7 @@ type ReadContext = (path: string) => Promise<unknown>;
 const JOB_FIELDS = "jnid,number,name,address_line1,address_line2,city,state_text,zip,primary,record_type_name,status_name,date_created,date_status_change,description,owners,sales_rep,sales_rep_name,source,source_name";
 const CONTACT_FIELDS = "jnid,number,display_name,company,email,mobile_phone,home_phone,work_phone,source,source_name";
 const NOTE_FIELDS = "jnid,note,primary,related,record_type_name,is_active,is_private,date_created,date_updated,created_by,created_by_name";
-const TASK_FIELDS = "jnid,title,related,is_completed,is_active,date_start,date_end,priority,owners";
+const TASK_FIELDS = "jnid,title,related,is_completed,is_active,date_start,date_end,all_day,all_day_start_date,all_day_end_date,priority,owners";
 
 function isRow(value: unknown): value is Row {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -151,7 +152,7 @@ export async function getJobContext(input: JobContextInput, maxPageSize: number,
         must: [{ term: { "related.id": jnid } }, { term: { is_completed: false } }, { term: { is_active: true } }],
       })), "results", tasksLimit, (row) => Array.isArray(row.related) && row.related.some((ref) => idOf(ref) === jnid) && row.is_completed === false && row.is_active === true);
       return { status: "ok" as const, limit: tasksLimit, returned: result.rows.length, total: result.total, has_more: result.has_more, incomplete: result.incomplete,
-        results: result.rows.map((row) => ({ jnid: row.jnid, title: text(row.title), date_start: number(row.date_start), date_end: number(row.date_end), priority: number(row.priority), owners: owners(row.owners), is_completed: false, is_active: true })) };
+        results: result.rows.map((row) => ({ jnid: row.jnid, title: text(row.title), date_start: number(row.date_start), date_end: number(row.date_end), ...allDayFields(row), priority: number(row.priority), owners: owners(row.owners), is_completed: false, is_active: true })) };
     })(),
     ...include.map((name) => extras[name]!()),
   ]);
