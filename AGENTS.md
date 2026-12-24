@@ -9,7 +9,7 @@ a fictional company, Summit Roofing Co. Start with [README.md](README.md) and
 - Check the branch and working tree first, and preserve unrelated work.
 - Run commands through `./scripts/session.sh`, for example
   `./scripts/session.sh exec vitest run tests/podium.test.ts`. It selects the
-  pinned pnpm and installs missing dependencies. Use Node.js 22.12 or later
+  pinned pnpm and installs missing dependencies. Use Node.js 22.14 or later
   in the 22 line, or 24 or later.
 - Local Workers tests need Miniflare to listen on loopback. Use fictional test
   bindings throughout.

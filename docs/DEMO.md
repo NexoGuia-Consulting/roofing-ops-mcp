@@ -8,7 +8,7 @@ All 52 tools work, writes included, and a restart brings the first data back.
 
 One command runs a search, a draft and a refused send. There is no MCP
 client to connect. No model, account or API key is needed. Setup is not
-counted: Node.js 22.12 or later in the 22 line, or 24 or later, and pnpm
+counted: Node.js 22.14 or later in the 22 line, or 24 or later, and pnpm
 10.34.9. Details are in the
 [README](../README.md#run-the-example); `./scripts/session.sh` also works.
 

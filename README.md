@@ -16,7 +16,7 @@ both services in memory. Two reads answer the question.
 
 ## Run the example
 
-Run these commands from the repository root with Node.js 22.12 or later in
+Run these commands from the repository root with Node.js 22.14 or later in
 the 22 line, or 24 or later, and pnpm 10.34.9 (pinned in `package.json`).
 No account, API key or model is needed.
 
@@ -26,16 +26,15 @@ pnpm build
 pnpm smoke:demo
 ```
 
-In Codex Cloud or another Bash environment with Node.js and Corepack or
-the pinned pnpm, run `./scripts/session.sh build` and
-`./scripts/session.sh smoke:demo` instead. The wrapper selects the pinned
-pnpm even in a fresh shell. It reuses installed dependencies and restores
-missing packages from the pnpm store. A cold cache needs registry access.
-Use `./scripts/session.sh check` for the full test suite.
+In Codex Cloud or another Bash environment with Node.js, run
+`./scripts/session.sh build` and `./scripts/session.sh smoke:demo` instead.
+The wrapper selects the pinned pnpm even in a fresh shell. It reuses
+installed dependencies and restores missing packages from the pnpm store.
+A cold cache needs registry access. Use `./scripts/session.sh check` for
+the full test suite.
 
-If Corepack stops with `Cannot find matching keyid`, as the one in Node.js
-22.12.0 does, run `npm install -g corepack@latest`, or install pnpm with
-`npm install -g pnpm@10.34.9`.
+`./scripts/session.sh` works without Corepack. To run `pnpm` directly without
+Corepack (Node.js 26 has none), run `npm install -g pnpm@10.34.9`.
 
 The [smoke script](scripts/demo-smoke.mjs) checks the search match and status
 as part of 15 reads. It prints a summary only.

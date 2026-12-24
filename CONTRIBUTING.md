@@ -6,7 +6,7 @@ required.
 
 ## Setup
 
-Use Node.js 22.12 or later in the 22 line, or 24 or later, and the pnpm
+Use Node.js 22.14 or later in the 22 line, or 24 or later, and the pnpm
 version pinned in `package.json`. From the repository root:
 
 ```bash
@@ -14,8 +14,9 @@ pnpm install --frozen-lockfile
 ```
 
 `./scripts/session.sh` selects that pnpm and installs missing dependencies.
-For example: `./scripts/session.sh exec vitest run tests/podium.test.ts`.
-If Corepack fails, see the note in the [README](README.md#run-the-example).
+It works without Corepack. For example:
+`./scripts/session.sh exec vitest run tests/podium.test.ts`.
+To run `pnpm` directly without Corepack, run `npm install -g pnpm@10.34.9`.
 
 ## Checks
 
