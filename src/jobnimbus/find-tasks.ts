@@ -6,6 +6,7 @@ import { officeDateTime } from "./office-time.js";
 import { parseUserDirectory, type DirectoryUser } from "./user-directory.js";
 import { key, SETTINGS_PATH, taskTypesOf } from "./settings.js";
 import { createdRange, dateSchema, inRange, isRow, localDate, nameSchema, parseInput, scanAll, str, unix } from "./jobs-by-status.js";
+import { scanStopWarning } from "./paging.js";
 
 /**
  * Read-only search over JobNimbus tasks by owner, scheduled start window,
@@ -119,9 +120,10 @@ export async function findTasks(input: FindTasksInput, maxPageSize: number, read
   if (options.job_id) must.push({ term: { "related.id": options.job_id } });
   const emptyWindow = range && range.gte !== undefined && range.lte !== undefined && range.gte > range.lte;
   const scan = emptyWindow
-    ? { rows: [] as Row[], complete: true, duplicates: false, scanned_limit: 0 }
+    ? { rows: [] as Row[], complete: true, duplicates: false, scanned_limit: 0, stopped: null }
     : await scanAll("tasks", TASK_FIELDS, must, maxPageSize, read, "task");
-  if (!scan.complete) warnings.push(`More than ${scan.scanned_limit} tasks match the provider filters; counts cover only the first ${scan.scanned_limit} by creation date. Narrow with owner, dates, task_type or job_id.`);
+  const scanWarning = scanStopWarning(scan.stopped, `More than ${scan.scanned_limit} tasks match the provider filters; counts cover only the first ${scan.scanned_limit} by creation date. Narrow with owner, dates, task_type or job_id.`, "tasks");
+  if (scanWarning) warnings.push(scanWarning);
   if (scan.duplicates) warnings.push("JobNimbus returned some tasks twice while paging; duplicates were counted once.");
 
   // 4. Local re-check of every row.

@@ -237,7 +237,7 @@ describe("one retry for reads", () => {
 });
 
 describe("active-job index cache", () => {
-  const scanResult = (rows: unknown[]) => ({ rows: rows as Record<string, unknown>[], complete: true, duplicates: false, scanned_limit: 3000 });
+  const scanResult = (rows: unknown[]) => ({ rows: rows as Record<string, unknown>[], complete: true, duplicates: false, scanned_limit: 3000, stopped: null });
 
   it("reuses the index within the TTL and reloads after it", async () => {
     let now = 1_000;

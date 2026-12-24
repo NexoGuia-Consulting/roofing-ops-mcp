@@ -316,6 +316,43 @@ describe("city and ZIP are sent to JobNimbus", () => {
     expect(large.complete).toBe(false);
     expect(large.warnings.join(" ")).toContain("More than 3000 contacts");
   });
+
+  const cutContact = (jnid: string) => contact(jnid, `Person ${jnid}`);
+  function cutScan(kind: "short" | "empty" | "later" | "last" | "empty_last") {
+    return vi.fn(async (path: string) => {
+      if (path === "account/settings") return SETTINGS;
+      if (path === "account/users") return USERS;
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/contacts") throw new Error(`unexpected ${path}`);
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      if (kind === "short") return { count: 5, results: [cutContact("c1")] };
+      if (kind === "empty") return { count: 5, results: [] };
+      if (kind === "later") {
+        if (from === 0) return { count: 5, results: Array.from({ length: size }, (_, i) => cutContact(`f${i}`)) };
+        return { count: 5, results: [cutContact("later")] };
+      }
+      if (kind === "last") {
+        if (from === 0) return { count: size + 1, results: Array.from({ length: size }, (_, i) => cutContact(`f${i}`)) };
+        return { count: size + 1, results: [cutContact("last")] };
+      }
+      if (from === 0) return { results: Array.from({ length: size }, (_, i) => cutContact(`f${i}`)) };
+      return { count: size, results: [] };
+    });
+  }
+
+  it.each(["short", "empty", "later"] as const)("a %s page with a higher count is incomplete and does not say More than", async (kind) => {
+    const result = await findContacts({ zip: "00110", limit: 0 }, 2, cutScan(kind));
+    expect(result.complete).toBe(false);
+    expect(result.warnings.join(" ")).not.toMatch(/More than/);
+    expect(result.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+  });
+
+  it.each(["last", "empty_last"] as const)("a valid %s page stays complete", async (kind) => {
+    const result = await findContacts({ zip: "00110", limit: 0 }, 2, cutScan(kind));
+    expect(result.complete).toBe(true);
+    expect(result.warnings.join(" ")).not.toMatch(/More than|fewer/);
+  });
 });
 
 describe("the contact search does not publish the control-character patterns", () => {

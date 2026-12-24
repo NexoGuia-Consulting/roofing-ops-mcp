@@ -205,4 +205,40 @@ describe("jobnimbus_find_tasks", () => {
     const read = vi.fn(async (path: string) => (path === "account/users" ? USERS : { results: [{ title: "no id" }] }));
     await expect(findTasks({}, 100, read, () => NOW)).rejects.toThrow(/invalid task page/);
   });
+
+  function cutScan(kind: "short" | "empty" | "later" | "last" | "empty_last") {
+    return vi.fn(async (path: string) => {
+      if (path === "account/users") return USERS;
+      if (path === "account/settings") return SETTINGS;
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/tasks") throw new Error(`unexpected ${path}`);
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      if (kind === "short") return { count: 5, results: [task("c1", utc(11, 13))] };
+      if (kind === "empty") return { count: 5, results: [] };
+      if (kind === "later") {
+        if (from === 0) return { count: 5, results: Array.from({ length: size }, (_, i) => task(`f${i}`, utc(11, 13))) };
+        return { count: 5, results: [task("later", utc(11, 13))] };
+      }
+      if (kind === "last") {
+        if (from === 0) return { count: size + 1, results: Array.from({ length: size }, (_, i) => task(`f${i}`, utc(11, 13))) };
+        return { count: size + 1, results: [task("last", utc(11, 13))] };
+      }
+      if (from === 0) return { results: Array.from({ length: size }, (_, i) => task(`f${i}`, utc(11, 13))) };
+      return { count: size, results: [] };
+    });
+  }
+
+  it.each(["short", "empty", "later"] as const)("a %s page with a higher count is incomplete and does not say More than", async (kind) => {
+    const result = await findTasks({ limit: 0 }, 2, cutScan(kind), () => NOW);
+    expect(result.complete).toBe(false);
+    expect(result.warnings.join(" ")).not.toMatch(/More than/);
+    expect(result.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+  });
+
+  it.each(["last", "empty_last"] as const)("a valid %s page stays complete", async (kind) => {
+    const result = await findTasks({ limit: 0 }, 2, cutScan(kind), () => NOW);
+    expect(result.complete).toBe(true);
+    expect(result.warnings.join(" ")).not.toMatch(/More than|fewer/);
+  });
 });

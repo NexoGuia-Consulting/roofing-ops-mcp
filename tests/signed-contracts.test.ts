@@ -339,4 +339,188 @@ describe("contract date identity", () => {
     expect(report.contracts).toContainEqual(expect.objectContaining({ jnid: "c", signed_date_source: "job_field:date_status_change" }));
     await expect(signedContractsReport({ ...period, signed_date_field: "last_estimate" }, 100, provider())).rejects.toThrow(/visible job date/);
   });
+
+  const change = (id: string, status: number, when: number) => ({ jnid: `act-${id}-${when}-${status}`, is_status_change: true, is_active: true, date_created: when, primary: { id, type: "job", new_status: status } });
+
+  function cutHistory(kind: "short" | "empty" | "later" | "last" | "empty_last") {
+    const base = provider({ activities: [] });
+    return vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/activities") return base(path);
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      if (kind === "short") return { count: 5, activity: [change("a", 104, OCT_15)] };
+      if (kind === "empty") return { count: 5, activity: [] };
+      if (kind === "later") {
+        if (from === 0) return { count: size + 5, activity: Array.from({ length: size }, (_, i) => change(`f${i}`, 104, OCT_15)) };
+        return { count: size + 5, activity: [change("later", 104, OCT_15)] };
+      }
+      if (kind === "last") {
+        if (from === 0) return { count: size + 1, activity: Array.from({ length: size }, (_, i) => change("a", 104, OCT_15 + i)) };
+        return { count: size + 1, activity: [change("a", 104, OCT_20)] };
+      }
+      if (from === 0) return { activity: Array.from({ length: size }, (_, i) => change("a", 104, OCT_15 + i)) };
+      return { count: size, activity: [] };
+    });
+  }
+
+  function cutJobs(kind: "short" | "empty" | "later" | "last" | "empty_last") {
+    const base = provider({ activities: [change("a", 104, OCT_15)] });
+    return vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/jobs") return base(path);
+      const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Record<string, unknown>[] };
+      if (filter.must?.some((m) => "terms" in m)) return base(path);
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      const row = (id: string) => job(id, { record_type_name: "Retail", status_name: "Signed Contract", date_status_change: OCT_15 });
+      if (kind === "short") return { count: 5, results: [row("c1")] };
+      if (kind === "empty") return { count: 5, results: [] };
+      if (kind === "later") {
+        if (from === 0) return { count: 5, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: 5, results: [row("later")] };
+      }
+      if (kind === "last") {
+        if (from === 0) return { count: size + 1, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: size + 1, results: [row("last")] };
+      }
+      if (from === 0) return { results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+      return { count: size, results: [] };
+    });
+  }
+
+  it.each(["short", "empty", "later"] as const)("a %s status-history page with a higher count is incomplete and does not say More than", async (kind) => {
+    const report = await signedContractsReport({ month: "2026-10" }, 100, cutHistory(kind));
+    expect(report.status_history.status).toBe("partial");
+    expect(report.complete).toBe(false);
+    expect(report.warnings.join(" ")).not.toMatch(/More than/);
+    expect(report.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+  });
+
+  it.each(["short", "empty", "later"] as const)("a %s job page with a higher count is incomplete and does not say More than", async (kind) => {
+    const report = await signedContractsReport({ month: "2026-10" }, 2, cutJobs(kind));
+    expect(report.complete).toBe(false);
+    expect(report.warnings.join(" ")).not.toMatch(/More than/);
+    expect(report.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+  });
+
+  it.each(["last", "empty_last"] as const)("a valid %s job page stays complete", async (kind) => {
+    const report = await signedContractsReport({ month: "2026-10" }, 2, cutJobs(kind));
+    expect(report.complete).toBe(true);
+    expect(report.warnings.join(" ")).not.toMatch(/fewer/);
+  });
+
+  it.each(["last", "empty_last"] as const)("a valid %s status-history page stays complete", async (kind) => {
+    const report = await signedContractsReport({ month: "2026-10" }, 100, cutHistory(kind));
+    expect(report.status_history.status).toBe("ok");
+    expect(report.complete).toBe(true);
+  });
+
+  it("marks e-signed estimates partial when the count is above the rows returned", async () => {
+    const read = provider({ activities: [change("a", 104, OCT_15)], esigned: [{ jnid: "est9", date_signed: OCT_20, is_active: true, total: 5000, related: [{ id: "a", type: "job" }] }] });
+    const wrapped = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname === "/v2/estimates") {
+        const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Record<string, unknown>[] };
+        if (filter.must?.some((m) => "range" in m)) return { count: 5, results: [{ jnid: "est9", date_signed: OCT_20, is_active: true, total: 5000, related: [{ id: "a", type: "job" }] }] };
+      }
+      return read(path);
+    });
+    const report = await signedContractsReport({ month: "2026-10" }, 100, wrapped);
+    expect(report.esigned_estimates_lookup).toBe("partial");
+    expect(report.complete).toBe(false);
+    expect(report.warnings.join(" ")).toContain("JobNimbus returned fewer e-signed estimates than its own count");
+    expect(report.warnings.join(" ")).not.toMatch(/More e-signed estimates exist than one page/);
+  });
+
+  it("keeps the one-page e-signed warning when a full page has a higher count", async () => {
+    const rows = Array.from({ length: 100 }, (_, i) => ({ jnid: `est${i}`, date_signed: OCT_20, is_active: true, total: 5000, related: [{ id: "a", type: "job" }] }));
+    const read = provider({ activities: [change("a", 104, OCT_15)] });
+    const wrapped = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname === "/v2/estimates") {
+        const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Record<string, unknown>[] };
+        if (filter.must?.some((m) => "range" in m)) return { count: 105, results: rows };
+      }
+      return read(path);
+    });
+    const report = await signedContractsReport({ month: "2026-10" }, 100, wrapped);
+    expect(report.esigned_estimates_lookup).toBe("partial");
+    expect(report.complete).toBe(false);
+    expect(report.warnings.join(" ")).toContain("More e-signed estimates exist than one page; some may be missing.");
+  });
+
+  it.each(["failed", "too_many", "cut"] as const)("a %s lookup of jobs found only through history or estimates is incomplete", async (kind) => {
+    const extraIds = kind === "too_many" ? Array.from({ length: 3 }, (_, i) => `miss${i}`) : kind === "cut" ? ["g", "h", "i"] : ["g"];
+    const activities = extraIds.map((id, i) => change(id, 104, OCT_15 + i));
+    const base = provider({ activities });
+    const read = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/jobs") return base(path);
+      const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Record<string, unknown>[] };
+      const ids = filter.must?.find((m) => "terms" in m) as { terms: { jnid: string[] } } | undefined;
+      if (!ids) return base(path);
+      if (kind === "failed") throw new Error("lookup down");
+      if (kind === "cut") return { count: 5, results: [job("g", { record_type_name: "Service", status_name: "Signed Contract", date_status_change: OCT_15, date_updated: SEP_10 })] };
+      return { count: ids.terms.jnid.length, results: ids.terms.jnid.map((id) => job(id, { record_type_name: "Retail", status_name: "Signed Contract", date_status_change: OCT_15, date_updated: SEP_10 })) };
+    });
+    const report = await signedContractsReport({ month: "2026-10" }, kind === "too_many" ? 2 : 100, read);
+    expect(report.complete).toBe(false);
+    expect(report.warnings.join(" ")).toMatch(/could not be loaded|could not be read|shorter range|fewer/);
+    if (kind === "cut") expect(report.contracts.map((c) => c.jnid)).toContain("g");
+  });
+
+  it("marks contract values incomplete when the estimate page leaves some out", async () => {
+    const OCT_12 = Date.UTC(2026, 9, 12, 16) / 1000;
+    const read = provider({
+      activities: [change("c", 104, OCT_12), change("a", 206, OCT_15)],
+      estimatesFor: [{ jnid: "est1", number: "9202", status_name: "Invoiced", total: 10500, is_active: true, date_updated: OCT_15, related: [{ id: "a", type: "job" }] }],
+    });
+    const wrapped = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname === "/v2/estimates") {
+        const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Record<string, unknown>[] };
+        if (filter.must?.some((m) => "terms" in m)) {
+          return { count: 5, results: [{ jnid: "est1", number: "9202", status_name: "Invoiced", total: 10500, is_active: true, date_updated: OCT_15, related: [{ id: "a", type: "job" }] }] };
+        }
+      }
+      return read(path);
+    });
+    const report = await signedContractsReport({ month: "2026-10" }, 100, wrapped);
+    expect(report.complete).toBe(false);
+    expect(report.warnings.join(" ")).toContain("JobNimbus returned fewer estimates than its own count");
+  });
+
+  it("marks contract values incomplete when a full estimate page leaves some out", async () => {
+    const OCT_12 = Date.UTC(2026, 9, 12, 16) / 1000;
+    const rows = Array.from({ length: 100 }, (_, i) => ({ jnid: `est${i}`, number: "9202", status_name: "Invoiced", total: 10500, is_active: true, date_updated: OCT_15, related: [{ id: "a", type: "job" }] }));
+    const read = provider({ activities: [change("c", 104, OCT_12), change("a", 206, OCT_15)] });
+    const wrapped = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname === "/v2/estimates") {
+        const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Record<string, unknown>[] };
+        if (filter.must?.some((m) => "terms" in m)) return { count: 105, results: rows };
+      }
+      return read(path);
+    });
+    const report = await signedContractsReport({ month: "2026-10" }, 100, wrapped);
+    expect(report.complete).toBe(false);
+    expect(report.warnings.join(" ")).toContain("Some jobs have more estimates than one page; their contract value may come from job totals instead.");
+  });
+
+  it("marks contract values incomplete when the estimate lookup fails", async () => {
+    const OCT_12 = Date.UTC(2026, 9, 12, 16) / 1000;
+    const read = provider({ activities: [change("c", 104, OCT_12), change("a", 206, OCT_15)] });
+    const wrapped = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname === "/v2/estimates") {
+        const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Record<string, unknown>[] };
+        if (filter.must?.some((m) => "terms" in m)) throw new Error("values down");
+      }
+      return read(path);
+    });
+    const report = await signedContractsReport({ month: "2026-10" }, 100, wrapped);
+    expect(report.complete).toBe(false);
+    expect(report.warnings.join(" ")).toContain("Some estimates could not be read; those contract values come from job totals.");
+  });
 });

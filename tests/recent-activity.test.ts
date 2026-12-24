@@ -170,6 +170,111 @@ describe("ops_recent_activity", () => {
     expect(result.warnings.join(" ")).toMatch(/new_jobs is incomplete/);
   });
 
+  const SECTION_ROWS: Record<string, () => Row> = {
+    new_jobs: () => job("j-cut", NOW_S - H),
+    status_changes: () => statusChange("s-cut", NOW_S - H, "jobA", 10, 11),
+    new_notes: () => note("n-cut", NOW_S - H, "Cut page note"),
+    received_emails: () => activity("e-cut", "Email", NOW_S - H, { id: "jobA", type: "job" }, { note: "<b>Hi</b>\nHi\nEmail received from: Pat Example (pat@example.test)", is_private: false }),
+    completed_tasks: () => taskEvent("t-cut", "Task Completed", NOW_S - H, "task-cut"),
+    new_invoices: () => invoice("i-cut", NOW_S - H, 100),
+    new_payments: () => payment("p-cut", NOW_S - H, 50),
+  };
+  const SECTION_RESOURCE: Record<string, string> = {
+    new_jobs: "jobs", status_changes: "activities", new_notes: "activities", received_emails: "activities",
+    completed_tasks: "activities", new_invoices: "v2/invoices", new_payments: "payments",
+  };
+
+  function cutSection(sectionName: string, kind: "short" | "empty" | "later" | "last" | "empty_last", pageSize: number) {
+    const resource = SECTION_RESOURCE[sectionName]!;
+    const make = SECTION_ROWS[sectionName]!;
+    return vi.fn(async (path: string) => {
+      if (path === "account/settings") return SETTINGS;
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname.slice(1) !== resource) {
+        const key = url.pathname.slice(1);
+        return key === "activities" ? { count: 0, activity: [] } : { count: 0, results: [] };
+      }
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      const page = (rows: Row[], count: number) => resource === "activities" ? { count, activity: rows } : { count, results: rows };
+      if (kind === "short") return page([{ ...make(), jnid: "cut1" }], 5);
+      if (kind === "empty") return page([], 5);
+      if (kind === "later") {
+        if (from === 0) return page(Array.from({ length: size }, (_, i) => ({ ...make(), jnid: `f${i}` })), 5);
+        return page([{ ...make(), jnid: "later" }], 5);
+      }
+      if (kind === "last") {
+        if (from === 0) return page(Array.from({ length: size }, (_, i) => ({ ...make(), jnid: `f${i}` })), size + 1);
+        return page([{ ...make(), jnid: "last" }], size + 1);
+      }
+      if (from === 0) return resource === "activities"
+        ? { activity: Array.from({ length: size }, (_, i) => ({ ...make(), jnid: `f${i}` })) }
+        : { results: Array.from({ length: size }, (_, i) => ({ ...make(), jnid: `f${i}` })) };
+      return page([], size);
+    });
+  }
+
+  it.each(["new_jobs", "status_changes", "new_notes", "received_emails", "completed_tasks", "new_invoices", "new_payments"] as const)(
+    "a cut page in %s is incomplete, has_more, and does not say More than",
+    async (name) => {
+      for (const kind of ["short", "empty", "later"] as const) {
+        const result = await run({ hours_back: 24, sections: [name], limit: 5 }, cutSection(name, kind, 2), FINANCE, 2);
+        const sec = section(result, name);
+        expect(sec.complete).toBe(false);
+        expect(sec.has_more).toBe(true);
+        expect(sec.warnings.join(" ")).not.toMatch(/More than/);
+        expect(sec.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+        expect(result.complete).toBe(false);
+        expect(result.next_since_note).toMatch(/same window/);
+        expect(result.next_since_note).toContain(`since=${result.window.since_unix}`);
+        expect(result.next_since_note).toContain(`until=${result.window.until_unix}`);
+        expect(result.next_since_note).toContain(name);
+        expect(result.next_since_note).toMatch(/hours_back/);
+      }
+    },
+  );
+
+  it.each(["new_jobs", "status_changes", "new_notes", "received_emails", "completed_tasks", "new_invoices", "new_payments"] as const)("a valid last page of %s stays complete, including an empty last page", async (name) => {
+    for (const kind of ["last", "empty_last"] as const) {
+      const result = await run({ hours_back: 24, sections: [name], limit: 5 }, cutSection(name, kind, 2), FINANCE, 2);
+      expect(section(result, name).complete).toBe(true);
+      expect(result.next_since_note).toBe("Pass next_since as since on the next check to continue exactly where this window ended.");
+    }
+  });
+
+  it("tells the caller to reread the same window after a failed section, a page limit, or a cut page", async () => {
+    const complete = await run({ hours_back: 24, sections: ["new_jobs"] }, provider({ jobs: [job("j1", NOW_S - H)] }));
+    expect(complete.next_since_note).toBe("Pass next_since as since on the next check to continue exactly where this window ended.");
+
+    const failed = await run({ hours_back: 24, sections: ["new_jobs", "new_notes"] }, provider({ jobs: [job("j1", NOW_S - H)] }, { fail: ["activities"] }));
+    expect(failed.next_since_note).toMatch(/same window/);
+    expect(failed.next_since_note).toContain("new_notes");
+    expect(failed.next_since_note).toContain(`since=${failed.window.since_unix}`);
+    expect(failed.next_since_note).not.toMatch(/not_available/);
+
+    const jobs = Array.from({ length: 40 }, (_, n) => job(`j${n}`, NOW_S - (n + 1) * 60));
+    const limited = await run({ hours_back: 24, sections: ["new_jobs"], limit: 5 }, provider({ jobs }), FINANCE, 10);
+    expect(limited.next_since_note).toMatch(/same window/);
+    expect(limited.next_since_note).toMatch(/shorter windows/);
+    expect(limited.next_since_note).toContain("new_jobs");
+
+    const readonly = await run({ hours_back: 24, sections: ["new_jobs"] }, provider({ jobs: [job("j1", NOW_S - H)] }), READONLY);
+    expect(readonly.complete).toBe(true);
+    expect(readonly.next_since_note).toBe("Pass next_since as since on the next check to continue exactly where this window ended.");
+  });
+
+  it("reads the same window when the given since and until are passed back after time has passed", async () => {
+    const read = provider({ jobs: [job("j1", NOW_S - H)] });
+    const first = await run({ hours_back: 24, sections: ["new_jobs"] }, cutSection("new_jobs", "short", 2), FINANCE, 2);
+    const later = NOW + 3_600_000;
+    const second = await recentActivity(
+      { since: first.window.since_unix, until: first.window.until_unix, sections: ["new_jobs"] },
+      100, read, FINANCE, () => later,
+    );
+    expect(second.window.since_unix).toBe(first.window.since_unix);
+    expect(second.window.until_unix).toBe(first.window.until_unix);
+  });
+
   it("names statuses from settings and falls back to ids when settings cannot be read", async () => {
     const data = { activities: [statusChange("s1", NOW_S - H, "jobA", 10, 11), statusChange("s2", NOW_S - 2 * H, "jobB", 11, 999)] };
     const named = section(await run({ hours_back: 24, sections: ["status_changes"] }, provider(data)), "status_changes");

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { JobNimbusApiError } from "./errors.js";
 import { cutoffToUnix } from "./operational-reads.js";
 import { OFFICE_TIME_ZONE } from "../business/profile.js";
+import { scanEnd, scanStopWarning, type ScanStop } from "./paging.js";
 
 /**
  * Read-only report: invoices sent (or created, or dated) in a period, with
@@ -36,7 +37,6 @@ const MAX_SCAN_PAGES = 10;
 const ACTIVITY_PAGE = 100;
 const MAX_ACTIVITY_PAGES = 10;
 const ID_CHUNK = 50;
-const MAX_CHUNK_PAGES = 3;
 const MAX_LISTED = 50;
 /** JobNimbus invoice status ids: 1 Draft, 2 Sent, 3 Open, 4 Closed, 5 Cancelled, 6 Void. */
 const SENT_STATUS_ID = 2;
@@ -98,9 +98,6 @@ function readPage(value: unknown, size: number, label: string, listKey?: "activi
   return { rows: rows as Row[], total: typeof value.count === "number" && Number.isSafeInteger(value.count) ? value.count : null };
 }
 
-const pageDone = (received: number, size: number, from: number, total: number | null) =>
-  received < size || (total !== null && from + received >= total);
-
 function invoicePath(filter: Row, from: number, size: number, sortField?: string): string {
   const query = new URLSearchParams({ size: String(size), from: String(from), fields: INVOICE_FIELDS, filter: JSON.stringify(filter) });
   if (sortField) { query.set("sort_field", sortField); query.set("sort_direction", "asc"); }
@@ -130,7 +127,8 @@ function sendOf(activity: Row): { invoiceId: string; send: Send } | null {
 }
 
 /** Reads every page of send activities matching the filter; local re-check with accept(). */
-async function readSends(read: Read, filter: Row, accept: (invoiceId: string, at: number) => boolean, into: Map<string, Send[]>): Promise<boolean> {
+async function readSends(read: Read, filter: Row, accept: (invoiceId: string, at: number) => boolean, into: Map<string, Send[]>): Promise<ScanStop | null> {
+  const ends = scanEnd(ACTIVITY_PAGE);
   for (let pageIndex = 0; pageIndex < MAX_ACTIVITY_PAGES; pageIndex++) {
     const from = pageIndex * ACTIVITY_PAGE;
     const page = readPage(await read(activityPath(filter, from)), ACTIVITY_PAGE, "activity", "activity");
@@ -139,20 +137,25 @@ async function readSends(read: Read, filter: Row, accept: (invoiceId: string, at
       if (!found || !accept(found.invoiceId, found.send.at)) continue;
       into.set(found.invoiceId, [...(into.get(found.invoiceId) ?? []), found.send]);
     }
-    if (pageDone(page.rows.length, ACTIVITY_PAGE, from, page.total)) return true;
+    const end = ends(from, page.rows.length, page.total);
+    if (end === "complete") return null;
+    if (end === "cut_page") return "cut_page";
   }
-  return false;
+  return "page_limit";
 }
 
 /** Bounded invoice scan with a range filter; rows are re-checked with accept(). */
-async function scanInvoices(read: Read, filter: Row, sortField: string, accept: (row: Row) => boolean, into: Map<string, Row>): Promise<boolean> {
+async function scanInvoices(read: Read, filter: Row, sortField: string, accept: (row: Row) => boolean, into: Map<string, Row>): Promise<ScanStop | null> {
+  const ends = scanEnd(INVOICE_PAGE);
   for (let pageIndex = 0; pageIndex < MAX_SCAN_PAGES; pageIndex++) {
     const from = pageIndex * INVOICE_PAGE;
     const page = readPage(await read(invoicePath(filter, from, INVOICE_PAGE, sortField)), INVOICE_PAGE, "invoice");
     for (const row of page.rows) if (accept(row)) into.set(row.jnid as string, row);
-    if (pageDone(page.rows.length, INVOICE_PAGE, from, page.total)) return true;
+    const end = ends(from, page.rows.length, page.total);
+    if (end === "complete") return null;
+    if (end === "cut_page") return "cut_page";
   }
-  return false;
+  return "page_limit";
 }
 
 function period(options: Options) {
@@ -203,9 +206,11 @@ export async function invoicesReport(input: InvoicesReportInput, read: Read, now
     historyStatus = "ok";
     try {
       const filter = { must: [{ terms: { record_type_name: SEND_ACTIVITY_TYPES } }, { term: { "primary.type": "invoice" } }, { range: { date_created: { gte: start, lt: end } } }] };
-      if (!await readSends(read, filter, (_id, at) => inRange(at), sendsInPeriod)) {
+      const sends = await readSends(read, filter, (_id, at) => inRange(at), sendsInPeriod);
+      if (sends !== null) {
         historyStatus = "partial";
-        warnings.push(`More than ${MAX_ACTIVITY_PAGES * ACTIVITY_PAGE} invoice send and status records in the period; only part was read. Use a shorter range.`);
+        const warning = scanStopWarning(sends, `More than ${MAX_ACTIVITY_PAGES * ACTIVITY_PAGE} invoice send and status records in the period; only part was read. Use a shorter range.`, "invoice send records");
+        if (warning) warnings.push(warning);
       }
     } catch {
       historyStatus = "error";
@@ -213,24 +218,40 @@ export async function invoicesReport(input: InvoicesReportInput, read: Read, now
     }
 
     // 2. Earlier sends of those invoices: a first send before the period means a re-send, not counted.
+    let earlierStopped: ScanStop | null = null;
+    let earlierFailed = false;
+    let earlierUnchecked = false;
     for (const chunk of chunks([...sendsInPeriod.keys()], ID_CHUNK)) {
       try {
         const ids = new Set(chunk);
         const filter = { must: [{ terms: { "primary.id": chunk } }, { terms: { record_type_name: SEND_ACTIVITY_TYPES } }, { range: { date_created: { lt: start } } }] };
-        if (!await readSends(read, filter, (id, at) => ids.has(id) && at < start, earlierSends)) historyStatus = "partial";
+        const earlier = await readSends(read, filter, (id, at) => ids.has(id) && at < start, earlierSends);
+        if (earlier !== null) {
+          historyStatus = "partial";
+          earlierStopped = earlierStopped ?? earlier;
+          for (const id of chunk) if (!earlierSends.has(id)) { uncheckedEarlier.add(id); earlierUnchecked = true; }
+        }
       } catch {
         if (historyStatus !== "error") historyStatus = "partial";
-        if (uncheckedEarlier.size === 0) warnings.push("Earlier send records could not be read for some invoices; they are counted as first sent in the period and listed in needs_review.");
+        earlierFailed = true;
         for (const id of chunk) uncheckedEarlier.add(id);
       }
     }
+    if (earlierStopped !== null) {
+      const warning = scanStopWarning(earlierStopped, `More than ${MAX_ACTIVITY_PAGES * ACTIVITY_PAGE} earlier send records for some invoices; only part was read. Use a shorter range.`, "earlier invoice send records");
+      if (warning) warnings.push(warning);
+    }
+    if (earlierUnchecked) warnings.push("Earlier send records were not read in full for some invoices; a first send may be missing, so they are listed in needs_review.");
+    if (earlierFailed) warnings.push("Earlier send records could not be read for some invoices; they are counted as first sent in the period and listed in needs_review.");
 
     // 3. Invoices still Sent that entered Sent in the period, and invoices created in the period.
     try {
-      if (!await scanInvoices(read, { must: [{ terms: { status_name: ["Sent"] } }, { range: { date_status_change: { gte: start, lt: end } } }] }, "date_status_change",
-        (row) => key(row.status_name) === "sent" && inRange(unixSeconds(row.date_status_change)) && activeRow(row), invoices)) {
+      const sentScan = await scanInvoices(read, { must: [{ terms: { status_name: ["Sent"] } }, { range: { date_status_change: { gte: start, lt: end } } }] }, "date_status_change",
+        (row) => key(row.status_name) === "sent" && inRange(unixSeconds(row.date_status_change)) && activeRow(row), invoices);
+      if (sentScan !== null) {
         complete = false;
-        warnings.push("More invoices entered Sent in the period than one scan covers; use a shorter range.");
+        const warning = scanStopWarning(sentScan, "More invoices entered Sent in the period than one scan covers; use a shorter range.", "invoices");
+        if (warning) warnings.push(warning);
       }
     } catch {
       complete = false;
@@ -238,10 +259,12 @@ export async function invoicesReport(input: InvoicesReportInput, read: Read, now
       warnings.push("Invoices currently in Sent could not be read.");
     }
     try {
-      if (!await scanInvoices(read, { must: [{ range: { date_created: { gte: start, lt: end } } }] }, "date_created",
-        (row) => inRange(unixSeconds(row.date_created)) && activeRow(row), invoices)) {
+      const createdScan = await scanInvoices(read, { must: [{ range: { date_created: { gte: start, lt: end } } }] }, "date_created",
+        (row) => inRange(unixSeconds(row.date_created)) && activeRow(row), invoices);
+      if (createdScan !== null) {
         complete = false;
-        warnings.push("More invoices were created in the period than one scan covers; invoices without a send record may be missing. Use a shorter range.");
+        const warning = scanStopWarning(createdScan, "More invoices were created in the period than one scan covers; invoices without a send record may be missing. Use a shorter range.", "invoices");
+        if (warning) warnings.push(warning);
       }
     } catch {
       complete = false;
@@ -272,10 +295,12 @@ export async function invoicesReport(input: InvoicesReportInput, read: Read, now
     // created / invoice_date: one bounded scan on that date.
     const field = options.date_basis === "created" ? "date_created" : "date_invoice";
     try {
-      if (!await scanInvoices(read, { must: [{ range: { [field]: { gte: start, lt: end } } }] }, field,
-        (row) => inRange(unixSeconds(row[field])) && activeRow(row), invoices)) {
+      const basisScan = await scanInvoices(read, { must: [{ range: { [field]: { gte: start, lt: end } } }] }, field,
+        (row) => inRange(unixSeconds(row[field])) && activeRow(row), invoices);
+      if (basisScan !== null) {
         complete = false;
-        warnings.push(`More than ${MAX_SCAN_PAGES * INVOICE_PAGE} invoices in the period; only part was read. Use a shorter range.`);
+        const warning = scanStopWarning(basisScan, `More than ${MAX_SCAN_PAGES * INVOICE_PAGE} invoices in the period; only part was read. Use a shorter range.`, "invoices");
+        if (warning) warnings.push(warning);
       }
     } catch (error) {
       // An error is never an empty report.

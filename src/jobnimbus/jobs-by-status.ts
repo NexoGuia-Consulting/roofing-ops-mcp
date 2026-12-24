@@ -8,6 +8,7 @@ import {
   type LeadSource, type LeadSourceFilter,
 } from "./lead-source.js";
 import { statusCategory } from "../business/rules.js";
+import { scanEnd, scanStopWarning, type ScanStop } from "./paging.js";
 
 export { findStatus, key, workflowsOf, type Status, type Workflow };
 
@@ -164,6 +165,7 @@ export async function scanAll(
   const size = Math.min(SCAN_PAGE, maxPageSize);
   const rows = new Map<string, Row>();
   let duplicates = false;
+  const ends = scanEnd(size);
   for (let pageIndex = 0; pageIndex < MAX_SCAN_PAGES; pageIndex++) {
     const from = pageIndex * size;
     const query = new URLSearchParams({
@@ -175,11 +177,15 @@ export async function scanAll(
       if (rows.has(row.jnid as string)) duplicates = true;
       rows.set(row.jnid as string, row);
     }
-    if (page.rows.length < size || (page.total !== null && from + page.rows.length >= page.total)) {
-      return { rows: [...rows.values()], complete: true, duplicates, scanned_limit: size * MAX_SCAN_PAGES };
+    const end = ends(from, page.rows.length, page.total);
+    if (end === "complete") {
+      return { rows: [...rows.values()], complete: true, duplicates, scanned_limit: size * MAX_SCAN_PAGES, stopped: null as ScanStop | null };
+    }
+    if (end === "cut_page") {
+      return { rows: [...rows.values()], complete: false, duplicates, scanned_limit: size * MAX_SCAN_PAGES, stopped: "cut_page" as const };
     }
   }
-  return { rows: [...rows.values()], complete: false, duplicates, scanned_limit: size * MAX_SCAN_PAGES };
+  return { rows: [...rows.values()], complete: false, duplicates, scanned_limit: size * MAX_SCAN_PAGES, stopped: "page_limit" as const };
 }
 
 export function countBy(rows: Row[], field: string, top = 25) {
@@ -288,7 +294,8 @@ export async function jobsByStatus(input: JobsByStatusInput, maxPageSize: number
   if (created) must.push({ range: { date_created: created } });
   if (updatedBefore !== undefined) must.push({ range: { date_updated: { gte: 1, lte: updatedBefore - 1 } } });
   const scan = await scanAll("jobs", options.include_value ? `${JOB_FIELDS},${VALUE_FIELDS}` : JOB_FIELDS, must, maxPageSize, read, "job");
-  if (!scan.complete) warnings.push(`More than ${scan.scanned_limit} active jobs match the status names/dates across all workflows; counts cover only the oldest ${scan.scanned_limit}. Narrow the statuses or dates.`);
+  const scanWarning = scanStopWarning(scan.stopped, `More than ${scan.scanned_limit} active jobs match the status names/dates across all workflows; counts cover only the oldest ${scan.scanned_limit}. Narrow the statuses or dates.`, "jobs");
+  if (scanWarning) warnings.push(scanWarning);
   if (scan.duplicates) warnings.push("JobNimbus returned some jobs twice while paging; duplicates were counted once.");
 
   // 3. Local checks: workflow, statuses, dates, sales rep, days in status.

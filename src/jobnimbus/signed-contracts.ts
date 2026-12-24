@@ -4,6 +4,7 @@ import { key } from "./settings.js";
 import { JobNimbusApiError } from "./errors.js";
 import { cutoffToUnix } from "./operational-reads.js";
 import { BUSINESS_PROFILE, OFFICE_TIME_ZONE } from "../business/profile.js";
+import { cutLookup, cutPageWarning, scanEnd, scanStopWarning, type ScanStop } from "./paging.js";
 
 /**
  * Read-only report: which jobs signed a contract in a date range, by workflow,
@@ -285,7 +286,8 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
     const sortedIds = [...signedIds].sort((a, b) => a - b);
     let read_ = 0;
     try {
-      let complete = false;
+      let stopped: ScanStop | null = "page_limit";
+      const ends = scanEnd(ACTIVITY_PAGE);
       for (let pageIndex = 0; pageIndex < MAX_ACTIVITY_PAGES; pageIndex++) {
         const from = pageIndex * ACTIVITY_PAGE;
         const page = activityPage(await read(activityPath(from, start, end, sortedIds)));
@@ -299,10 +301,15 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
           const previous = signedByHistory.get(change.id);
           if (previous === undefined || change.when < previous) signedByHistory.set(change.id, change.when);
         }
-        if (page.rows.length < ACTIVITY_PAGE || (page.total !== null && from + page.rows.length >= page.total)) { complete = true; break; }
+        const pageEnd = ends(from, page.rows.length, page.total);
+        if (pageEnd === "complete") { stopped = null; break; }
+        if (pageEnd === "cut_page") { stopped = "cut_page"; break; }
       }
-      history = { status: complete ? "ok" : "partial", status_changes_read: read_, signed_found: signedByHistory.size };
-      if (!complete) warnings.push(`More than ${MAX_ACTIVITY_PAGES * ACTIVITY_PAGE} status changes in the period; the status history was read only in part. Use a shorter range.`);
+      history = { status: stopped === null ? "ok" : "partial", status_changes_read: read_, signed_found: signedByHistory.size };
+      if (stopped !== null) {
+        const warning = scanStopWarning(stopped, `More than ${MAX_ACTIVITY_PAGES * ACTIVITY_PAGE} status changes in the period; the status history was read only in part. Use a shorter range.`, "status changes");
+        if (warning) warnings.push(warning);
+      }
       historyPresent = read_ > 0;
     } catch {
       history = { status: "error", status_changes_read: read_, signed_found: signedByHistory.size };
@@ -326,7 +333,8 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
   const size = Math.min(JOB_PAGE, maxPageSize);
   const jobs = new Map<string, Row>();
   let scanTotal: number | null = null;
-  let scanComplete = false;
+  let scanStopped: ScanStop | null = "page_limit";
+  const jobEnds = scanEnd(size);
   for (let pageIndex = 0; pageIndex < MAX_JOB_PAGES; pageIndex++) {
     const from = pageIndex * size;
     // A field may first be populated on any page. Commas cannot be encoded
@@ -339,16 +347,26 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
       if (row.is_active === false || (updated !== null && updated < start)) continue;
       jobs.set(row.jnid as string, row);
     }
-    if (page.rows.length < size || (page.total !== null && from + page.rows.length >= page.total)) { scanComplete = true; break; }
+    const pageEnd = jobEnds(from, page.rows.length, page.total);
+    if (pageEnd === "complete") { scanStopped = null; break; }
+    if (pageEnd === "cut_page") { scanStopped = "cut_page"; break; }
   }
-  if (!scanComplete) warnings.push(`More than ${MAX_JOB_PAGES * size} jobs were updated since ${first}; only the most recently updated ones were checked. Use a more recent or shorter range.`);
+  if (scanStopped !== null) {
+    const warning = scanStopWarning(scanStopped, `More than ${MAX_JOB_PAGES * size} jobs were updated since ${first}; only the most recently updated ones were checked. Use a more recent or shorter range.`, "jobs");
+    if (warning) warnings.push(warning);
+  }
 
   // 3. Estimates e-signed in the range (JobNimbus e-signature).
   const signedEstimates = new Map<string, Row[]>();
-  let estimatesStatus: "ok" | "error" = "ok";
+  let estimatesStatus: "ok" | "partial" | "error" = "ok";
   try {
     const page = readPage(await read(estimatePath(ESTIMATE_PAGE, { must: [{ range: { date_signed: { gte: start, lt: end } } }, { term: { is_active: true } }] })), ESTIMATE_PAGE, "estimate");
-    if (page.total !== null && page.total > page.rows.length) warnings.push("More e-signed estimates exist than one page; some may be missing.");
+    if (page.total !== null && page.total > page.rows.length) {
+      estimatesStatus = "partial";
+      warnings.push(page.rows.length < ESTIMATE_PAGE
+        ? cutPageWarning("e-signed estimates")
+        : "More e-signed estimates exist than one page; some may be missing.");
+    }
     for (const estimate of page.rows) {
       if (!inRange(unixSeconds(estimate.date_signed)) || estimate.is_active === false) continue;
       for (const jobId of relatedJobIds(estimate)) signedEstimates.set(jobId, [...(signedEstimates.get(jobId) ?? []), estimate]);
@@ -360,13 +378,22 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
 
   // Jobs found only through history or e-signed estimates (not in the scanned pages).
   const missing = [...new Set([...signedByHistory.keys(), ...signedEstimates.keys()])].filter((id) => !jobs.has(id));
+  let missingComplete = true;
   if (missing.length) {
     try {
       const ids = missing.slice(0, size);
       const extra = readPage(await read(jobPath(ids.length, 0, { must: [{ terms: { jnid: ids } }] })), size, "job");
       for (const row of extra.rows) if (row.is_active !== false) jobs.set(row.jnid as string, row);
-      if (missing.length > size) warnings.push(`${missing.length - size} signed jobs could not be loaded; use a shorter range.`);
+      if (cutLookup(ids.length, extra.rows.length, extra.total)) {
+        missingComplete = false;
+        warnings.push(cutPageWarning("signed jobs"));
+      }
+      if (missing.length > size) {
+        missingComplete = false;
+        warnings.push(`${missing.length - size} signed jobs could not be loaded; use a shorter range.`);
+      }
     } catch {
+      missingComplete = false;
       warnings.push("Some signed jobs could not be loaded; totals may be missing them.");
     }
   }
@@ -413,11 +440,16 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
   const accepted = new Map<string, Row>();
   const valueIds = [...new Set([...hits.map((h) => h.job.jnid as string), ...review.map((j) => j.jnid as string)])];
   let valueLookupFailed = false;
+  let valueLookupCut = false;
+  let valueLookupFull = false;
   for (let i = 0; i < valueIds.length; i += 50) {
     const ids = valueIds.slice(i, i + 50);
     try {
       const page = readPage(await read(estimatePath(ESTIMATE_PAGE, { must: [{ terms: { "related.id": ids } }, { term: { is_active: true } }] })), ESTIMATE_PAGE, "estimate");
-      if (page.total !== null && page.total > page.rows.length) warnings.push("Some jobs have more estimates than one page; their contract value may come from job totals instead.");
+      if (page.total !== null && page.total > page.rows.length) {
+        if (page.rows.length < ESTIMATE_PAGE) valueLookupCut = true;
+        else valueLookupFull = true;
+      }
       for (const estimate of page.rows) {
         if (estimate.is_active === false) continue;
         const acceptedEstimate = unixSeconds(estimate.date_signed) !== null || estimate.esigned === true ||
@@ -435,6 +467,8 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
     }
   }
   if (valueLookupFailed) warnings.push("Some estimates could not be read; those contract values come from job totals.");
+  if (valueLookupCut) warnings.push(cutPageWarning("estimates"));
+  if (valueLookupFull) warnings.push("Some jobs have more estimates than one page; their contract value may come from job totals instead.");
 
   const valueOf = (job: Row): { value: number | null; source: string | null; estimate_number: string | null } => {
     const estimate = accepted.get(job.jnid as string);
@@ -495,7 +529,7 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
     jobs_checked: jobs.size,
     jobs_updated_since_start: scanTotal,
     esigned_estimates_lookup: estimatesStatus,
-    complete: datesKnown && !dateConflict && scanComplete && estimatesStatus === "ok" && review.length === 0 && (historyComplete || signedIds.size === 0),
+    complete: datesKnown && !dateConflict && scanStopped === null && estimatesStatus === "ok" && missingComplete && !valueLookupFailed && !valueLookupCut && !valueLookupFull && review.length === 0 && (historyComplete || signedIds.size === 0),
     warnings,
   };
 }

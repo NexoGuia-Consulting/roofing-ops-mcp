@@ -104,7 +104,9 @@ before a task, a note or a status change, which have no draft step.
 Steps two and three scan a compact list of active jobs, up to 30 pages, newest
 created first. It is kept in memory for five minutes, one list per JobNimbus
 account, so a second partial search costs one request instead of thirty. A
-failed load is never kept.
+failed load, and a load that ended on a cut page (JobNimbus returned fewer
+rows than its count), are never kept, so the next search reads again. A load
+that reached the page limit is kept with `complete: false`.
 
 When the list is reused, `match_note` gives its age and warns that a job
 created or changed since then may be missing. A job number or an exact address
@@ -114,7 +116,9 @@ always asks JobNimbus directly.
 
 - `total_matches` is JobNimbus's total, or `null` when it is unknown.
 - `incomplete` and `incomplete_reasons` say whether a match may be missing:
-  more pages, too many clients with that name, or a list longer than the scan.
+  more pages, too many clients with that name, a list longer than the scan,
+  or a page shorter than requested while JobNimbus's count says more rows
+  exist.
 - `matching_clients` describes the client side of the search, limited to 20
   clients. When it is incomplete, give a longer client name: paging through the
   jobs does not bring back the clients left out.

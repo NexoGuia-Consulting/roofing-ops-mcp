@@ -4,6 +4,7 @@ import { matchOwners } from "./find-tasks.js";
 import { parseUserDirectory, type DirectoryUser } from "./user-directory.js";
 import { key, SETTINGS_PATH, workflowsOf, type Workflow } from "./settings.js";
 import { createdRange, dateSchema, isRow, jobValue, localDate, nameSchema, parseInput, readPage, scanAll, str, unix } from "./jobs-by-status.js";
+import { cutLookup, scanEnd, scanStopWarning, type ScanStop } from "./paging.js";
 import { lostRuleText, statusCategory } from "../business/rules.js";
 import { BUSINESS_PROFILE, OFFICE_TIME_ZONE } from "../business/profile.js";
 import {
@@ -193,7 +194,8 @@ export async function salesReport(input: SalesReportInput, maxPageSize: number, 
     const seen = new Set<string>();
     let read_ = 0;
     try {
-      let complete = false;
+      let stopped: ScanStop | null = "page_limit";
+      const ends = scanEnd(size);
       for (let pageIndex = 0; pageIndex < MAX_ACTIVITY_PAGES; pageIndex++) {
         const from = pageIndex * size;
         const value = await read(`activities?${new URLSearchParams({ size: String(size), from: String(from), fields: ACTIVITY_FIELDS, sort_field: "date_created", sort_direction: "asc", filter })}`);
@@ -217,12 +219,15 @@ export async function salesReport(input: SalesReportInput, maxPageSize: number, 
           entry.workflow = ref.workflow;
           events.set(primary.id, entry);
         }
-        if (rows.length < size || (total !== null && from + rows.length >= total)) { complete = true; break; }
+        const end = ends(from, rows.length, total);
+        if (end === "complete") { stopped = null; break; }
+        if (end === "cut_page") { stopped = "cut_page"; break; }
       }
       history.status_changes_read = read_;
-      if (!complete) {
+      if (stopped !== null) {
         history.complete = false;
-        warnings.push(`More than ${MAX_ACTIVITY_PAGES * size} status changes in the period; the status history was read only in part, so estimates, contracts and losses are lower bounds. Use a shorter period.`);
+        const warning = scanStopWarning(stopped, `More than ${MAX_ACTIVITY_PAGES * size} status changes in the period; the status history was read only in part, so estimates, contracts and losses are lower bounds. Use a shorter period.`, "status changes");
+        if (warning) warnings.push(warning);
       }
     } catch (error) {
       history.status = "error"; history.complete = false; history.status_changes_read = read_; history.error = safeJobNimbusErrorMessage(error);
@@ -238,7 +243,11 @@ export async function salesReport(input: SalesReportInput, maxPageSize: number, 
   try {
     const scan = await scanAll("jobs", JOB_FIELDS, [{ range: { date_created: { gte, lte } } }, { term: { is_active: true } }], maxPageSize, read, "job");
     leads.jobs_read = scan.rows.length;
-    if (!scan.complete) { leads.complete = false; warnings.push(`More than ${scan.scanned_limit} jobs were created in the period; only the first ${scan.scanned_limit} were counted, so leads are a lower bound. Use a shorter period.`); }
+    if (!scan.complete) {
+      leads.complete = false;
+      const scanWarning = scanStopWarning(scan.stopped, `More than ${scan.scanned_limit} jobs were created in the period; only the first ${scan.scanned_limit} were counted, so leads are a lower bound. Use a shorter period.`, "jobs");
+      if (scanWarning) warnings.push(scanWarning);
+    }
     for (const row of scan.rows) {
       if (row.is_active !== true || !inWindow(unix(row.date_created))) continue;
       jobs.set(row.jnid as string, row);
@@ -264,6 +273,8 @@ export async function salesReport(input: SalesReportInput, maxPageSize: number, 
     try {
       const query = new URLSearchParams({ size: String(size), from: "0", fields: JOB_FIELDS, filter: JSON.stringify({ must: [{ terms: { jnid: ids } }] }) });
       const page = readPage(await read(`jobs?${query}`), size, "job");
+      // A short page whose count is higher is unread, never "inactive or deleted".
+      if (cutLookup(ids.length, page.rows.length, page.total)) { ids.forEach((id) => unreadable.add(id)); continue; }
       for (const row of page.rows) if (ids.includes(row.jnid as string)) jobs.set(row.jnid as string, row);
     } catch { ids.forEach((id) => unreadable.add(id)); }
   }

@@ -210,6 +210,54 @@ describe("jobnimbus_schedule", () => {
     expect(result.warnings.join(" ")).toMatch(/More than 3000 tasks/);
   });
 
+  function cutScan(section: "work_orders" | "tasks", kind: "short" | "empty" | "later" | "last" | "empty_last") {
+    const pathName = section === "work_orders" ? "/v2/workorders" : "/tasks";
+    const row = (jnid: string) => section === "work_orders" ? workOrder(jnid, "2026-11-13") : task(jnid, utc(11, 13));
+    return vi.fn(async (path: string) => {
+      if (path === "account/users") return USERS;
+      if (path === "account/settings") return SETTINGS;
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== pathName && (section === "work_orders" ? url.pathname !== "/tasks" : url.pathname !== "/v2/workorders")) {
+        throw new Error(`unexpected ${path}`);
+      }
+      if (url.pathname !== pathName) return { count: 0, results: [] };
+      const from = Number(url.searchParams.get("from"));
+      const size = Number(url.searchParams.get("size"));
+      if (kind === "short") return { count: 5, results: [row("c1")] };
+      if (kind === "empty") return { count: 5, results: [] };
+      if (kind === "later") {
+        if (from === 0) return { count: 5, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: 5, results: [row("later")] };
+      }
+      if (kind === "last") {
+        if (from === 0) return { count: size + 1, results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+        return { count: size + 1, results: [row("last")] };
+      }
+      if (from === 0) return { results: Array.from({ length: size }, (_, i) => row(`f${i}`)) };
+      return { count: size, results: [] };
+    });
+  }
+
+  it.each([
+    ["work_orders", "short"], ["work_orders", "empty"], ["work_orders", "later"],
+    ["tasks", "short"], ["tasks", "empty"], ["tasks", "later"],
+  ] as const)("a %s %s page with a higher count is incomplete and does not say More than", async (section, kind) => {
+    const result = await schedule({ include: [section], limit: 0 }, 2, cutScan(section, kind), () => NOW);
+    expect(result.complete).toBe(false);
+    expect(result.sections[section]).toMatchObject({ status: "ok", complete: false });
+    expect(result.warnings.join(" ")).not.toMatch(/More than/);
+    expect(result.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+  });
+
+  it.each([
+    ["work_orders", "last"], ["work_orders", "empty_last"],
+    ["tasks", "last"], ["tasks", "empty_last"],
+  ] as const)("a valid %s %s page stays complete", async (section, kind) => {
+    const result = await schedule({ include: [section], limit: 0 }, 2, cutScan(section, kind), () => NOW);
+    expect(result.sections[section]).toMatchObject({ status: "ok", complete: true });
+    expect(result.warnings.join(" ")).not.toMatch(/More than|fewer/);
+  });
+
   it("pages items in day and time order", async () => {
     const read = provider([workOrder("w1", "2026-11-13")], [task("t1", utc(11, 13, 18)), task("t2", utc(11, 13, 14)), task("t3", utc(11, 14))]);
     const first = await schedule({ limit: 2 }, 100, read, () => NOW);

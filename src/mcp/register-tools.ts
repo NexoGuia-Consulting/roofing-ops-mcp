@@ -343,7 +343,7 @@ export function registerTools(
   if (allow("ops_recent_activity")) {
     tools.registerTool("ops_recent_activity", {
       title: "What changed in JobNimbus recently",
-      description: "What changed since a time (since, or hours_back), up to 7 days: new jobs, job status changes (every move), new notes and received emails with a short excerpt, completed tasks, and on finance connections new invoices and payments. Use it for \"what happened since yesterday\" or a scheduled check; pass next_since as since next time. For one job use jobnimbus_get_job_context. Each section has its own status: an error or not_available is never zero. Check complete, has_more and warnings before calling a list final.",
+      description: "What changed since a time (since, or hours_back), up to 7 days: new jobs, job status changes (every move), new notes and received emails with a short excerpt, completed tasks, and on finance connections new invoices and payments. Use it for \"what happened since yesterday\" or a scheduled check; pass next_since as since next time, or if a section is incomplete or failed first read the same window again with since and until. For one job use jobnimbus_get_job_context. Each section has its own status: an error or not_available is never zero. Check complete, has_more and warnings before calling a list final.",
       inputSchema: recentActivitySchema, annotations: READ_ONLY_ANNOTATIONS,
     }, async (input) => { try { return success(await client.recentActivity(input)); } catch (error) { return failure(error); } });
   }

@@ -35,7 +35,7 @@ const PODIUM_APPROVAL_EXCEPTION = ", except for Podium texts to customers: each 
 const USAGE = [
   "Find the exact job with jobnimbus_search_jobs, then read it with jobnimbus_get_job_context (full note history: jobnimbus_list_job_notes).",
   "To count or filter use jobnimbus_jobs_by_status for jobs, jobnimbus_find_contacts for contacts (also by JobNimbus number) and jobnimbus_find_tasks for tasks (owner, dates, overdue, type).",
-  "For what changed since a time use ops_recent_activity and pass its next_since on the next check; for the calendar by day and crew use jobnimbus_schedule.",
+  "For what changed since a time use ops_recent_activity and pass its next_since on the next check; if a section is incomplete or failed, first read the same window again with since and until; for the calendar by day and crew use jobnimbus_schedule.",
   "Call ops_reference once to learn workflow, status and task-type names.",
   "Workflow, job status and task type names are checked against JobNimbus account settings; an unknown name returns the valid ones, so retry with one of them instead of guessing.",
   "An API error or a partial read is never an empty result: check complete, incomplete, partial, section status, warnings and next_from before claiming totals or absence.",

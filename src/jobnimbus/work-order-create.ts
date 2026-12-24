@@ -8,6 +8,7 @@ import { cutoffToUnix } from "./operational-reads.js";
 import { allDayDate, itemDay } from "./schedule.js";
 import { key, workflowsOf } from "./settings.js";
 import { isRow, localDate, str, unix } from "./jobs-by-status.js";
+import { scanEnd } from "./paging.js";
 
 /**
  * Creating one work order on a job in two steps (draft, then confirm with the
@@ -150,6 +151,7 @@ interface Product { jnid: string; name: string; description: string; uom: string
 async function readProducts(read: Read, maxPageSize: number): Promise<Product[]> {
   const size = Math.min(PAGE, maxPageSize);
   const products: Product[] = [];
+  const ends = scanEnd(size);
   for (let page = 0; page < MAX_PRODUCT_PAGES; page++) {
     const from = page * size;
     const value = await read(`v2/products?${new URLSearchParams({ size: String(size), from: String(from) })}`);
@@ -167,7 +169,9 @@ async function readProducts(read: Read, maxPageSize: number): Promise<Product[]>
       });
     }
     const total = typeof value.count === "number" && Number.isSafeInteger(value.count) ? value.count : null;
-    if (value.results.length < size || (total !== null && from + value.results.length >= total)) return products;
+    const pageEnd = ends(from, value.results.length, total);
+    if (pageEnd === "complete") return products;
+    if (pageEnd === "cut_page") throw new Error("product catalog cut page");
   }
   throw new Error("product catalog larger than the read limit");
 }
@@ -179,6 +183,7 @@ const linkedToJob = (row: Row, jobId: string) =>
 async function readLinked(read: Read, resource: string, jobId: string, maxPageSize: number, fields?: string): Promise<Row[]> {
   const size = Math.min(PAGE, maxPageSize);
   const rows = new Map<string, Row>();
+  const ends = scanEnd(size);
   for (let page = 0; page < MAX_LINKED_PAGES; page++) {
     const from = page * size;
     const query = new URLSearchParams({
@@ -192,7 +197,9 @@ async function readLinked(read: Read, resource: string, jobId: string, maxPageSi
       if (isRow(row) && typeof row.jnid === "string" && ID.test(row.jnid) && row.is_active !== false && linkedToJob(row, jobId)) rows.set(row.jnid, row);
     }
     const total = typeof value.count === "number" && Number.isSafeInteger(value.count) ? value.count : null;
-    if (value.results.length < size || (total !== null && from + value.results.length >= total)) return [...rows.values()];
+    const pageEnd = ends(from, value.results.length, total);
+    if (pageEnd === "complete") return [...rows.values()];
+    if (pageEnd === "cut_page") throw new Error("linked records cut page");
   }
   throw new Error("too many linked records");
 }

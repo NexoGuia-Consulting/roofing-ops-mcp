@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { JobNimbusApiError } from "./errors.js";
 import { BUSINESS_PROFILE, OFFICE_TIME_ZONE } from "../business/profile.js";
+import { cutLookup, cutPageWarning, scanEnd, scanStopWarning, type ScanStop } from "./paging.js";
 
 /**
  * Read-only follow-up list for estimates: jobs currently in the estimate status
@@ -82,7 +83,8 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
   // 1. Jobs currently in the status.
   const size = Math.min(JOB_PAGE, maxPageSize);
   const jobs: Row[] = [];
-  let complete = false;
+  let jobStopped: ScanStop | null = "page_limit";
+  const jobEnds = scanEnd(size);
   for (let pageIndex = 0; pageIndex < MAX_JOB_PAGES; pageIndex++) {
     const from = pageIndex * size;
     const query = new URLSearchParams({
@@ -95,9 +97,14 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
       if (wanted && !(typeof row.record_type_name === "string" && wanted.includes(row.record_type_name.toLowerCase()))) continue;
       jobs.push(row);
     }
-    if (page.rows.length < size || (page.total !== null && from + page.rows.length >= page.total)) { complete = true; break; }
+    const pageEnd = jobEnds(from, page.rows.length, page.total);
+    if (pageEnd === "complete") { jobStopped = null; break; }
+    if (pageEnd === "cut_page") { jobStopped = "cut_page"; break; }
   }
-  if (!complete) warnings.push(`More than ${MAX_JOB_PAGES * size} jobs are in "${options.status}"; only the most recently updated were checked. Filter by workflow.`);
+  if (jobStopped !== null) {
+    const warning = scanStopWarning(jobStopped, `More than ${MAX_JOB_PAGES * size} jobs are in "${options.status}"; only the most recently updated were checked. Filter by workflow.`, "jobs");
+    if (warning) warnings.push(warning);
+  }
 
   // 1b. Estimates still "Sent" on jobs in an EARLIER status (e.g. Lead): a digital send before the job moved.
   // Jobs past the estimate status (signed, materials ordered, scheduled...) keep old "Sent" estimates but need no follow-up.
@@ -131,6 +138,7 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
   };
   const sentSince = today - ((options.max_days_waiting ?? DEFAULT_SENT_LOOKBACK_DAYS) + 1) * DAY;
   try {
+    const sentEnds = scanEnd(ESTIMATE_PAGE);
     for (let pageIndex = 0; pageIndex < MAX_SENT_PAGES; pageIndex++) {
       const from = pageIndex * ESTIMATE_PAGE;
       // An estimate sent within the window was updated within it too (sending updates it).
@@ -142,8 +150,13 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
           if (ref.type === "job" && typeof ref.id === "string" && ID.test(ref.id) && !jobIds.has(ref.id)) sentElsewhere.add(ref.id);
         }
       }
-      const done = page.rows.length < ESTIMATE_PAGE || (page.total !== null && from + page.rows.length >= page.total);
-      if (done) break;
+      const pageEnd = sentEnds(from, page.rows.length, page.total);
+      if (pageEnd === "complete") break;
+      if (pageEnd === "cut_page") {
+        sentComplete = false;
+        warnings.push(cutPageWarning("estimates"));
+        break;
+      }
       if (pageIndex === MAX_SENT_PAGES - 1) {
         sentComplete = false;
         warnings.push(`More than ${MAX_SENT_PAGES * ESTIMATE_PAGE} estimates are in "Sent"; only the most recently updated were checked for jobs in earlier statuses.`);
@@ -153,7 +166,12 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
     for (let i = 0; i < Math.min(extra.length, MAX_EXTRA_JOBS); i += size) {
       const chunk = extra.slice(i, i + size);
       const query2 = new URLSearchParams({ size: String(chunk.length), from: "0", fields: JOB_FIELDS, filter: JSON.stringify({ must: [{ terms: { jnid: chunk } }] }) });
-      for (const row of readPage(await read(`jobs?${query2}`), chunk.length, "job").rows) {
+      const extraPage = readPage(await read(`jobs?${query2}`), chunk.length, "job");
+      if (cutLookup(chunk.length, extraPage.rows.length, extraPage.total)) {
+        sentComplete = false;
+        warnings.push(cutPageWarning("jobs"));
+      }
+      for (const row of extraPage.rows) {
         if (row.is_active === false || jobIds.has(row.jnid as string)) continue;
         if (wanted && !(typeof row.record_type_name === "string" && wanted.includes(row.record_type_name.toLowerCase()))) continue;
         if (!beforeEstimateStage(row)) { skippedPast += 1; continue; }
@@ -169,10 +187,12 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
 
   // 2. Estimates of all listed jobs, to find the ones sent digitally.
   const ids = jobs.map((job) => job.jnid as string);
+  let estimatesCut = false;
   for (let i = 0; i < ids.length; i += ESTIMATE_CHUNK) {
     const chunk = ids.slice(i, i + ESTIMATE_CHUNK);
     try {
       const seen = new Set<string>();
+      const estimateEnds = scanEnd(ESTIMATE_PAGE);
       for (let pageIndex = 0; pageIndex < MAX_CHUNK_PAGES; pageIndex++) {
         const from = pageIndex * ESTIMATE_PAGE;
         const query = new URLSearchParams({ size: String(ESTIMATE_PAGE), from: String(from), filter: JSON.stringify({ must: [{ terms: { "related.id": chunk } }, { term: { is_active: true } }] }) });
@@ -185,8 +205,13 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
             if (ref.type === "job" && typeof ref.id === "string" && chunk.includes(ref.id)) estimates.set(ref.id, [...(estimates.get(ref.id) ?? []), estimate]);
           }
         }
-        const done = page.rows.length < ESTIMATE_PAGE || (page.total !== null && from + page.rows.length >= page.total);
-        if (done) break;
+        const pageEnd = estimateEnds(from, page.rows.length, page.total);
+        if (pageEnd === "complete") break;
+        if (pageEnd === "cut_page") {
+          if (estimatesStatus === "ok") estimatesStatus = "partial";
+          estimatesCut = true;
+          break;
+        }
         if (pageIndex === MAX_CHUNK_PAGES - 1 && estimatesStatus === "ok") estimatesStatus = "partial";
       }
     } catch {
@@ -194,7 +219,11 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
     }
   }
   if (estimatesStatus === "error") warnings.push("Some estimates could not be read; their digital sent dates may be missing (not proof they were not sent).");
-  if (estimatesStatus === "partial") warnings.push("Some jobs have more estimates than one page; a digital sent date may be missing.");
+  if (estimatesStatus === "partial") {
+    warnings.push(estimatesCut
+      ? cutPageWarning("estimates")
+      : "Some jobs have more estimates than one page; a digital sent date may be missing.");
+  }
 
   // 3. Dates and days waiting.
   const rows = jobs.map((job) => {
@@ -239,7 +268,7 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
     returned: pageRows.length,
     from: options.from,
     next_from: hasMore ? options.from + pageRows.length : null,
-    complete: complete && sentComplete && estimatesStatus === "ok",
+    complete: jobStopped === null && sentComplete && estimatesStatus === "ok",
     skipped_jobs_past_estimate_stage: skippedPast,
     earlier_status_jobs_scan_since: localDate(sentSince),
     results: pageRows,

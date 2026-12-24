@@ -4,6 +4,7 @@ import {
   countBy, createdRange, dateSchema, inRange, localDate,
   parseInput, scanAll, str,
 } from "./jobs-by-status.js";
+import { scanStopWarning } from "./paging.js";
 import { matchOwners } from "./find-tasks.js";
 import { parseUserDirectory, type DirectoryUser } from "./user-directory.js";
 import { findStatus, key, workflowsOf } from "./settings.js";
@@ -133,7 +134,8 @@ export async function findContacts(input: FindContactsInput, maxPageSize: number
   if (options.zip) must.push({ prefix: { zip: options.zip } });
   if (must.length === 1 && !should.length) warnings.push("No name, number, address, city, ZIP, status, sales rep or date filter was given, so all contacts were scanned and filtered here; add one of them for large lists.");
   const scan = await scanAll("contacts", CONTACT_FIELDS, must, maxPageSize, read, "contact", should);
-  if (!scan.complete) warnings.push(`More than ${scan.scanned_limit} contacts match the name/address/city/ZIP/status/sales rep/dates; only the oldest ${scan.scanned_limit} were checked. Add another of those filters.`);
+  const scanWarning = scanStopWarning(scan.stopped, `More than ${scan.scanned_limit} contacts match the name/address/city/ZIP/status/sales rep/dates; only the oldest ${scan.scanned_limit} were checked. Add another of those filters.`, "contacts");
+  if (scanWarning) warnings.push(scanWarning);
   if (scan.duplicates) warnings.push("JobNimbus returned some contacts twice while paging; duplicates were counted once.");
 
   const statusKeys = statusNames ? new Set(statusNames.map(key)) : null;
