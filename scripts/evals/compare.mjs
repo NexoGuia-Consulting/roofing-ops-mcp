@@ -15,11 +15,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gradeResults } from "./grade.mjs";
+import { OFFICE_TIME_ZONE } from "../../src/business/profile.ts";
+import { gradeResults, reportedModelsOf } from "./grade.mjs";
 
 export const TIERS = ["S", "L"];
 export const EXIT_CODES = { adopt: 0, reject: 1, "tie-break": 2, invalid: 3 };
-const OFFICE_TIME_ZONE = "America/New_York";
 
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -82,13 +82,20 @@ function mergeSide(label, files) {
     }
   }
   const models = [...new Set(graded.map((results) => results.model))];
+  const reported = [];
+  for (const results of graded) {
+    const found = reportedModelsOf(results);
+    if (found.missing > 0) problems.push(`${label}: ${found.missing} run(s) without an error have no reported model`);
+    if (found.models.length > 1) problems.push(`${label}: different reported models within one file (${found.models.join(", ")})`);
+    reported.push(...found.models);
+  }
   const days = [...new Set(graded.map((results) => officeDay(results.started_at)))];
   const tokens = [...new Set(graded.map((results) => results.catalog?.definition_tokens))];
   if (new Set(graded.map((results) => results.catalog?.sha256 ?? null)).size > 1) problems.push(`${label}: the merged files were run on different catalogs`);
   const harnesses = graded.map(harnessKey);
   const prompts = systemPromptsByTier(graded);
   const profiles = graded.map((results) => results.catalog?.profile ?? null);
-  return { label, runs: graded.flatMap((results) => results.runs), tasks, models, days, tokens, harnesses, prompts, profiles, problems };
+  return { label, runs: graded.flatMap((results) => results.runs), tasks, models, reported, days, tokens, harnesses, prompts, profiles, problems };
 }
 
 /** Pass counts, parameter errors and run counts per task for one side and tier. */
@@ -179,6 +186,8 @@ export function compareResults({ baseline, candidate, allowDifferentDays = false
   }
   const models = [...new Set([...base.models, ...cand.models])];
   if (models.length !== 1) problems.push(`the runs used different models (${models.join(", ")}); compare only runs of the same model`);
+  const reported = [...new Set([...base.reported, ...cand.reported])];
+  if (reported.length > 1) problems.push(`the runs used different reported models (${reported.join(", ")}); compare only runs of the same reported model`);
   if (new Set([...base.harnesses, ...cand.harnesses]).size > 1) {
     problems.push("the runs used different harness settings (Claude Code version, effort, system prompt, arguments or environment); a comparison needs the same harness");
   }

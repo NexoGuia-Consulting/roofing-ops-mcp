@@ -23,6 +23,24 @@ export const REJECTED_OUTCOMES = new Set(["param_error", "client_rejected", "ser
 /** Call outcomes that count as parameter errors (`server_rejected`: the live server refused the input, tier L). */
 export const PARAM_ERROR_OUTCOMES = new Set(["param_error", "client_rejected", "server_rejected"]);
 
+/**
+ * Reported models of one results file: the distinct names, and how many runs
+ * without an error lack one. An errored run may lack a reported model.
+ * @param {any} results
+ * @returns {{ models: string[], missing: number }}
+ */
+export function reportedModelsOf(results) {
+  const models = [];
+  let missing = 0;
+  for (const run of results.runs ?? []) {
+    const name = run.checks?.model_reported;
+    const usable = typeof name === "string" && name !== "";
+    if (!run.error && !usable) missing += 1;
+    if (usable && !models.includes(name)) models.push(name);
+  }
+  return { models, missing };
+}
+
 /** Reads `a.b.0.c` out of an object; undefined when any part is missing. */
 export function getPath(value, path) {
   if (path === undefined || path === "") return value;

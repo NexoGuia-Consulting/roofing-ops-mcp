@@ -136,8 +136,12 @@ result cannot be argued with afterwards. One model's result with this
 harness is in the [measured baseline](../evals/README.md#measured-baseline-tier-s);
 it is not an adoption decision.
 
-*Cost:* runs take time, and a stub cannot show how the real server refuses a bad
-call, so argument checks accept only what the real server would.
+*Cost:* runs take time, and a stub cannot show every refusal of the real
+server. Every call is checked against the published input schema. A task's
+checks reject only the conditions written in it. Tasks s02, s08, s25 and
+s48 also check rules that a schema cannot express: exactly one of two
+arguments, the returned next page, and compatible filters. Other refusals
+of the real server are not covered.
 
 ## One file per company
 

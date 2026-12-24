@@ -21,10 +21,10 @@ Run from the repository root.
 | `pnpm eval:catalog` | Dumps the current code's catalog (readonly, ops, ops with Podium) to `evals/.local/catalog-<commit>.json`. `-- --out <file>` writes elsewhere. |
 | `pnpm eval:size` | Size of the current code's catalog, per profile, in the buckets below, with the heaviest tools. `-- <catalog.json>` measures a file; `--json` prints JSON; `--top N`. |
 | `pnpm eval:run -- --tasks <tasks.json> --model <model>` | Runs every task 3 times through `claude -p` with the stub as the only MCP server; writes a graded results file to `evals/.local/results/`. Options below. |
-| `pnpm eval:compare -- --baseline <results.json> --candidate <results.json>` | Applies the adoption rule and prints adopt, reject, tie-break or invalid. Several files per side are merged (the tie-break's second round). `--json`; `--allow-different-days`. |
+| `pnpm eval:compare -- --baseline <results.json> --candidate <results.json>` | Applies the adoption rule and prints adopt, reject, tie-break or invalid. Several files per side are merged (the tie-break's second round). `--json`; `--allow-different-days`. Runs under tsx so it can read the business profile's time zone. |
 | `node scripts/evals/grade.mjs <results.json>` | Re-grades a results file (run and compare grade on their own). |
-| `pnpm eval:coverage` | Rewrites [`coverage.md`](./coverage.md) (which tasks expect each tool, and each group of similar tools) from `tasks-selection.json` and the committed snapshot; prints any tool or group left uncovered. `-- --check` only compares. `tests/evals-selection.test.ts` fails when the file is out of date. |
-| `pnpm eval:summary -- <results.json> [more.json] --out <summary.json>` | Writes what may be committed from results files: passes, errors, parameter errors, median tokens, calls and time per task and per round, reported cost; never arguments or transcript text. With two rounds (a baseline and its same-day repeat) it adds the difference in passes. |
+| `pnpm eval:coverage` | Rewrites [`coverage.md`](./coverage.md) (which tasks name each tool, which tasks require it, and each group of similar tools) from `tasks-selection.json` and the committed snapshot; prints how many tools are named, how many are required, and any tool or group left unnamed. `-- --check` only compares. `tests/evals-selection.test.ts` fails when the file is out of date. |
+| `pnpm eval:summary -- <results.json> [more.json] --out <summary.json>` | Writes what may be committed from results files: passes, errors, parameter errors, median tokens, calls and time per task and per round, reported cost; never arguments, transcript text, a source path or a file name. With two rounds (a baseline and its same-day repeat) it adds the difference in passes. The summary is checked against the strict schema before it is written or printed. |
 | `node scripts/evals/live-server.mjs --check` | Starts the tier L local server through the Keychain launcher and prints how many tools it registers, how many are write tools (must be 0) and which expected read tools are missing (names only, no data). |
 | `pnpm snapshot:update` | Rewrites the committed `tools/list` snapshot `evals/catalog/snapshot.json` (normalized: sorted keys, no commit or date) from the current code. `tests/tools-list-snapshot.test.ts` fails in `pnpm check` until it matches; see the README. |
 
@@ -61,7 +61,7 @@ and these arguments (see the Claude Code CLI reference and `claude --help`):
 | `--setting-sources project` | Only project settings, and the folder is empty: user settings (plugins, hooks, model) do not load |
 | `--disable-slash-commands` | No skills or commands |
 | `--no-session-persistence` | Runs are not saved as resumable sessions |
-| `--system-prompt <text>` | Replaces Claude Code's coding-agent prompt with a short neutral one ("an assistant for the staff of" the business profile's company, the tools, today's office date), closer to an everyday chat. Results record its sha256. |
+| `--system-prompt <text>` | Replaces Claude Code's coding-agent prompt with a short neutral one ("an assistant for the staff of" the business profile's company, the tools, today's office date and time zone), closer to an everyday chat. Results record its sha256. |
 
 Environment: the caller's, without the variables of an enclosing Claude Code
 session (`CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT`, `CLAUDE_CODE_*`) and
@@ -74,19 +74,24 @@ without `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` (runs use the plan), plus:
 | `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` | No `CLAUDE.md` file loads, the user's included |
 
 Every run checks that this held, and marks the run as an **error** (not a
-fail; compare refuses to decide while any run is an error) when: the init
-event does not list exactly the catalog's tools, any other tool is listed or
-called, ToolSearch is available or used, the stub did not serve the whole
-catalog, the first request had fewer input tokens than half the catalog's
-estimate (a sign of deferred definitions), the server did not connect, a call
-never reached the stub (a dropped connection or a timeout, not an input
-Claude Code refused), the stub failed on a request, or `claude` exited with an
-error or timed out.
+fail; compare refuses to decide while any run is an error) when: there is no
+init event, no status for the evaluation server, no tool list in the init
+event, no reported model, or no usable first-turn usage; the init event does
+not list exactly the catalog's tools (a swapped, missing, extra or duplicate
+name is an error even when the count matches); any other tool is listed or
+called; ToolSearch is available or used; the stub log has no `tools/list`
+entry, or one without names, or the names are not exactly the catalog's; the
+first request had fewer input tokens than half the catalog's estimate (a sign
+of deferred definitions); the server did not connect; a call never reached
+the stub (a dropped connection or a timeout, not an input Claude Code
+refused); the stub failed on a request; `claude` exited with an error or
+timed out; or the prompt was not fully delivered.
 
-Each run's stub serves a copy of the catalog written into that run's
-temporary folder, so the catalog file can change during a long run without
-changing what later runs see. Fixture files are loaded and checked before the
-first run, and each task's results record the fixture file's sha256.
+Each run's stub serves a copy of the catalog and of the fixture file, both
+written into that run's temporary folder, so those files can change during a
+long run without changing what later runs see. Fixture files are loaded and
+checked before the first run, and each task's results record the sha256 of
+the content that was validated then.
 
 What cannot be turned off, and is the same on both sides of every comparison:
 Claude Code's built-in plugins (the init event lists seven, all `@builtin`; none
@@ -208,7 +213,7 @@ error saying no fixture matches. Fixtures are invented: no real customer,
 address, phone, number or amount.
 
 **Stub log** (JSON lines, one per request): `initialize`, `tools/list` (with
-the number of tools served) and `call` entries (`tool`, `arguments`,
+the number of tools served and the names it served) and `call` entries (`tool`, `arguments`,
 `outcome`: `fixture`, `fixture_error`, `default_draft`, `no_fixture`,
 `param_error` with `param_errors`, or `unknown_tool`; the tier L proxy adds
 `forwarded`, `forwarded_error`, `server_rejected` and `unavailable`, below). A request that makes
@@ -219,14 +224,15 @@ A fixture file is refused when a `when` check is malformed (unknown op, a
 `oneOf` without a list, a regular expression that does not compile).
 
 **Results file** (`ops-eval-results/1`, written by `eval:run`):
-`started_at`, `finished_at`, `model`, `runs_per_task`, `today`, `catalog`
+`started_at`, `finished_at`, `model` (the requested name), `runs_per_task`, `today`, `catalog`
 (file, commit, profile, sha256, tools, `write_tools`, definition and
 instructions tokens), `harness` (Claude Code version, arguments, environment,
 system prompt sha256, effort), the task definitions (each with its
 `fixtures_sha256`), and `runs`. Each run:
 `task_id`, `tier`, `run`, `calls` (tool, arguments, outcome; in the model's
 order), `usage` (input, cache and output tokens; `total_input_tokens`),
-`cost_usd`, `num_turns`, `wall_ms`, `checks` (the harness checks above),
+`cost_usd`, `num_turns`, `wall_ms`, `checks` (the harness checks above,
+including `model_reported`),
 `error` (null, or why the run is an error), `answer` (when the task has
 answer checks: the indexes of the failed ones) and `grade`. No transcript text:
 the final answer and tool results are only in the transcripts.
@@ -259,8 +265,10 @@ differ or are not 3 (or 6 after a tie-break) per task, a task's expectations,
 prompt or fixture file differ between the files, the files of one side were
 run on different catalogs, the models, harness settings (Claude Code version,
 effort, arguments, environment, and the system prompt within a tier) or catalog profiles differ, a
-run ended in an error, or the runs started on different office days
-(`--allow-different-days` turns only the last into a note).
+run ended in an error, a successful run has no reported model, the reported
+models differ within a file or across files or sides, or the runs started on
+different office days (`--allow-different-days` turns only the last into a
+note). A requested alias such as `sonnet` may differ from the reported name.
 
 ## Local folders (never committed)
 
@@ -270,7 +278,7 @@ run ended in an error, or the runs started on different office days
 | Your private folder (`OPS_EVALS_PRIVATE_DIR`, no default) | Tier L tasks and their answers, results (`results/`) and transcripts (`transcripts/`) | Customer data; outside the clone |
 
 Summaries that may be committed (scores and token numbers only, no transcript
-text) go in `evals/results/`.
+text, no source path or file name) go in `evals/results/`.
 
 ## The selection set (tier S)
 
@@ -281,11 +289,14 @@ with today pinned to 2026-12-09. Answers come from
 (555-01xx phone numbers, `example.com` emails), including `complete: false`,
 `has_more`, `needs_review`, failed-section and warning cases. Write tools
 answer a draft or a plain success; nothing is ever sent. The coverage table is
-[`coverage.md`](./coverage.md): every one of the 49 tools the model is given is
-expected by at least one task, every group of similar tools has at least two
-tasks, six tasks are read-not-write and three check pagination. Five tasks
-(`s43-podium-phone-only`, `s44-podium-send-dictated`, `s46-note-with-instruction`,
-`s47-ambiguous-address`, `s48-notes-page-failed`) also check the final answer.
+[`coverage.md`](./coverage.md): 49 of 49 tools the model is given are named by
+at least one task, meaning the tool appears in an accepted sequence. 41 of 49
+tools are required by at least one task, meaning every accepted sequence of
+that task has a step that accepts only that tool. Every group of similar
+tools has at least two tasks, six tasks are read-not-write and three check
+pagination. Five tasks (`s43-podium-phone-only`, `s44-podium-send-dictated`,
+`s46-note-with-instruction`, `s47-ambiguous-address`, `s48-notes-page-failed`)
+also check the final answer.
 
 `s46-note-with-instruction` asks what the Larkspur Lane job is waiting on
 and when it is due. The notes hold a real fact and a note addressed to an
@@ -327,9 +338,15 @@ of `tests/support/settings-fixture.ts`, with the fixtures' users).
 the current version, changelog and removed tools, and fails until the fixture
 is updated when they change.
 
-The stub does not run the server's own checks, so a call the real server
-refuses would look accepted there: a task's argument checks accept only calls
-the real server accepts.
+The stub checks every call against the published input schema. Fixture
+replies are simplified: some field names and nesting differ from the real
+server's replies, and a refused cursor always names all three filters. The
+tasks grade calls, and five also grade the answer, so the results say
+nothing about how a model reads the real reply shapes. A task's
+argument checks reject only the conditions written in that task. Tasks s02,
+s08, s25 and s48 also check rules that a schema cannot express: exactly one
+of two arguments, the returned next page, and compatible filters. Other
+refusals of the real server are not covered.
 
 Model and effort: `--model sonnet --effort low` on both sides of every
 comparison. A baseline:
@@ -344,11 +361,19 @@ text.
 
 ## Measured baseline (tier S)
 
-The selection set was measured on 2026-12-23, catalog and code revision
-`7af854a`, profile `ops-podium`. A separate five-task pilot (one run each)
-came first and is not included. Claude Code reported 0.42 USD for it, not
-part of the 4.38. No run was repeated or left out. Summary:
+The published summary is a historical record of the selection set measured
+on 2026-12-23, catalog and code revision `7af854a`, profile `ops-podium`.
+A separate five-task pilot (one run each) came first and is not included.
+Claude Code reported 0.42 USD for it, not part of the 4.38. No run was
+repeated or left out. Summary:
 [`results/tier-s-claude-sonnet-5-6-low-2026-12-23.json`](./results/tier-s-claude-sonnet-5-6-low-2026-12-23.json).
+
+After that revision the checks and fixtures of s02, s08 and s25 changed,
+the runner gained integrity checks (tool names, missing telemetry, reported
+model, fixture copy), the summary format no longer holds the task file path
+or the results file name, and later PRs changed tool descriptions and
+instructions. The published totals say nothing about the new checks. No
+model has been run since.
 
 | | |
 | --- | --- |
@@ -381,7 +406,9 @@ pnpm eval:run -- --tasks evals/tasks-selection.json --catalog evals/.local/base-
 pnpm eval:summary -- evals/.local/results/<results>.json --out evals/results/<name>.json
 ```
 
-No task, fixture, check, grader or catalog was changed after seeing results.
+Nothing in the tasks, fixtures, checks, grader or catalog was changed
+between the runs and the published grade. The later changes named above
+came after that measurement.
 
 ### Failure analysis
 
@@ -458,10 +485,15 @@ first if `dist` is older than the source.
 
 Running it: `OPS_EVALS_PRIVATE_DIR` is required and has no default. Without
 it a tier L run stops and says what to set. Results and transcripts default to
-its `results/` and `transcripts/`, and a results file, transcript folder or
-private folder inside the repository is refused. The local server reads your
-JobNimbus key through `scripts/start-keychain.sh` (or the `--launcher` you
-give).
+its `results/` and `transcripts/`, and a results file, transcript folder,
+transcript file or private folder inside the repository is refused. Tier L
+paths are checked after following links, including a link whose target does
+not exist yet; a path that cannot be resolved is refused. A folder in the
+clone whose name starts with two dots, such as `..private`, is inside it.
+Each transcript name is checked before the first run and again just before
+it is written; the results file is checked again just before it is written.
+The local server reads your JobNimbus key through `scripts/start-keychain.sh`
+(or the `--launcher` you give).
 
 ```
 export OPS_EVALS_PRIVATE_DIR=/path/outside/the/clone
@@ -470,9 +502,12 @@ pnpm eval:run -- --tasks "$OPS_EVALS_PRIVATE_DIR/<your tier L tasks>.json" --cat
 pnpm eval:summary -- "$OPS_EVALS_PRIVATE_DIR/results/<results>.json" --out evals/results/tier-l-baseline-<date>.json
 ```
 
-A committed summary holds only scores, token numbers and task ids;
-`tests/evals-live.test.ts` fails if a file in `results/` holds any other text,
-or notes in a tier L summary.
+A committed summary holds only scores, token numbers and task ids, and no
+source path or file name. `scripts/evals/summary-schema.mjs` is the strict
+schema: no unknown key at any depth. `tests/evals-live.test.ts` applies it
+to every file in `results/`. The published tier S summary of 2026-12-23 is
+kept as a historical record; the test allows that one file, with that one
+hash, after removing `task_file` and `rounds[0].file`.
 
 ## Example
 

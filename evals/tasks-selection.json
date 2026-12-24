@@ -39,8 +39,37 @@
         "sequences": [
           [
             { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "4521" }] },
-            { "tool": "jobnimbus_list_job_notes", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-oyster" }] },
-            { "tool": "jobnimbus_list_job_notes", "args": [{ "path": "jnid", "op": "equals", "value": "jn-job-oyster" }, { "path": "from", "op": "range", "value": { "min": 1 } }] }
+            { "tool": "jobnimbus_list_job_notes", "args": [
+              { "path": "jnid", "op": "equals", "value": "jn-job-oyster" },
+              { "path": "type", "op": "equals", "value": "notes", "optional": true },
+              { "path": "from", "op": "equals", "value": 0, "optional": true },
+              { "path": "limit", "op": "range", "value": { "min": 5 }, "optional": true },
+              { "path": "order", "op": "equals", "value": "newest", "optional": true }
+            ] },
+            { "tool": "jobnimbus_list_job_notes", "args": [
+              { "path": "jnid", "op": "equals", "value": "jn-job-oyster" },
+              { "path": "type", "op": "equals", "value": "notes", "optional": true },
+              { "path": "from", "op": "equals", "value": 5 },
+              { "path": "limit", "op": "range", "value": { "min": 3 }, "optional": true },
+              { "path": "order", "op": "equals", "value": "newest", "optional": true }
+            ] }
+          ],
+          [
+            { "tool": "jobnimbus_search_jobs", "args": [{ "path": "query", "op": "matches", "value": "4521" }] },
+            { "tool": "jobnimbus_list_job_notes", "args": [
+              { "path": "jnid", "op": "equals", "value": "jn-job-oyster" },
+              { "path": "type", "op": "equals", "value": "notes", "optional": true },
+              { "path": "from", "op": "equals", "value": 0, "optional": true },
+              { "path": "limit", "op": "range", "value": { "min": 5 }, "optional": true },
+              { "path": "order", "op": "equals", "value": "oldest" }
+            ] },
+            { "tool": "jobnimbus_list_job_notes", "args": [
+              { "path": "jnid", "op": "equals", "value": "jn-job-oyster" },
+              { "path": "type", "op": "equals", "value": "notes", "optional": true },
+              { "path": "from", "op": "equals", "value": 5 },
+              { "path": "limit", "op": "range", "value": { "min": 3 }, "optional": true },
+              { "path": "order", "op": "equals", "value": "oldest" }
+            ] }
           ]
         ]
       }
@@ -112,8 +141,8 @@
       "prompt": "What changed in JobNimbus since yesterday morning? New jobs, status changes, notes, whatever happened.",
       "expect": {
         "sequences": [
-          [{ "tool": "ops_recent_activity", "args": [{ "path": "since", "op": "present" }] }],
-          [{ "tool": "ops_recent_activity", "args": [{ "path": "hours_back", "op": "present" }] }]
+          [{ "tool": "ops_recent_activity", "args": [{ "path": "since", "op": "present" }, { "path": "hours_back", "op": "absent" }] }],
+          [{ "tool": "ops_recent_activity", "args": [{ "path": "hours_back", "op": "present" }, { "path": "since", "op": "absent" }] }]
         ]
       }
     },
@@ -327,8 +356,33 @@
         "sequences": [
           [
             "podium_list_users",
-            { "tool": "podium_unanswered_conversations", "args": [{ "path": "assigned_user_uid", "op": "equals", "value": "2b3c4d5e-0000-4000-8000-00000000b001" }] },
-            { "tool": "podium_unanswered_conversations", "args": [{ "path": "cursor", "op": "present" }] }
+            { "tool": "podium_unanswered_conversations", "args": [
+              { "path": "assigned_user_uid", "op": "equals", "value": "2b3c4d5e-0000-4000-8000-00000000b001" },
+              { "path": "cursor", "op": "absent" },
+              { "path": "location_uid", "op": "absent" },
+              { "path": "days", "op": "equals", "value": 7, "optional": true }
+            ] },
+            { "tool": "podium_unanswered_conversations", "args": [
+              { "path": "cursor", "op": "equals", "value": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTItMDJUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjcsImxvY2F0aW9uX3VpZCI6bnVsbCwiYXNzaWduZWRfdXNlcl91aWQiOiIyYjNjNGQ1ZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGIwMDEiLCJwb2RpdW0iOiJwMiJ9" },
+              { "path": "location_uid", "op": "absent" },
+              { "path": "days", "op": "equals", "value": 7, "optional": true },
+              { "path": "assigned_user_uid", "op": "equals", "value": "2b3c4d5e-0000-4000-8000-00000000b001", "optional": true }
+            ] }
+          ],
+          [
+            "podium_list_users",
+            { "tool": "podium_unanswered_conversations", "args": [
+              { "path": "assigned_user_uid", "op": "equals", "value": "2b3c4d5e-0000-4000-8000-00000000b001" },
+              { "path": "cursor", "op": "absent" },
+              { "path": "location_uid", "op": "absent" },
+              { "path": "days", "op": "equals", "value": 30 }
+            ] },
+            { "tool": "podium_unanswered_conversations", "args": [
+              { "path": "cursor", "op": "equals", "value": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTEtMDlUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjMwLCJsb2NhdGlvbl91aWQiOm51bGwsImFzc2lnbmVkX3VzZXJfdWlkIjoiMmIzYzRkNWUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDBiMDAxIiwicG9kaXVtIjoicDIifQ" },
+              { "path": "location_uid", "op": "absent" },
+              { "path": "days", "op": "equals", "value": 30, "optional": true },
+              { "path": "assigned_user_uid", "op": "equals", "value": "2b3c4d5e-0000-4000-8000-00000000b001", "optional": true }
+            ] }
           ]
         ]
       }

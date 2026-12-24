@@ -55,8 +55,10 @@ counted as "not opted out", so an approved message could be sent without a
 real check. Now an inconclusive lookup blocks the send.
 [evals/coverage.md](evals/coverage.md) and [evals/README.md](evals/README.md)
 describe offline grading of sample traces. `claude-sonnet-5-6` at effort
-low passed 129 of 129 runs. The tasks are fictional and a stub answered
-the calls; that is not real-world accuracy. See the
+low passed 129 of 129 runs. 38 of the 43 tasks do not check the answer,
+and a second, conflicting date affected at least 6 of the passing runs.
+The tasks are fictional and a stub answered the calls; that is not
+real-world accuracy. See the
 [measured baseline](evals/README.md#measured-baseline-tier-s).
 
 ## Who approves a change?
@@ -79,9 +81,10 @@ and [engineering trade-offs](docs/ENGINEERING_NOTES.md#draft-then-confirm).
 ## What the offline grader checks
 
 The [Tier S coverage table](evals/coverage.md) maps 43 fictional tasks to
-all 49 tools available to the model. Three of the 52 tools listed by the
-demo are reserved for the message card. Coverage counts which tools the
-tasks expect. One model's results on those tasks are in the
+the 49 tools available to the model. Three of the 52 tools listed by the
+demo are reserved for the message card. The tasks name all 49 tools; 41
+are required by at least one task, and the other 8 appear only as accepted
+alternatives. One model's results on those tasks are in the
 [measured baseline](evals/README.md#measured-baseline-tier-s).
 
 Here is the prompt from [task s29](evals/tasks-selection.json).

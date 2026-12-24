@@ -112,10 +112,12 @@ describe("business rules from the profile", () => {
 });
 
 describe("office time zone outside src", () => {
-  it.each(["scripts/evals/run.mjs", "scripts/evals/compare.mjs"])("%s uses the profile's time zone", (file) => {
+  // tests/evals-run.test.ts and tests/evals-compare.test.ts check the behavior with another profile.
+  it.each(["scripts/evals/run.mjs", "scripts/evals/compare.mjs"])("%s imports the profile's time zone and copies no company value", (file) => {
     const source = readFileSync(join(ROOT, file), "utf8");
-    const match = /const OFFICE_TIME_ZONE = "([^"]+)";/.exec(source);
-    expect(match?.[1]).toBe(OFFICE_TIME_ZONE);
+    expect(source).toMatch(/import \{[^}]*\bOFFICE_TIME_ZONE\b[^}]*\} from "\.\.\/\.\.\/src\/business\/profile\.ts";/);
+    expect(source).not.toContain(OFFICE_TIME_ZONE);
+    expect(source).not.toContain(COMPANY.name);
   });
 });
 

@@ -35,7 +35,7 @@
     "eval:catalog": "tsx scripts/evals/catalog.mjs",
     "eval:size": "tsx scripts/evals/catalog-size.mjs",
     "eval:run": "tsx scripts/evals/run.mjs",
-    "eval:compare": "node scripts/evals/compare.mjs",
+    "eval:compare": "tsx scripts/evals/compare.mjs",
     "eval:coverage": "node scripts/evals/coverage.mjs",
     "eval:summary": "node scripts/evals/summary.mjs",
     "snapshot:update": "tsx scripts/evals/snapshot.mjs"
