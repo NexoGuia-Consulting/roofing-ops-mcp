@@ -20,7 +20,7 @@ export function words(value: string): string[] {
   const plain = /^[\x00-\x7f]*$/.test(lower) ? lower : lower.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
   return plain.replace(/['’`]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
 }
-const canonical = (word: string) => CANONICAL[word] ?? word;
+export const canonical = (word: string) => CANONICAL[word] ?? word;
 
 /** Street types, directions and unit words: they do not say which street it is. */
 export const STREET_TYPES = new Set([...Object.keys(CANONICAL), ...Object.values(CANONICAL), "way", "loop", "run", "unit", "apt"]);

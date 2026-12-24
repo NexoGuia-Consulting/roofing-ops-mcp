@@ -4,7 +4,7 @@
  */
 
 import {
-  STREET_TYPES, isHouseNumber, leadingHouseNumber, wordMatcher, words,
+  STREET_TYPES, canonical, isHouseNumber, leadingHouseNumber, wordMatcher, words,
   type SplitWords,
 } from "./text-match.js";
 
@@ -33,9 +33,7 @@ const STATE = new RegExp(
 const COUNTRY = /(?:united states of america|united states|u\.s\.a\.?|usa|u\.s\.?|us)\.?$/i;
 const ZIP = /(\d{5})(?:\s*[-\u2013]\s*(\d{4}))?$/;
 const UNIT = new Set(["unit", "apt", "suite", "ste"]);
-const CITY_FORM: Record<string, string> = {
-  saint: "st", mount: "mt", fort: "ft", north: "n", south: "s", east: "e", west: "w",
-};
+const CITY_FORM: Record<string, string> = { fort: "ft" };
 const DIRECTION = new Set(["north", "south", "east", "west", "mount", "saint"]);
 
 export type FullAddress = {
@@ -154,7 +152,7 @@ export function readFullAddress(query: string): FullAddress | null {
   };
 }
 
-const cityKey = (value: string) => words(value).map((word) => CITY_FORM[word] ?? word).join("");
+const cityKey = (value: string) => words(value).map((word) => CITY_FORM[word] ?? canonical(word)).join("");
 
 /** Saint/St, Mount/Mt, North/N and Fort/Ft count as the same city. */
 function sameCity(a: string, b: string): boolean {
@@ -169,9 +167,19 @@ function endsWithCity(before: string, city: string): boolean {
   return sameCity(beforeWords.slice(-cityWords.length).join(" "), city);
 }
 
+/** "5 Main St, Port Washington": the words read as a state are the end of the row's city. */
+export function stateIsCity(address: FullAddress, row: AddressRow): boolean {
+  return Boolean(address.state && row.city.trim()
+    && endsWithCity(`${address.before} ${address.stateWords.join(" ")}`, row.city)
+    && !endsWithCity(address.before, row.city)
+    && !(address.city && sameCity(address.city, row.city)));
+}
+
 function cityNamed(address: FullAddress, row: AddressRow): boolean {
-  if (address.city) return sameCity(address.city, row.city);
-  return endsWithCity(address.before, row.city);
+  if (address.city) {
+    return sameCity(address.city, row.city) || Boolean(address.state && sameCity(`${address.city} ${address.stateWords.join(" ")}`, row.city));
+  }
+  return endsWithCity(address.before, row.city) || stateIsCity(address, row);
 }
 
 function dropCityWords(before: string, city: string): string {
@@ -182,7 +190,11 @@ function dropCityWords(before: string, city: string): string {
 
 function streetAndPeople(address: FullAddress, row: AddressRow): { people: string[]; street: string } {
   let text = address.before;
-  if (cityNamed(address, row)) text = address.city ? withoutCityText(address.before, address.city) : dropCityWords(address.before, row.city);
+  if (cityNamed(address, row)) {
+    text = stateIsCity(address, row)
+      ? dropCityWords(`${address.before} ${address.stateWords.join(" ")}`, row.city)
+      : address.city ? withoutCityText(address.before, address.city) : dropCityWords(address.before, row.city);
+  }
   if (leadingHouseNumber(text)) return { people: [], street: text };
   const list = words(text);
   const digit = list.findIndex((word) => /\d/.test(word));
@@ -191,7 +203,7 @@ function streetAndPeople(address: FullAddress, row: AddressRow): { people: strin
 }
 
 function stateAgrees(address: FullAddress, row: AddressRow): boolean {
-  if (!address.state) return true;
+  if (!address.state || stateIsCity(address, row)) return true;
   const recorded = row.state.trim();
   if (!recorded) return true;
   return stateCode(recorded) === address.state;
@@ -207,13 +219,18 @@ function lastCityWord(address: FullAddress, row: AddressRow): boolean {
   return !row.street.some((line) => words(line).includes(last));
 }
 
-/** The query named this row's state: a comma, a read city or the row's city, and not the Washington exception. */
+function cityOnStreet(row: AddressRow, split: SplitWords): boolean {
+  const street = new Set(row.street.flatMap((line) => split(line).all));
+  return words(row.city).every((word) => street.has(word) || split(word).all.some((form) => street.has(form)));
+}
+
+/** The query named this row's state, and those words are not the end of its city ("Port Washington") or street ("Old Savannah Ct"). */
 export function stated(address: FullAddress, row: AddressRow, split: SplitWords): boolean {
   if (!address.state) return false;
   const named = cityNamed(address, row);
   if (!address.comma && !address.city && !named && !lastCityWord(address, row)) return false;
-  if (named) return true;
-  if (row.city.trim() && sameCity(address.stateWords.join(" "), row.city)) return false;
+  if (stateIsCity(address, row)) return false;
+  if (named && (address.comma || address.city || !cityOnStreet(row, split))) return true;
   const street = new Set(row.street.flatMap((line) => split(line).all));
   const prior = new Set(split(address.before).all);
   const inStreet = address.stateWords.every((word) => street.has(word) || split(word).all.some((form) => street.has(form)));

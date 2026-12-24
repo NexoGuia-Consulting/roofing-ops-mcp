@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { JobNimbusApiError } from "./errors.js";
 import {
-  hangingDirection, partsForStreet, partsMatch, readFullAddress, stated, streetOnRow, streetText,
+  hangingDirection, partsForStreet, partsMatch, readFullAddress, stateIsCity, stated, streetOnRow, streetText,
   type AddressRow, type FullAddress,
 } from "./full-address.js";
 import { scanAll } from "./jobs-by-status.js";
@@ -283,7 +283,7 @@ export async function searchJobs(
         if (!streetOnRow(address, view, split)) return today;
         if (stated(address, view, split)) return partsMatch(address, view, split);
         if (!address.state) return today || partsMatch(address, view, split);
-        return today || (Boolean(plainMatch?.(haystack(row))) && streetHouse(street));
+        return today || (stateIsCity(address, view) && partsMatch(address, view, split)) || (Boolean(plainMatch?.(haystack(row))) && streetHouse(street));
       }).sort((a, b) => updated(b) - updated(a));
       jobs = { rows: found.slice(from, from + limit), total: found.length };
       matchMode = "partial_words";

@@ -1038,4 +1038,38 @@ describe("full address search", () => {
     expect(closeOh.ids).toEqual(["sample"]);
     expect(closeOh.result.match_mode).toBe("approximate");
   });
+
+  it.each(FIELDS)("keeps a city that ends in a state name, a court street and city abbreviations with field=%s", async (field) => {
+    const port = home("port", "5 Main St", { city: "Port Washington", state_text: "NY", zip: "00140" });
+    const fort = home("fort", "5 Main St", { city: "Fort Washington", state_text: "MD", zip: "00141" });
+    const westNy = home("west-ny", "5 Main St", { city: "West New York", state_text: "NJ", zip: "00142" });
+    const savannah = home("savannah", "5 Old Savannah Court", { city: "Savannah", state_text: "GA", zip: "00143" });
+    const lower = home("lower", "5 Lower Savannah Court", { city: "Savannah", state_text: "GA", zip: "00143" });
+    const maple = home("maple", "5 Maple Hollow Court", { city: "Maple Hollow", state_text: "OH", zip: "00100" });
+    const louisCt = home("louis-ct", "5 Saint Louis Court", { city: "Saint Louis", state_text: "MO", zip: "00120" });
+    const dana = home("dana", "5 Camden Dr", { city: "Dana Point", state_text: "CA", zip: "00144" });
+    const hilton = home("hilton", "5 School Rd", { city: "Hilton Head Island", state_text: "SC", zip: "00145" });
+    const heronCt = home("heron-ct", "5 Heron Point Court", { city: "Sampleville", state_text: "OH" });
+    const both = async (query: string, rows: unknown[], ids: string[], mode: "partial_words" | "approximate" = "partial_words") => {
+      const found = await run(query, rows, field);
+      expect(found.ids, query).toEqual(ids);
+      expect(found.result.match_mode, query).toBe(ids.length ? mode : "partial_words");
+    };
+    await both("5 Main St, Port Washington", [port], ["port"]);
+    await both("5 Main St Port Washington", [port], ["port"]);
+    await both("5 Main St, Fort Washington", [fort], ["fort"]);
+    await both("5 Main St, Ft Washington", [fort], ["fort"]);
+    await both("5 Main St, West New York", [westNy], ["west-ny"]);
+    await both("5 Main St, Port Washington 00140", [port], ["port"]);
+    await both("5 Main St, Port Washington, NY", [port], ["port"]);
+    await both("5 Main St, Port Washington, OH", [port], []);
+    await both("5 Old Savannah Ct", [savannah], ["savannah"]);
+    await both("5 Maple Hollow Ct", [maple], ["maple"]);
+    await both("5 St Louis Ct", [louisCt], ["louis-ct"]);
+    await both("5 Lowre Savannah Ct", [lower], ["lower"], "approximate");
+    await both("5 Heron Point Sampleville CT", [heronCt], []);
+    await both("5 Savannah Ct Savannah CT", [savannah], []);
+    await both("5 Camden Dr, Dana Pt, CA", [dana], ["dana"]);
+    await both("5 School Rd, Hilton Head Is, SC", [hilton], ["hilton"]);
+  });
 });
