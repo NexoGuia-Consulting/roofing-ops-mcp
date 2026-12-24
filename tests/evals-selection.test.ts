@@ -8,10 +8,14 @@ import { createStub, loadFixtures } from "../scripts/evals/stub-server.mjs";
 import { SERVER_NAME, SERVER_VERSION, removedToolsFor, whatsNew } from "../src/changelog.js";
 import { enterDemoMode } from "../src/demo/index.js";
 import type { JobNimbusClient } from "../src/jobnimbus/client.js";
+import { estimateFollowups } from "../src/jobnimbus/estimate-followups.js";
 import { findContacts } from "../src/jobnimbus/find-contacts.js";
 import { findJobNimbusCustomer } from "../src/jobnimbus/customer-lookup.js";
+import { findTasks } from "../src/jobnimbus/find-tasks.js";
+import { jobsByStatus } from "../src/jobnimbus/jobs-by-status.js";
 import { listProducts } from "../src/jobnimbus/finance.js";
 import { searchJobs } from "../src/jobnimbus/search-jobs.js";
+import { SETTINGS } from "./support/settings-fixture.js";
 import { customer360 } from "../src/podium/customer-360.js";
 import { normalizePhone, type PodiumClient } from "../src/podium/client.js";
 import { MissingResourceError } from "../src/podium/errors.js";
@@ -2074,19 +2078,19 @@ const JN_CONTACTS = [
 ];
 
 const JN_JOBS = [
-  { jnid: "jn-job-gullwing", number: "9101", name: "Pat Example - Reroof", address_line1: "12 Gullwing Court", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-pat", type: "contact" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep_name: "Terry Tester", date_updated: unix("2026-12-07T21:40:00Z"), source: 1, source_name: "Referral" },
-  { jnid: "jn-job-oyster", number: "4521", name: "Lee Sample - Repair", address_line1: "7 Oyster Point Lane", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-lee", type: "contact" }, status_name: "Invoiced", record_type_name: "Service", sales_rep_name: "Jamie Demo", date_updated: unix("2026-11-30T15:00:00Z"), source: 1, source_name: "Referral" },
-  { jnid: "jn-job-tidewater", number: "9140", name: "Dana Mock - Reroof", address_line1: "230 Tidewater Drive", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-dana", type: "contact" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep_name: "Terry Tester", date_updated: unix("2026-12-05T19:20:00Z"), source: 1, source_name: "Referral" },
-  { jnid: "jn-job-heron", number: "9122", name: "Avery Sample - Reroof", address_line1: "5 Heron Point Road", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-avery", type: "contact" }, status_name: "Signed Contract", record_type_name: "Retail", sales_rep_name: "Jamie Demo", date_updated: unix("2026-12-08T20:12:00Z"), source: 2, source_name: "Website" },
-  { jnid: "jn-job-marsh", number: "9087", name: "Sam Placeholder - Reroof", address_line1: "18 Marsh View Drive", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-sam", type: "contact" }, status_name: "Job Completed", record_type_name: "Retail", sales_rep_name: "Jamie Demo", date_updated: unix("2026-12-03T14:00:00Z"), source: 1, source_name: "Referral" },
-  { jnid: "jn-job-larkspur", number: "9171", name: "Blair Placeholder - Reroof", address_line1: "42 Larkspur Lane", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-blair", type: "contact" }, status_name: "Signed Contract", record_type_name: "Retail", sales_rep_name: "Jamie Demo", date_updated: 1795183200, source: 1, source_name: "Referral" },
-  { jnid: "jn-job-cedar118", number: "9183", name: "Harper Mock - Reroof", address_line1: "118 Cedar Bluff Road", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-harper", type: "contact" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep_name: "Jamie Demo", date_updated: 1795442400, source: 1, source_name: "Referral" },
-  { jnid: "jn-job-cedar164", number: "9186", name: "Quinn Sample - Reroof", address_line1: "164 Cedar Bluff Road", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-quinn", type: "contact" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep_name: "Jamie Demo", date_updated: 1795701600, source: 1, source_name: "Referral" },
-  { jnid: "jn-job-willow", number: "9192", name: "Eden Fictional - Repair", address_line1: "9 Willow Bend Road", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-eden", type: "contact" }, status_name: "Job Scheduled", record_type_name: "Retail", sales_rep_name: "Jamie Demo", date_updated: 1795123200, source: 1, source_name: "Referral" },
-  { jnid: "jn-job-r01", number: "9015", name: "Quinn Example - Reroof", address_line1: "3 Egret Lane", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-r01", type: "contact" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep_name: "Terry Tester", date_updated: 1792681200, source: 1, source_name: "Referral" },
-  { jnid: "jn-job-r02", number: "9032", name: "Reese Sample - Reroof", address_line1: "61 Kingfisher Road", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-r02", type: "contact" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep_name: "Jamie Demo", date_updated: 1793203200, source: 1, source_name: "Referral" },
-  { jnid: "jn-job-r03", number: "9048", name: "Skyler Demo - Reroof", address_line1: "14 Osprey Court", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-r03", type: "contact" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep_name: "Jamie Demo", date_updated: 1793732400, source: 1, source_name: "Referral" },
-  { jnid: "jn-job-d01", number: "9155", name: "Drew Example - Repair", address_line1: "18 Example Street", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-drew", type: "contact" }, status_name: "Lead", record_type_name: "Service", sales_rep_name: "Terry Tester", date_updated: unix("2026-12-01T15:00:00Z"), source: 2, source_name: "Website" },
+  { jnid: "jn-job-gullwing", number: "9101", name: "Pat Example - Reroof", address_line1: "12 Gullwing Court", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-pat", type: "contact", name: "Pat Example" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep: "usr-terry01", sales_rep_name: "Terry Tester", is_active: true, date_created: 1795150800, date_status_change: 1796014800, date_updated: unix("2026-12-07T21:40:00Z"), source: 1, source_name: "Referral" },
+  { jnid: "jn-job-oyster", number: "4521", name: "Lee Sample - Repair", address_line1: "7 Oyster Point Lane", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-lee", type: "contact", name: "Lee Sample" }, status_name: "Invoiced", record_type_name: "Service", sales_rep: "usr-jamie01", sales_rep_name: "Jamie Demo", is_active: true, date_created: 1788235200, date_status_change: 1796014800, date_updated: unix("2026-11-30T15:00:00Z"), source: 1, source_name: "Referral" },
+  { jnid: "jn-job-tidewater", number: "9140", name: "Dana Mock - Reroof", address_line1: "230 Tidewater Drive", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-dana", type: "contact", name: "Dana Mock" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep: "usr-terry01", sales_rep_name: "Terry Tester", is_active: true, date_created: 1795150800, date_status_change: 1796446800, date_updated: unix("2026-12-05T19:20:00Z"), source: 1, source_name: "Referral" },
+  { jnid: "jn-job-heron", number: "9122", name: "Avery Sample - Reroof", address_line1: "5 Heron Point Road", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-avery", type: "contact", name: "Avery Sample" }, status_name: "Signed Contract", record_type_name: "Retail", sales_rep: "usr-jamie01", sales_rep_name: "Jamie Demo", is_active: true, date_created: 1795150800, date_status_change: 1795755600, date_updated: unix("2026-12-08T20:12:00Z"), source: 2, source_name: "Website" },
+  { jnid: "jn-job-marsh", number: "9087", name: "Sam Placeholder - Reroof", address_line1: "18 Marsh View Drive", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-sam", type: "contact", name: "Sam Placeholder" }, status_name: "Job Completed", record_type_name: "Retail", sales_rep: "usr-jamie01", sales_rep_name: "Jamie Demo", is_active: true, date_created: 1791172800, date_status_change: 1796274000, date_updated: unix("2026-12-03T14:00:00Z"), source: 1, source_name: "Referral" },
+  { jnid: "jn-job-larkspur", number: "9171", name: "Blair Placeholder - Reroof", address_line1: "42 Larkspur Lane", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-blair", type: "contact", name: "Blair Placeholder" }, status_name: "Signed Contract", record_type_name: "Retail", sales_rep: "usr-jamie01", sales_rep_name: "Jamie Demo", is_active: true, date_created: 1794978000, date_status_change: 1794978000, date_updated: 1795183200, source: 1, source_name: "Referral" },
+  { jnid: "jn-job-cedar118", number: "9183", name: "Harper Mock - Reroof", address_line1: "118 Cedar Bluff Road", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-harper", type: "contact", name: "Harper Mock" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep: "usr-jamie01", sales_rep_name: "Jamie Demo", is_active: true, date_created: 1795323600, date_status_change: 1795323600, date_updated: 1795442400, source: 1, source_name: "Referral" },
+  { jnid: "jn-job-cedar164", number: "9186", name: "Quinn Sample - Reroof", address_line1: "164 Cedar Bluff Road", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-quinn", type: "contact", name: "Quinn Sample" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep: "usr-jamie01", sales_rep_name: "Jamie Demo", is_active: true, date_created: 1795582800, date_status_change: 1795582800, date_updated: 1795701600, source: 1, source_name: "Referral" },
+  { jnid: "jn-job-willow", number: "9192", name: "Eden Fictional - Repair", address_line1: "9 Willow Bend Road", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-eden", type: "contact", name: "Eden Fictional" }, status_name: "Job Scheduled", record_type_name: "Retail", sales_rep: "usr-jamie01", sales_rep_name: "Jamie Demo", is_active: true, date_created: 1790913600, date_status_change: 1790913600, date_updated: 1795123200, source: 1, source_name: "Referral" },
+  { jnid: "jn-job-r01", number: "9015", name: "Quinn Example - Reroof", address_line1: "3 Egret Lane", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-r01", type: "contact", name: "Quinn Example" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep: "usr-terry01", sales_rep_name: "Terry Tester", is_active: true, date_created: 1792040400, date_status_change: 1793250000, date_updated: 1792681200, source: 1, source_name: "Referral" },
+  { jnid: "jn-job-r02", number: "9032", name: "Reese Sample - Reroof", address_line1: "61 Kingfisher Road", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-r02", type: "contact", name: "Reese Sample" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep: "usr-jamie01", sales_rep_name: "Jamie Demo", is_active: true, date_created: 1792472400, date_status_change: 1793595600, date_updated: 1793203200, source: 1, source_name: "Referral" },
+  { jnid: "jn-job-r03", number: "9048", name: "Skyler Demo - Reroof", address_line1: "14 Osprey Court", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-r03", type: "contact", name: "Skyler Demo" }, status_name: "Estimate Sent", record_type_name: "Retail", sales_rep: "usr-jamie01", sales_rep_name: "Jamie Demo", is_active: true, date_created: 1793077200, date_status_change: 1793941200, date_updated: 1793732400, source: 1, source_name: "Referral" },
+  { jnid: "jn-job-d01", number: "9155", name: "Drew Example - Repair", address_line1: "18 Example Street", city: "Sampleville", state_text: "OH", zip: "00100", primary: { id: "jn-ct-drew", type: "contact", name: "Drew Example" }, status_name: "Lead", record_type_name: "Service", sales_rep: "usr-terry01", sales_rep_name: "Terry Tester", is_active: true, date_created: 1796101200, date_status_change: 1796101200, date_updated: unix("2026-12-01T15:00:00Z"), source: 2, source_name: "Website" },
 ];
 
 const PRODUCTS = Array.from({ length: 30 }, (_, index) => ({
@@ -2670,6 +2674,141 @@ function searchScan(path: string) {
   return Promise.resolve({ count: SEARCH_JOBS.length, results: SEARCH_JOBS.slice(from, from + size) });
 }
 
+const JN_USERS = {
+  users: [
+    { id: "usr-terry01", first_name: "Terry", last_name: "Tester", is_active: true },
+    { id: "usr-jamie01", first_name: "Jamie", last_name: "Demo", is_active: true },
+    { id: "usr-robin01", first_name: "Robin", last_name: "Sample", is_active: true },
+  ],
+};
+
+/** Pending tasks the fixtures already name. new01/new02 are create results, not world records. */
+const JN_TASKS = [
+  { jnid: "jn-task-order01", title: "Order materials", record_type_name: "Task", is_active: true, is_completed: false, date_start: 1796911200, owners: [{ id: "usr-terry01" }], related: [{ id: "jn-job-gullwing", type: "job", number: "9101", name: "Pat Example - Reroof" }], date_created: 1796014800 },
+  { jnid: "jn-task-gw02", title: "Follow up on estimate", record_type_name: "Follow-Up Call", is_active: true, is_completed: false, date_start: 1797087600, owners: [{ id: "usr-terry01" }], related: [{ id: "jn-job-gullwing", type: "job", number: "9101", name: "Pat Example - Reroof" }], date_created: 1796014800 },
+  { jnid: "jn-task-t02", title: "Estimate review", record_type_name: "Appointment", is_active: true, is_completed: false, date_start: 1797447600, owners: [{ id: "usr-terry01" }], related: [{ id: "jn-job-gullwing", type: "job", number: "9101", name: "Pat Example - Reroof" }], date_created: 1796014800 },
+  { jnid: "jn-task-t03", title: "Call supplier about flashing", record_type_name: "Task", is_active: true, is_completed: false, date_start: 1797516000, owners: [{ id: "usr-terry01" }], related: [{ id: "jn-job-gullwing", type: "job", number: "9101", name: "Pat Example - Reroof" }], date_created: 1796014800 },
+  { jnid: "jn-task-measure01", title: "Measure roof", record_type_name: "Task", is_active: true, is_completed: false, date_start: 1796994000, owners: [{ id: "usr-terry01" }], related: [{ id: "jn-job-tidewater", type: "job", number: "9140", name: "Dana Mock - Reroof" }], date_created: 1796446800 },
+  { jnid: "jn-task-measure02", title: "Measure roof", record_type_name: "Task", is_active: true, is_completed: false, date_start: 1796994000, owners: [], related: [{ id: "jn-job-tidewater", type: "job", number: "9140", name: "Dana Mock - Reroof" }], date_created: 1796446800 },
+  { jnid: "jn-task-heron01", title: "Schedule install", record_type_name: "Task", is_active: true, is_completed: false, date_start: 1797343200, owners: [{ id: "usr-jamie01" }], related: [{ id: "jn-job-heron", type: "job", number: "9122", name: "Avery Sample - Reroof" }], date_created: 1795755600 },
+  { jnid: "jn-task-t01", title: "Inspection", record_type_name: "Appointment", is_active: true, is_completed: false, date_start: 1797260400, owners: [{ id: "usr-terry01" }], related: [{ id: "jn-job-n01", type: "job", number: "9160", name: "Taylor Mock - Repair" }], date_created: unix("2026-12-08T18:10:00Z") },
+];
+
+const JN_ESTIMATES = [
+  { jnid: "jn-est-r01", number: "E-3210", is_active: true, status_name: "Sent", date_status_change: 1793250000, date_updated: 1793250000, related: [{ type: "job", id: "jn-job-r01" }] },
+  { jnid: "jn-est-gullwing", number: "E-3349", is_active: true, status_name: "Sent", date_status_change: 1796187600, date_updated: 1796187600, related: [{ type: "job", id: "jn-job-gullwing" }] },
+];
+
+const REPORT_JOBS = [
+  ...JN_JOBS,
+  { jnid: "jn-job-n01", number: "9160", name: "Taylor Mock - Repair", record_type_name: "Service", status_name: "Lead", is_active: true, date_created: unix("2026-12-08T18:10:00Z"), date_status_change: unix("2026-12-08T18:10:00Z"), date_updated: unix("2026-12-08T18:10:00Z"), primary: { id: "jn-ct-n01", type: "contact", name: "Taylor Mock" }, sales_rep_name: "Terry Tester" },
+];
+
+function pageOf(rows: unknown[], path: string) {
+  const query = new URLSearchParams(path.split("?")[1] ?? "");
+  const size = Number(query.get("size") ?? PAGE);
+  const from = Number(query.get("from") ?? 0);
+  return { count: rows.length, results: rows.slice(from, from + size) };
+}
+
+function jobsByStatusRead(path: string) {
+  if (path === "account/settings") return Promise.resolve(SETTINGS);
+  if (path.startsWith("jobs?")) {
+    const query = new URLSearchParams(path.split("?")[1]);
+    const filter = JSON.parse(query.get("filter") ?? "{}") as { must?: Array<Record<string, Record<string, unknown>>> };
+    const names = filter.must?.find((clause) => clause.terms && "status_name" in clause.terms)?.terms?.status_name as string[] | undefined;
+    const rows = REPORT_JOBS.filter((row) => row.is_active !== false && (!names || names.includes(String(row.status_name))));
+    return Promise.resolve(pageOf(rows, path));
+  }
+  if (path.startsWith("contacts?")) return Promise.resolve({ count: 0, results: [] });
+  throw new Error(`unexpected jobsByStatus path ${path}`);
+}
+
+function estimateFollowupsRead(path: string) {
+  if (path === "account/settings") return Promise.resolve(SETTINGS);
+  if (path.startsWith("jobs?")) {
+    const query = new URLSearchParams(path.split("?")[1]);
+    const filter = JSON.parse(query.get("filter") ?? "{}") as { must?: Array<Record<string, Record<string, unknown>>> };
+    const names = filter.must?.find((clause) => clause.terms && "status_name" in clause.terms)?.terms?.status_name as string[] | undefined;
+    const ids = filter.must?.find((clause) => clause.terms && "jnid" in clause.terms)?.terms?.jnid as string[] | undefined;
+    const rows = REPORT_JOBS.filter((row) => row.is_active !== false
+      && (!names || names.includes(String(row.status_name)))
+      && (!ids || ids.includes(row.jnid)));
+    return Promise.resolve(pageOf(rows, path));
+  }
+  if (path.startsWith("v2/estimates?")) {
+    const query = new URLSearchParams(path.split("?")[1]);
+    const filter = JSON.parse(query.get("filter") ?? "{}") as { must?: Array<Record<string, Record<string, unknown>>> };
+    const related = filter.must?.find((clause) => clause.terms && "related.id" in clause.terms)?.terms?.["related.id"] as string[] | undefined;
+    const sentOnly = filter.must?.some((clause) => clause.terms && Array.isArray(clause.terms.status_name) && (clause.terms.status_name as string[]).includes("Sent"));
+    const rows = JN_ESTIMATES.filter((row) => (!sentOnly || row.status_name === "Sent")
+      && (!related || row.related.some((ref) => related.includes(ref.id))));
+    return Promise.resolve(pageOf(rows, path));
+  }
+  throw new Error(`unexpected estimateFollowups path ${path}`);
+}
+
+function findTasksRead(path: string) {
+  if (path === "account/users") return Promise.resolve(JN_USERS);
+  if (path === "account/settings") return Promise.resolve(SETTINGS);
+  if (path.startsWith("tasks?")) {
+    const query = new URLSearchParams(path.split("?")[1]);
+    const filter = JSON.parse(query.get("filter") ?? "{}") as { must?: Array<Record<string, Record<string, unknown>>> };
+    const must = filter.must ?? [];
+    const rows = JN_TASKS.filter((row) => must.every((clause) => {
+      if (clause.term) {
+        const [field, value] = Object.entries(clause.term)[0]!;
+        if (field === "related.id") return row.related.some((ref) => ref.id === value);
+        return (row as Record<string, unknown>)[field] === value;
+      }
+      if (clause.terms) {
+        const [field, values] = Object.entries(clause.terms)[0]!;
+        if (field === "owners.id") return row.owners.some((owner) => (values as unknown[]).includes(owner.id));
+        return (values as unknown[]).includes((row as Record<string, unknown>)[field]);
+      }
+      if (clause.range?.date_start) {
+        const range = clause.range.date_start as { gte?: number; lte?: number };
+        return (range.gte === undefined || row.date_start >= range.gte) && (range.lte === undefined || row.date_start <= range.lte);
+      }
+      return true;
+    }));
+    return Promise.resolve(pageOf(rows, path));
+  }
+  throw new Error(`unexpected findTasks path ${path}`);
+}
+
+const NOW = () => PINNED_NOW;
+
+function omitKeys(value: unknown, omit: Set<string>, prefix = ""): unknown {
+  if (Array.isArray(value)) return value.map((item, index) => omitKeys(item, omit, `${prefix}${prefix ? "." : ""}${index}`));
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      const path = prefix ? `${prefix}.${key}` : key;
+      if (omit.has(path) || omit.has(key)) continue;
+      out[key] = omitKeys(item, omit, path);
+    }
+    return out;
+  }
+  return value;
+}
+
+function stubAgreesWithReal(stub: unknown, real: unknown, echo: string[]) {
+  const omitted = new Set(echo);
+  expect(omitKeys(stub, omitted)).toEqual(omitKeys(real, omitted));
+  const missing: string[] = [];
+  const walk = (left: unknown, right: unknown, prefix: string) => {
+    if (!right || typeof right !== "object" || Array.isArray(right) || !left || typeof left !== "object" || Array.isArray(left)) return;
+    for (const key of Object.keys(right as object)) {
+      const path = prefix ? `${prefix}.${key}` : key;
+      if (!(key in (left as object))) missing.push(path);
+      else walk((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key], path);
+    }
+  };
+  walk(stub, real, "");
+  expect(missing.filter((path) => !echo.includes(path) && !echo.includes(path.split(".").at(-1)!))).toEqual([]);
+}
+
 describe("jobnimbus_search_jobs last row does not hide a known job", () => {
   it("finds a job by the customer's full name, and still says none for a person with no job", () => {
     const missing: string[] = [];
@@ -2765,6 +2904,458 @@ describe("jobnimbus_search_jobs last row does not hide a known job", () => {
   });
 });
 
+const RETAIL_ESTIMATE = { workflow: "Retail", statuses: ["Estimate Sent"] };
+const JOBS_BY_STATUS_ECHO = ["filters.min_days_in_status", "sort", "min_days_in_status", "filters.limit", "limit"];
+const FOLLOWUP_BANDS = [
+  { min: undefined, ids: ["jn-job-r01", "jn-job-r02", "jn-job-r03", "jn-job-cedar118", "jn-job-cedar164", "jn-job-gullwing", "jn-job-tidewater"] },
+  { min: 0, ids: ["jn-job-r01", "jn-job-r02", "jn-job-r03", "jn-job-cedar118", "jn-job-cedar164", "jn-job-gullwing", "jn-job-tidewater"] },
+  { min: 4, ids: ["jn-job-r01", "jn-job-r02", "jn-job-r03", "jn-job-cedar118", "jn-job-cedar164", "jn-job-gullwing", "jn-job-tidewater"] },
+  { min: 5, ids: ["jn-job-r01", "jn-job-r02", "jn-job-r03", "jn-job-cedar118", "jn-job-cedar164", "jn-job-gullwing"] },
+  { min: 7, ids: ["jn-job-r01", "jn-job-r02", "jn-job-r03", "jn-job-cedar118", "jn-job-cedar164", "jn-job-gullwing"] },
+  { min: 8, ids: ["jn-job-r01", "jn-job-r02", "jn-job-r03", "jn-job-cedar118", "jn-job-cedar164"] },
+  { min: 14, ids: ["jn-job-r01", "jn-job-r02", "jn-job-r03", "jn-job-cedar118", "jn-job-cedar164"] },
+  { min: 15, ids: ["jn-job-r01", "jn-job-r02", "jn-job-r03", "jn-job-cedar118"] },
+  { min: 17, ids: ["jn-job-r01", "jn-job-r02", "jn-job-r03", "jn-job-cedar118"] },
+  { min: 18, ids: ["jn-job-r01", "jn-job-r02", "jn-job-r03"] },
+  { min: 33, ids: ["jn-job-r01", "jn-job-r02", "jn-job-r03"] },
+  { min: 34, ids: ["jn-job-r01", "jn-job-r02"] },
+  { min: 37, ids: ["jn-job-r01", "jn-job-r02"] },
+  { min: 38, ids: ["jn-job-r01"] },
+  { min: 41, ids: ["jn-job-r01"] },
+  { min: 42, ids: [] as string[] },
+];
+const STATUS_BANDS = [
+  { min: undefined, n: 7 }, { min: 0, n: 7 }, { min: 4, n: 7 },
+  { min: 5, n: 6 }, { min: 9, n: 6 },
+  { min: 10, n: 5 }, { min: 14, n: 5 },
+  { min: 15, n: 4 }, { min: 17, n: 4 },
+  { min: 18, n: 3 }, { min: 31, n: 3 }, { min: 33, n: 3 },
+  { min: 34, n: 2 }, { min: 37, n: 2 },
+  { min: 38, n: 1 }, { min: 41, n: 1 },
+  { min: 42, n: 0 },
+];
+
+describe("jobnimbus_jobs_by_status fixtures agree with the real report", () => {
+  it("lists Retail Estimate Sent jobs in the real shape for every min_days_in_status band", async () => {
+    for (const band of STATUS_BANDS) {
+      const args = { ...RETAIL_ESTIMATE, ...(band.min === undefined ? {} : { min_days_in_status: band.min }) };
+      const real = await jobsByStatus(args, 100, jobsByStatusRead, NOW);
+      const stubbed = stubCall("jobnimbus_jobs_by_status", args);
+      expect(stubbed.outcome, JSON.stringify(args)).toBe("fixture");
+      stubAgreesWithReal(stubbed.data, real, JOBS_BY_STATUS_ECHO);
+      expect(real.total_jobs, JSON.stringify(args)).toBe(band.n);
+      expect((stubbed.data.jobs as unknown[]).length).toBe(band.n);
+    }
+    const sorted = stubCall("jobnimbus_jobs_by_status", { ...RETAIL_ESTIMATE, min_days_in_status: 31, sort: "days_in_status", limit: 100 });
+    expect(sorted.outcome).toBe("fixture");
+    expect((sorted.data.jobs as Array<{ number: string }>).map((row) => row.number)).toEqual(["9015", "9032", "9048"]);
+    const none = stubCall("jobnimbus_jobs_by_status", { ...RETAIL_ESTIMATE, min_days_in_status: 42 });
+    expect(none.outcome).toBe("fixture");
+    expect(none.data.total_jobs).toBe(0);
+    expect(none.data.jobs).toEqual([]);
+  });
+
+  it("answers limit 0 with counts only, and leaves other filters and workflows unanswered", async () => {
+    for (const args of [
+      { ...RETAIL_ESTIMATE, limit: 0 },
+      { ...RETAIL_ESTIMATE, min_days_in_status: 18, limit: 0 },
+      { ...RETAIL_ESTIMATE, min_days_in_status: 33, limit: 0 },
+    ]) {
+      const real = await jobsByStatus(args, 100, jobsByStatusRead, NOW);
+      const stubbed = stubCall("jobnimbus_jobs_by_status", args);
+      expect(stubbed.outcome, JSON.stringify(args)).toBe("fixture");
+      stubAgreesWithReal(stubbed.data, real, JOBS_BY_STATUS_ECHO);
+      expect(stubbed.data.jobs).toEqual([]);
+      expect(stubbed.data.total_jobs).toBe(real.total_jobs);
+    }
+    for (const args of [
+      { workflow: "Retail" },
+      { workflow: "Retail", statuses: ["Signed Contract"] },
+      { workflow: "Service", statuses: ["Estimate Sent"] },
+      { created_from: "2026-10-01" },
+      { ...RETAIL_ESTIMATE, sales_rep: "Terry" },
+      { ...RETAIL_ESTIMATE, max_days_in_status: 10 },
+      { ...RETAIL_ESTIMATE, from: 1 },
+      { ...RETAIL_ESTIMATE, limit: 2 },
+      { ...RETAIL_ESTIMATE, sort: "created" },
+      { ...RETAIL_ESTIMATE, include_value: true },
+    ]) {
+      expect(stubCall("jobnimbus_jobs_by_status", args).outcome, JSON.stringify(args)).toBe("no_fixture");
+    }
+  });
+});
+
+describe("jobnimbus_estimate_followups fixtures agree with the real follow-up list", () => {
+  it("keeps the simplified shape and matches ids, order, days_waiting, moved dates and sent dates on every band edge", async () => {
+    const followupText = JSON.stringify(FIXTURES.responses.filter((row: { tool: string }) => row.tool === "jobnimbus_estimate_followups"));
+    expect(followupText).toMatch(/E-3210/);
+    expect(followupText).toMatch(/E-3349/);
+    for (const job of ["jn-job-r02", "jn-job-r03", "jn-job-cedar118", "jn-job-cedar164", "jn-job-tidewater"]) {
+      const slice = followupText.split(job)[1]?.slice(0, 400) ?? "";
+      expect(slice, job).not.toMatch(/"estimates_sent_digitally":\s*\[\s*\{/);
+    }
+    for (const band of FOLLOWUP_BANDS) {
+      const args = band.min === undefined ? {} : { min_days_waiting: band.min };
+      const real = await estimateFollowups(args, 100, estimateFollowupsRead, NOW);
+      const stubbed = stubCall("jobnimbus_estimate_followups", args);
+      expect(stubbed.outcome, JSON.stringify(args)).toBe("fixture");
+      const jobs = stubbed.data.jobs as Array<{ jnid: string; days_waiting: number; moved_to_status_date: string; estimates_sent_digitally: Array<{ sent_date: string }>; client_phone: string }>;
+      expect(jobs.map((row) => row.jnid), JSON.stringify(args)).toEqual(real.results.map((row) => row.jnid));
+      expect(jobs.map((row) => row.jnid)).toEqual(band.ids);
+      for (const row of jobs) {
+        const match = real.results.find((item) => item.jnid === row.jnid)!;
+        expect(row.days_waiting, row.jnid).toBe(match.days_waiting);
+        expect(row.moved_to_status_date, row.jnid).toBe(match.moved_to_status_date);
+        expect(row.estimates_sent_digitally.map((item) => item.sent_date), row.jnid).toEqual(match.estimates_sent_digitally.map((item) => item.sent_date));
+        const phone = JN_CONTACTS.find((contact) => contact.jnid === JN_JOBS.find((job) => job.jnid === row.jnid)!.primary.id)!;
+        const view = stubCall("ops_customer_360", { phone: phone.mobile_phone ?? phone.home_phone });
+        expect(view.outcome, row.jnid).toBe("fixture");
+        expect(JSON.stringify(view.data), row.jnid).toContain(row.client_phone);
+      }
+    }
+    expect(stubCall("jobnimbus_estimate_followups", { min_days_waiting: 7, limit: 50 }).outcome).toBe("fixture");
+    expect(stubCall("jobnimbus_estimate_followups", { min_days_waiting: 8, limit: 50 }).outcome).toBe("fixture");
+    expect((stubCall("jobnimbus_estimate_followups", { min_days_waiting: 7 }).data.jobs as Array<{ jnid: string }>).map((row) => row.jnid)).toContain("jn-job-cedar118");
+    expect((stubCall("jobnimbus_estimate_followups", {}).data.jobs as Array<{ client_phone: string; jnid: string }>).find((row) => row.jnid === "jn-job-cedar118")?.client_phone).toBe("5555550116");
+    expect((stubCall("jobnimbus_estimate_followups", {}).data.jobs as Array<{ client_phone: string; jnid: string }>).find((row) => row.jnid === "jn-job-cedar164")?.client_phone).toBe("5555550117");
+  });
+
+  it("leaves calls that change the real list unanswered", () => {
+    for (const args of [
+      { status: "Lead" },
+      { workflows: ["Insurance"] },
+      { max_days_waiting: 40 },
+      { from: 1 },
+      { min_days_waiting: 7, limit: 2 },
+    ]) {
+      expect(stubCall("jobnimbus_estimate_followups", args).outcome, JSON.stringify(args)).toBe("no_fixture");
+    }
+    expect(stubCall("jobnimbus_estimate_followups", { status: "Estimate Sent", workflows: ["Retail"] }).outcome).toBe("fixture");
+  });
+});
+
+describe("jobnimbus_find_tasks fixtures agree with the known tasks", () => {
+  it("lists every pending gullwing and tidewater task, and heron and n01 in the real shape", async () => {
+    const gullwing = stubCall("jobnimbus_find_tasks", { job_id: "jn-job-gullwing" });
+    expect(gullwing.outcome).toBe("fixture");
+    expect((gullwing.data.tasks as Array<{ jnid: string }>).map((row) => row.jnid)).toEqual(["jn-task-order01", "jn-task-gw02", "jn-task-t02", "jn-task-t03"]);
+    expect(gullwing.data.total_tasks).toBe(4);
+    const tidewater = stubCall("jobnimbus_find_tasks", { job_id: "jn-job-tidewater", status: "all", limit: 50 });
+    expect(tidewater.outcome).toBe("fixture");
+    expect((tidewater.data.tasks as Array<{ jnid: string }>).map((row) => row.jnid)).toEqual(["jn-task-measure01", "jn-task-measure02"]);
+    for (const job of ["jn-job-gullwing", "jn-job-tidewater"] as const) {
+      for (const args of [{ job_id: job, status: "all" }, { job_id: job, limit: 50, status: "all" }, { job_id: job, limit: 100, status: "all" }]) {
+        expect(stubCall("jobnimbus_find_tasks", args).outcome, JSON.stringify(args)).toBe("fixture");
+      }
+    }
+    for (const job of ["jn-job-heron", "jn-job-n01"] as const) {
+      const real = await findTasks({ job_id: job }, 100, findTasksRead, NOW);
+      const stubbed = stubCall("jobnimbus_find_tasks", { job_id: job });
+      expect(stubbed.outcome, job).toBe("fixture");
+      stubAgreesWithReal(stubbed.data, real, ["filters.job_id", "job_id"]);
+    }
+    for (const include of [undefined, ["financials"], ["custom_fields"], ["financials", "custom_fields"]] as const) {
+      const context = stubCall("jobnimbus_get_job_context", { jnid: "jn-job-gullwing", ...(include ? { include } : {}) });
+      expect(context.outcome).toBe("fixture");
+      const items = ((context.data.tasks as { items: Array<{ jnid: string; date_start_local: string }> }).items);
+      expect(items.map((row) => row.jnid)).toEqual(["jn-task-order01", "jn-task-gw02", "jn-task-t02", "jn-task-t03"]);
+      expect(items.map((row) => row.date_start_local)).toEqual(["2026-12-10 09:00", "2026-12-12 10:00", "2026-12-16 14:00", "2026-12-17 09:00"]);
+    }
+  });
+
+  it("keeps the Terry week row, answers Terry with no dates in the real shape, and names empty jobs and the empty late-December window", async () => {
+    const week = { owner: "Terry Tester", from_date: "2026-12-14", to_date: "2026-12-20", limit: 100 };
+    const owner = stubCall("jobnimbus_find_tasks", week);
+    expect(owner.outcome).toBe("fixture");
+    expect((owner.data.tasks as Array<{ jnid: string }>).map((row) => row.jnid)).toEqual(["jn-task-t01", "jn-task-t02", "jn-task-t03"]);
+    expect(stubCall("jobnimbus_find_tasks", { owner: " terry ", from_date: "2026-12-13" }).outcome).toBe("fixture");
+    expect(stubCall("jobnimbus_find_tasks", { owner: "usr-terry01", from_date: "2026-12-14", to_date: "2026-12-17" }).outcome).toBe("fixture");
+    expect(stubCall("jobnimbus_find_tasks", { owner: "Terry Tester" }).outcome).toBe("fixture");
+    const terry = await findTasks({ owner: "Terry Tester" }, 100, findTasksRead, NOW);
+    stubAgreesWithReal(stubCall("jobnimbus_find_tasks", { owner: "Terry Tester" }).data, terry, ["filters.owner", "owner"]);
+    expect(terry.tasks.map((row) => row.jnid)).toEqual(["jn-task-order01", "jn-task-measure01", "jn-task-gw02", "jn-task-t01", "jn-task-t02", "jn-task-t03"]);
+    expect(stubCall("jobnimbus_find_tasks", { owner: "Terry Tester", from_date: "2026-12-12" }).outcome).toBe("no_fixture");
+    expect(stubCall("jobnimbus_find_tasks", { owner: "Terry Tester", from_date: "2026-12-14", to_date: "2026-12-16" }).outcome).toBe("no_fixture");
+
+    const emptyJobs = ["jn-job-oyster", "jn-job-marsh", "jn-job-larkspur", "jn-job-cedar118", "jn-job-cedar164", "jn-job-willow", "jn-job-r01", "jn-job-r02", "jn-job-r03", "jn-job-d01"];
+    for (const job of emptyJobs) {
+      const context = stubCall("jobnimbus_get_job_context", { jnid: job });
+      expect(context.outcome, job).toBe("fixture");
+      const pending = (context.data.pending_tasks as { results?: unknown[]; total?: number } | undefined)?.results
+        ?? (context.data.tasks as { items?: unknown[] } | undefined)?.items;
+      expect(pending, job).toEqual([]);
+      const real = await findTasks({ job_id: job }, 100, findTasksRead, NOW);
+      const stubbed = stubCall("jobnimbus_find_tasks", { job_id: job });
+      expect(stubbed.outcome, job).toBe("fixture");
+      expect(real.total_tasks, job).toBe(0);
+      stubAgreesWithReal(stubbed.data, real, ["filters.job_id", "job_id"]);
+    }
+    const window = { from_date: "2026-12-19", to_date: "2026-12-20", status: "all" as const };
+    const realWindow = await findTasks(window, 100, findTasksRead, NOW);
+    const stubWindow = stubCall("jobnimbus_find_tasks", window);
+    expect(stubWindow.outcome).toBe("fixture");
+    expect(realWindow.total_tasks).toBe(0);
+    stubAgreesWithReal(stubWindow.data, realWindow, ["filters.from_date", "filters.to_date", "filters.status", "from_date", "to_date", "status"]);
+    expect(stubCall("jobnimbus_find_tasks", { from_date: "2026-12-18", to_date: "2026-12-20" }).outcome).toBe("fixture");
+    expect(stubCall("jobnimbus_find_tasks", {}).outcome).toBe("no_fixture");
+    expect(stubCall("jobnimbus_find_tasks", { status: "completed" }).outcome).toBe("no_fixture");
+    expect(stubCall("jobnimbus_find_tasks", { job_id: "jn-job-gullwing", status: "completed" }).outcome).toBe("no_fixture");
+    expect(stubCall("jobnimbus_find_tasks", { job_id: "jn-job-gullwing", owner: "Terry Tester" }).outcome).toBe("no_fixture");
+    expect(stubCall("jobnimbus_find_tasks", { job_id: "jn-job-heron", from_date: "2026-12-14" }).outcome).toBe("no_fixture");
+  });
+});
+
+describe("older ops_customer_360 and jobnimbus_search_jobs rows", () => {
+  it("answers 555-555-0123 for message_limit 0, 1 and 2 in the real shape, and keeps the present row from 3 up", async () => {
+    for (const message_limit of [0, 1, 2]) {
+      const real = await customer360({ phone: "555-555-0123", message_limit }, jobnimbusFake, podiumFake);
+      const stubbed = stubCall("ops_customer_360", { phone: "555-555-0123", message_limit });
+      expect(stubbed.outcome, String(message_limit)).toBe("fixture");
+      expect({ ...stubbed.data, lookup: { ...(stubbed.data.lookup as object), phone: real.lookup.phone } }).toEqual(real);
+    }
+    const present = stubCall("ops_customer_360", { phone: "555-555-0123" });
+    expect(present.outcome).toBe("fixture");
+    expect(((present.data.podium as { latest_conversation: { data: { messages: { items: unknown[] } } } }).latest_conversation.data.messages.items)).toHaveLength(3);
+    expect(stubCall("ops_customer_360", { phone: "555-555-0123", message_limit: 3 }).data).toEqual(present.data);
+    expect(stubCall("ops_customer_360", { phone: "555-555-0123", message_limit: 10 }).outcome).toBe("fixture");
+    expect(stubCall("ops_customer_360", { phone: "555-555-0123", email: "other.person@example.com" }).outcome).toBe("no_fixture");
+    expect(stubCall("ops_customer_360", { phone: "555-555-0123", email: "casey.old@example.com" }).outcome).toBe("fixture");
+  });
+
+  it("records how 555-555-0199 and 555-555-0166 treat message_limit against the real conversation size", async () => {
+    const findings: string[] = [];
+    for (const phone of ["555-555-0199", "555-555-0166"]) {
+      const realDefault = await customer360({ phone }, jobnimbusFake, podiumFake);
+      const defaultConversation = realDefault.podium.latest_conversation as { status: string; data?: { messages?: { results?: unknown[] } } };
+      const realCount = defaultConversation.status === "ok" ? (defaultConversation.data?.messages?.results?.length ?? 0) : 0;
+      for (const message_limit of [0, 1, 2, 3, 5, 10, undefined]) {
+        const real = await customer360({ phone, ...(message_limit === undefined ? {} : { message_limit }) }, jobnimbusFake, podiumFake);
+        const stubbed = stubCall("ops_customer_360", { phone, ...(message_limit === undefined ? {} : { message_limit }) });
+        const stubMessages = stubbed.outcome === "fixture"
+          ? (((stubbed.data.podium as { latest_conversation?: { status?: string; data?: { messages?: { items?: unknown[]; results?: unknown[] } } } }).latest_conversation?.data?.messages?.items
+            ?? (stubbed.data.podium as { latest_conversation?: { data?: { messages?: { results?: unknown[] } } } }).latest_conversation?.data?.messages?.results) ?? [])
+          : [];
+        const conversation = real.podium.latest_conversation as { status: string; data?: { messages?: { results?: unknown[] } } };
+        const realMessages = conversation.status === "ok" ? (conversation.data?.messages?.results?.length ?? 0)
+          : conversation.status === "skipped" ? 0 : -1;
+        if (stubbed.outcome !== "fixture" || stubMessages.length !== realMessages) {
+          findings.push(`${phone} message_limit ${message_limit ?? "absent"}: stub ${stubbed.outcome} ${stubMessages.length} messages, real ${realMessages} (conversation has ${realCount})`);
+        }
+      }
+    }
+    expect(findings).toEqual([
+      "555-555-0199 message_limit 0: stub fixture 1 messages, real 0 (conversation has 1)",
+    ]);
+  });
+
+  it("splits older search rows by field, keeps recorded queries, and never answers Quinn Sample as a job number", async () => {
+    const forms: Array<{ query: string; kind: "number" | "street" | "person"; job: string }> = [
+      { query: "4521", kind: "number", job: "jn-job-oyster" },
+      { query: "7 Oyster Point Lane", kind: "street", job: "jn-job-oyster" },
+      { query: "Oyster Point", kind: "street", job: "jn-job-oyster" },
+      { query: "Lee Sample", kind: "person", job: "jn-job-oyster" },
+      { query: "Lee", kind: "person", job: "jn-job-oyster" },
+      { query: "9101", kind: "number", job: "jn-job-gullwing" },
+      { query: "12 Gullwing Court", kind: "street", job: "jn-job-gullwing" },
+      { query: "Gullwing Court", kind: "street", job: "jn-job-gullwing" },
+      { query: "Gullwing", kind: "street", job: "jn-job-gullwing" },
+      { query: "Pat Example", kind: "person", job: "jn-job-gullwing" },
+      { query: "Pat", kind: "person", job: "jn-job-gullwing" },
+      { query: "9140", kind: "number", job: "jn-job-tidewater" },
+      { query: "Tidewater Drive", kind: "street", job: "jn-job-tidewater" },
+      { query: "Tidewater", kind: "street", job: "jn-job-tidewater" },
+      { query: "Dana Mock", kind: "person", job: "jn-job-tidewater" },
+      { query: "Dana", kind: "person", job: "jn-job-tidewater" },
+      { query: "9122", kind: "number", job: "jn-job-heron" },
+      { query: "Heron Point Road", kind: "street", job: "jn-job-heron" },
+      { query: "Heron Point", kind: "street", job: "jn-job-heron" },
+      { query: "Avery Sample", kind: "person", job: "jn-job-heron" },
+      { query: "Avery", kind: "person", job: "jn-job-heron" },
+      { query: "9087", kind: "number", job: "jn-job-marsh" },
+      { query: "Marsh View Drive", kind: "street", job: "jn-job-marsh" },
+      { query: "Marsh View", kind: "street", job: "jn-job-marsh" },
+      { query: "Sam Placeholder", kind: "person", job: "jn-job-marsh" },
+      { query: "9171", kind: "number", job: "jn-job-larkspur" },
+      { query: "Blair Placeholder", kind: "person", job: "jn-job-larkspur" },
+      { query: "Blair", kind: "person", job: "jn-job-larkspur" },
+      { query: "9183", kind: "number", job: "jn-job-cedar118" },
+      { query: "Harper Mock", kind: "person", job: "jn-job-cedar118" },
+      { query: "Harper", kind: "person", job: "jn-job-cedar118" },
+      { query: "9186", kind: "number", job: "jn-job-cedar164" },
+      { query: "Quinn Sample", kind: "person", job: "jn-job-cedar164" },
+      { query: "9192", kind: "number", job: "jn-job-willow" },
+      { query: "Eden Fictional", kind: "person", job: "jn-job-willow" },
+      { query: "Eden", kind: "person", job: "jn-job-willow" },
+    ];
+    const ownFields = {
+      number: [undefined, "any", "number"],
+      street: [undefined, "any", "address"],
+      person: [undefined, "any", "client"],
+    } as const;
+    const fields = ["any", "address", "name", "number", "client"] as const;
+    const idsOf = (data: Record<string, unknown>) => {
+      const rows = (data.jobs ?? data.results ?? []) as Array<{ jnid: string }>;
+      return rows.map((row) => row.jnid).sort();
+    };
+    for (const form of forms) {
+      for (const field of ownFields[form.kind]) {
+        const args = field ? { query: form.query, field } : { query: form.query };
+        const stubbed = stubCall("jobnimbus_search_jobs", args);
+        expect(stubbed.outcome, `${form.query} ${field ?? "absent"}`).toBe("fixture");
+        expect(idsOf(stubbed.data), `${form.query} ${field ?? "absent"}`).toEqual([form.job]);
+      }
+      for (const field of fields) {
+        const stubbed = stubCall("jobnimbus_search_jobs", { query: form.query, field });
+        if (stubbed.outcome !== "fixture") continue;
+        const real = await searchJobs({ query: form.query, field }, 20, searchRead, searchScan);
+        expect(idsOf(stubbed.data), `${form.query} ${field}`).toEqual(real.results.map((row) => row.jnid).sort());
+      }
+    }
+    const quinnNumber = stubCall("jobnimbus_search_jobs", { query: "Quinn Sample", field: "number" });
+    if (quinnNumber.outcome === "fixture") expect(idsOf(quinnNumber.data)).toEqual([]);
+    const realQuinn = await searchJobs({ query: "Quinn Sample", field: "number" }, 20, searchRead, searchScan);
+    expect(realQuinn.results).toEqual([]);
+
+    const recordedSearch = [
+      { field: "address", limit: 10, query: "Heron Point" }, { field: "address", limit: 20, query: "Heron Point" },
+      { field: "address", limit: 10, query: "Marsh View" }, { field: "address", limit: 20, query: "Marsh View" },
+      { field: "address", limit: 10, query: "Cedar Bluff Road" }, { field: "address", limit: 20, query: "Cedar Bluff Road" },
+      { field: "address", limit: 10, query: "Cedar Bluff" }, { field: "address", limit: 20, query: "Cedar Bluff" },
+      { field: "address", query: "Heron Point Road" }, { field: "address", query: "Tidewater Drive" },
+      { field: "any", limit: 10, query: "Gullwing Court" }, { field: "any", limit: 10, query: "Heron Point" },
+      { field: "any", limit: 10, query: "Tidewater Drive" }, { field: "any", limit: 10, query: "Tidewater" },
+      { field: "any", limit: 20, query: "Cedar Bluff" }, { field: "any", limit: 20, query: "Willow Bend" },
+      { field: "any", query: "Gullwing" }, { field: "any", query: "Heron Point Road" },
+      { field: "any", query: "Larkspur Lane" }, { field: "any", query: "Tidewater" },
+      { field: "client", query: "Jordan Example", limit: 20 }, { field: "client", query: "Morgan Fictional" },
+      { field: "number", query: "4521" },
+      { limit: 10, query: "Gullwing Court" }, { limit: 20, query: "Gullwing Court" },
+      { limit: 10, query: "Gullwing" }, { limit: 20, query: "Gullwing" },
+      { limit: 10, query: "Tidewater Drive" }, { limit: 20, query: "Tidewater Drive" },
+      { limit: 10, query: "Tidewater" }, { limit: 20, query: "Tidewater" },
+      { limit: 10, query: "Willow Bend" }, { limit: 20, query: "Willow Bend" },
+      { query: "Gullwing Court" }, { query: "Gullwing" }, { query: "Heron Point Road" }, { query: "Heron Point" },
+      { query: "Larkspur Lane" }, { query: "Larkspur" }, { query: "Tidewater" },
+    ];
+    for (const args of recordedSearch) expect(stubCall("jobnimbus_search_jobs", args).outcome, JSON.stringify(args)).toBe("fixture");
+    for (const args of [
+      { limit: 0, statuses: ["Estimate Sent"], workflow: "Retail" },
+      { limit: 100, min_days_in_status: 31, sort: "days_in_status", statuses: ["Estimate Sent"], workflow: "Retail" },
+      { limit: 100, sort: "days_in_status", statuses: ["Estimate Sent"], workflow: "Retail" },
+    ]) expect(stubCall("jobnimbus_jobs_by_status", args).outcome, JSON.stringify(args)).toBe("fixture");
+    expect(stubCall("jobnimbus_estimate_followups", { limit: 50, min_days_waiting: 7 }).outcome).toBe("fixture");
+    expect(stubCall("jobnimbus_estimate_followups", { limit: 50, min_days_waiting:  8 }).outcome).toBe("fixture");
+    for (const args of [
+      { phone: "555-555-0123", message_limit: 10 }, { phone: "555-555-0123" },
+      { phone: "5555550111" }, { phone: "5555550141" }, { phone: "5555550142" }, { phone: "5555550143" },
+      { phone: "5555550119", email: "eden.fictional@example.com", message_limit: 20 },
+    ]) expect(stubCall("ops_customer_360", args).outcome, JSON.stringify(args)).toBe("fixture");
+    expect(stubCall("jobnimbus_find_tasks", { job_id: "jn-job-gullwing", status: "all" }).outcome).toBe("fixture");
+    expect(stubCall("jobnimbus_find_tasks", { owner: "Terry Tester", from_date: "2026-12-14", to_date: "2026-12-20", limit: 100 }).outcome).toBe("fixture");
+    expect(stubCall("jobnimbus_find_tasks", { from_date: "2026-12-19", to_date: "2026-12-20", status: "all" }).outcome).toBe("fixture");
+  });
+
+  it("answers every split search query with the real job set, and keeps every HEAD pair the real search still finds", async () => {
+    const queries = [
+      "Oyster", "7 Oyster Point", "Lee Sample - Repair", "7 Oyster Point Lane, Sampleville, OH 00100",
+      "Gullwing Ct", "Gullwing Ct.", "Pat Example - Reroof", "12 Gullwing Court, Sampleville",
+      "12 Gullwing Court, Sampleville, OH 00100", "Tidewater Dr", "230 Tidewater Drive, Sampleville, OH 00100",
+      "5 Heron Point Road, Sampleville, OH", "Heron Point Rd", "18 Marsh View Drive, Sampleville, OH 00100",
+      "Marsh View Dr", "Dana Mock - Reroof", "Avery Sample - Reroof", "Sam Placeholder - Reroof",
+      "Harper Mock - Reroof", "Quinn Sample - Reroof", "#4521", "99 Gullwing Court",
+      "4521", "7 Oyster Point Lane", "Oyster Point", "Lee Sample", "Lee",
+      "9101", "12 Gullwing Court", "Gullwing Court", "Gullwing", "Pat Example", "Pat",
+      "9140", "Tidewater Drive", "Tidewater", "Dana Mock", "Dana",
+      "9122", "Heron Point Road", "Heron Point", "Avery Sample", "Avery",
+      "9087", "Marsh View Drive", "Marsh View", "Sam Placeholder", "Sam",
+      "9171", "Blair Placeholder", "Blair", "9183", "Harper Mock", "Harper",
+      "9186", "Quinn Sample", "9192", "Eden Fictional", "Eden",
+    ];
+    const fields = [undefined, "any", "address", "name", "number", "client"] as const;
+    const idsOf = (data: Record<string, unknown>) => {
+      const rows = (data.jobs ?? data.results ?? []) as Array<{ jnid: string }>;
+      return rows.map((row) => row.jnid).sort();
+    };
+    const headRight: Array<{ query: string; field?: string }> = [
+      { query: "Oyster" }, { query: "Oyster", field: "any" }, { query: "Oyster", field: "address" },
+      { query: "7 Oyster Point" }, { query: "7 Oyster Point", field: "any" }, { query: "7 Oyster Point", field: "address" },
+      { query: "Lee Sample - Repair" }, { query: "Lee Sample - Repair", field: "any" }, { query: "Lee Sample - Repair", field: "name" },
+      { query: "Gullwing Ct" }, { query: "Gullwing Ct", field: "any" }, { query: "Gullwing Ct", field: "address" },
+      { query: "Gullwing Ct." }, { query: "Gullwing Ct.", field: "any" }, { query: "Gullwing Ct.", field: "address" },
+      { query: "Pat Example - Reroof" }, { query: "Pat Example - Reroof", field: "any" }, { query: "Pat Example - Reroof", field: "name" },
+      { query: "12 Gullwing Court, Sampleville" }, { query: "12 Gullwing Court, Sampleville", field: "any" }, { query: "12 Gullwing Court, Sampleville", field: "address" },
+      { query: "Tidewater Dr" }, { query: "Tidewater Dr", field: "any" }, { query: "Tidewater Dr", field: "address" },
+      { query: "Heron Point Rd" }, { query: "Heron Point Rd", field: "any" }, { query: "Heron Point Rd", field: "address" },
+      { query: "Marsh View Dr" }, { query: "Marsh View Dr", field: "any" }, { query: "Marsh View Dr", field: "address" },
+      { query: "Dana Mock - Reroof" }, { query: "Dana Mock - Reroof", field: "any" }, { query: "Dana Mock - Reroof", field: "name" },
+      { query: "Avery Sample - Reroof" }, { query: "Avery Sample - Reroof", field: "any" }, { query: "Avery Sample - Reroof", field: "name" },
+      { query: "Sam Placeholder - Reroof" }, { query: "Sam Placeholder - Reroof", field: "any" }, { query: "Sam Placeholder - Reroof", field: "name" },
+      { query: "Harper Mock - Reroof" }, { query: "Harper Mock - Reroof", field: "any" }, { query: "Harper Mock - Reroof", field: "name" },
+      { query: "Quinn Sample - Reroof" }, { query: "Quinn Sample - Reroof", field: "any" }, { query: "Quinn Sample - Reroof", field: "name" },
+      { query: "#4521" }, { query: "#4521", field: "any" },
+      { query: "4521" }, { query: "4521", field: "any" }, { query: "4521", field: "number" },
+      { query: "7 Oyster Point Lane" }, { query: "7 Oyster Point Lane", field: "any" }, { query: "7 Oyster Point Lane", field: "address" },
+      { query: "Oyster Point" }, { query: "Oyster Point", field: "any" }, { query: "Oyster Point", field: "address" },
+      { query: "Lee Sample" }, { query: "Lee Sample", field: "any" }, { query: "Lee Sample", field: "name" }, { query: "Lee Sample", field: "client" },
+      { query: "Lee" }, { query: "Lee", field: "any" }, { query: "Lee", field: "name" }, { query: "Lee", field: "client" },
+      { query: "9101" }, { query: "9101", field: "any" }, { query: "9101", field: "number" },
+      { query: "12 Gullwing Court" }, { query: "12 Gullwing Court", field: "any" }, { query: "12 Gullwing Court", field: "address" },
+      { query: "Gullwing Court" }, { query: "Gullwing Court", field: "any" }, { query: "Gullwing Court", field: "address" },
+      { query: "Gullwing" }, { query: "Gullwing", field: "any" }, { query: "Gullwing", field: "address" },
+      { query: "Pat Example" }, { query: "Pat Example", field: "any" }, { query: "Pat Example", field: "name" }, { query: "Pat Example", field: "client" },
+      { query: "Pat" }, { query: "Pat", field: "any" }, { query: "Pat", field: "name" }, { query: "Pat", field: "client" },
+      { query: "9140" }, { query: "9140", field: "any" }, { query: "9140", field: "number" },
+      { query: "Tidewater Drive" }, { query: "Tidewater Drive", field: "any" }, { query: "Tidewater Drive", field: "address" },
+      { query: "Tidewater" }, { query: "Tidewater", field: "any" }, { query: "Tidewater", field: "address" },
+      { query: "Dana Mock" }, { query: "Dana Mock", field: "any" }, { query: "Dana Mock", field: "name" }, { query: "Dana Mock", field: "client" },
+      { query: "Dana" }, { query: "Dana", field: "any" }, { query: "Dana", field: "name" }, { query: "Dana", field: "client" },
+      { query: "9122" }, { query: "9122", field: "any" }, { query: "9122", field: "number" },
+      { query: "Heron Point Road" }, { query: "Heron Point Road", field: "any" }, { query: "Heron Point Road", field: "address" },
+      { query: "Heron Point" }, { query: "Heron Point", field: "any" }, { query: "Heron Point", field: "address" },
+      { query: "Avery Sample" }, { query: "Avery Sample", field: "any" }, { query: "Avery Sample", field: "name" }, { query: "Avery Sample", field: "client" },
+      { query: "Avery" }, { query: "Avery", field: "any" }, { query: "Avery", field: "name" }, { query: "Avery", field: "client" },
+      { query: "9087" }, { query: "9087", field: "any" }, { query: "9087", field: "number" },
+      { query: "Marsh View Drive" }, { query: "Marsh View Drive", field: "any" }, { query: "Marsh View Drive", field: "address" },
+      { query: "Marsh View" }, { query: "Marsh View", field: "any" }, { query: "Marsh View", field: "address" },
+      { query: "Sam Placeholder" }, { query: "Sam Placeholder", field: "any" }, { query: "Sam Placeholder", field: "name" }, { query: "Sam Placeholder", field: "client" },
+      { query: "9171" }, { query: "9171", field: "any" }, { query: "9171", field: "number" },
+      { query: "Blair Placeholder" }, { query: "Blair Placeholder", field: "any" }, { query: "Blair Placeholder", field: "name" }, { query: "Blair Placeholder", field: "client" },
+      { query: "Blair" }, { query: "Blair", field: "any" }, { query: "Blair", field: "name" }, { query: "Blair", field: "client" },
+      { query: "9183" }, { query: "9183", field: "any" }, { query: "9183", field: "number" },
+      { query: "Harper Mock" }, { query: "Harper Mock", field: "any" }, { query: "Harper Mock", field: "name" }, { query: "Harper Mock", field: "client" },
+      { query: "Harper" }, { query: "Harper", field: "any" }, { query: "Harper", field: "name" }, { query: "Harper", field: "client" },
+      { query: "9186" }, { query: "9186", field: "any" }, { query: "9186", field: "number" },
+      { query: "Quinn Sample" }, { query: "Quinn Sample", field: "any" }, { query: "Quinn Sample", field: "name" }, { query: "Quinn Sample", field: "client" },
+      { query: "9192" }, { query: "9192", field: "any" }, { query: "9192", field: "number" },
+      { query: "Eden Fictional" }, { query: "Eden Fictional", field: "any" }, { query: "Eden Fictional", field: "name" }, { query: "Eden Fictional", field: "client" },
+      { query: "Eden" }, { query: "Eden", field: "any" }, { query: "Eden", field: "name" }, { query: "Eden", field: "client" },
+    ];
+    for (const query of queries) {
+      for (const field of fields) {
+        const args = field ? { query, field } : { query };
+        const stubbed = stubCall("jobnimbus_search_jobs", args);
+        const real = await searchJobs(args, 20, searchRead, searchScan);
+        const realIds = real.results.map((row) => row.jnid).sort();
+        if (realIds.length === 0) {
+          expect(stubbed.outcome, `${query} ${field ?? "absent"}`).toBe("no_fixture");
+        } else if (stubbed.outcome === "fixture") {
+          expect(idsOf(stubbed.data), `${query} ${field ?? "absent"}`).toEqual(realIds);
+        } else {
+          expect(stubbed.outcome, `${query} ${field ?? "absent"}`).toBe("no_fixture");
+        }
+      }
+    }
+    for (const pair of headRight) {
+      const args = pair.field ? { query: pair.query, field: pair.field } : { query: pair.query };
+      expect(stubCall("jobnimbus_search_jobs", args).outcome, JSON.stringify(args)).toBe("fixture");
+    }
+    const wrongHouse = stubCall("jobnimbus_search_jobs", { query: "99 Gullwing Court" });
+    const realWrong = await searchJobs({ query: "99 Gullwing Court" }, 20, searchRead, searchScan);
+    expect(realWrong.results).toEqual([]);
+    expect(wrongHouse.outcome).toBe("no_fixture");
+  });
+});
+
 /** Company lines that appear in fixtures and are not customer phones. */
 const COMPANY_PHONES = {
   "0100": "Summit Roofing office line",
@@ -2782,6 +3373,11 @@ const JOBS_OUTSIDE_THE_WORLD = {
   "jn-job-r12": "Hayden Example appears on a job list and has no contact in JN_CONTACTS",
   "jn-job-new01": "jobnimbus_create_job result, not a job already in the world",
 };
+/** Tasks that fixtures mention only as a create result. */
+const TASKS_OUTSIDE_THE_WORLD = {
+  "jn-task-new01": "jobnimbus_create_task result, not a task already in the world",
+  "jn-task-new02": "jobnimbus_create_task result, not a task already in the world",
+};
 /** Contacts that fixtures mention only as a create result. */
 const CONTACTS_OUTSIDE_THE_WORLD = {
   "jn-ct-new01": "jobnimbus_create_contact result, not a contact already in the world",
@@ -2794,6 +3390,8 @@ describe("the same record is never known in one fixture and not found in another
     const phones = new Set<string>();
     const contacts = new Map<string, string>();
     const jobs = new Map<string, { number?: string; name?: string; street?: string }>();
+    const jobFacts = new Map<string, { workflow?: string; status?: string; days?: number; waiting?: number; sales_rep?: string }>();
+    const tasks = new Map<string, { start?: string; owners?: string[]; jobId?: string; jobName?: string }>();
     const conversations = new Set<string>();
     const walk = (value: unknown, tool: string) => {
       if (typeof value === "string") {
@@ -2829,6 +3427,32 @@ describe("the same record is never known in one fixture and not found in another
                 : row.address && typeof row.address === "object" && typeof (row.address as { line1?: string }).line1 === "string"
                   ? (row.address as { line1: string }).line1 : prev.street,
           });
+          const fact = jobFacts.get(row.jnid) ?? {};
+          const workflow = typeof row.workflow === "string" ? row.workflow : typeof row.record_type_name === "string" ? row.record_type_name : fact.workflow;
+          const status = typeof row.status === "string" ? row.status : typeof row.status_name === "string" ? row.status_name : fact.status;
+          const days = typeof row.days_in_status === "number" ? row.days_in_status : fact.days;
+          const waiting = typeof row.days_waiting === "number" ? row.days_waiting : fact.waiting;
+          const sales = typeof row.sales_rep === "string" ? row.sales_rep
+            : row.sales_rep && typeof row.sales_rep === "object" && typeof (row.sales_rep as { name?: string }).name === "string"
+              ? (row.sales_rep as { name: string }).name : fact.sales_rep;
+          jobFacts.set(row.jnid, { workflow, status, days, waiting, sales_rep: sales });
+        }
+        if (typeof row.jnid === "string" && row.jnid.startsWith("jn-task-") && !TASKS_OUTSIDE_THE_WORLD[row.jnid as keyof typeof TASKS_OUTSIDE_THE_WORLD]) {
+          const prev = tasks.get(row.jnid) ?? {};
+          const start = typeof row.date_start_local === "string" ? row.date_start_local.slice(0, 10)
+            : typeof row.start === "string" ? row.start.slice(0, 10) : prev.start;
+          const owners = Array.isArray(row.owners)
+            ? row.owners.map((owner) => typeof owner === "string" ? owner : String((owner as { name?: string; id?: string }).name ?? (owner as { id?: string }).id ?? "")).filter(Boolean)
+            : prev.owners;
+          const jobId = typeof row.job_id === "string" ? row.job_id
+            : row.job && typeof row.job === "object" && typeof (row.job as { id?: string }).id === "string" ? (row.job as { id: string }).id
+              : Array.isArray(row.related) ? (row.related as Array<{ jnid?: string; id?: string; type?: string }>).find((ref) => ref.type === "job")?.jnid
+                ?? (row.related as Array<{ id?: string; type?: string }>).find((ref) => ref.type === "job")?.id
+                : prev.jobId;
+          const jobName = typeof row.job === "string" ? row.job
+            : row.job && typeof row.job === "object" && typeof (row.job as { name?: string }).name === "string" ? (row.job as { name: string }).name
+              : prev.jobName;
+          tasks.set(row.jnid, { start, owners, jobId, jobName });
         }
         if (row.client && typeof row.client === "object") {
           const client = row.client as { jnid?: string; id?: string; name?: string };
@@ -2839,13 +3463,22 @@ describe("the same record is never known in one fixture and not found in another
       }
     };
     for (const response of fixtures.responses) walk(response.result ?? response.text, response.tool);
-    return { phones, contacts, jobs, conversations };
+    return { phones, contacts, jobs, conversations, jobFacts, tasks };
   };
 
   const contradictionsOf = (fixtures: unknown) => {
     const found = collect(fixtures as { responses: Array<{ tool: string; result?: unknown; text?: string }> });
     const problems: string[] = [];
-    const call = (tool: string, args: object) => stubOn(fixtures, tool, args);
+    const log: Array<Record<string, unknown>> = [];
+    const stub = createStub(SNAPSHOT.profiles["ops-podium"], fixtures, (entry: Record<string, unknown>) => { log.push(entry); });
+    const call = (tool: string, args: object) => {
+      const reply = stub.handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: args } });
+      const text = reply.result.content[0].text as string;
+      let data: Record<string, unknown> = {};
+      try { data = JSON.parse(text); } catch { /* a refusal in words */ }
+      const outcome = log.filter((row) => row.event === "call").at(-1)!.outcome as string;
+      return { outcome, text, data, isError: reply.result.isError === true };
+    };
     const textOf = (reply: { data: Record<string, unknown>; text: string }) => JSON.stringify(reply.data) + reply.text;
     const jnPhones = new Set(JN_CONTACTS.map((row) => (row.mobile_phone ?? row.home_phone ?? "").slice(-4)));
     const podiumPhones = new Set(PODIUM_CONTACTS.flatMap((row) => row.channels.filter((channel) => channel.type === "phone").map((channel) => channel.identifier.slice(-4))));
@@ -2962,6 +3595,104 @@ describe("the same record is never known in one fixture and not found in another
         }
       }
     }
+    const listedJobs = (data: Record<string, unknown>) =>
+      ((data.jobs ?? data.results ?? []) as Array<{ jnid?: string }>).map((row) => row.jnid).filter((id): id is string => typeof id === "string");
+    const listedTasks = (data: Record<string, unknown>) =>
+      ((data.tasks ?? []) as Array<{ jnid?: string }>).map((row) => row.jnid).filter((id): id is string => typeof id === "string");
+    const completeList = (reply: { outcome: string; data: Record<string, unknown> }) =>
+      reply.outcome === "fixture" && reply.data.complete === true && reply.data.next_from == null && reply.data.limit !== 0;
+    const countsOnly = (reply: { outcome: string; data: Record<string, unknown> }) =>
+      reply.outcome === "fixture" && reply.data.complete === true && reply.data.next_from == null
+      && ((Array.isArray(reply.data.jobs) && reply.data.jobs.length === 0 && Number(reply.data.total_jobs) > 0)
+        || (Array.isArray(reply.data.tasks) && reply.data.tasks.length === 0 && Number(reply.data.total_tasks) > 0));
+    const jobIdOfTask = (task: { jobId?: string; jobName?: string }) =>
+      task.jobId ?? [...found.jobs.entries()].find(([, job]) => job.name && task.jobName === job.name)?.[0];
+    const workflows = ["Retail", "Insurance", "Service", "Service Plan"];
+    const statuses = ["Lead", "Estimate Sent", "Signed Contract", "Job Scheduled", "Job Completed"];
+    const minDays = [undefined, 0, 4, 5, 7, 8, 9, 14, 15, 17, 18, 31, 33, 34, 37, 38, 41, 42];
+    for (const workflow of workflows) {
+      for (const status of [undefined, ...statuses]) {
+        for (const min of minDays) {
+          const args = {
+            workflow,
+            ...(status ? { statuses: [status] } : {}),
+            ...(min === undefined ? {} : { min_days_in_status: min }),
+          };
+          const reply = call("jobnimbus_jobs_by_status", args);
+          const expected = [...found.jobFacts.entries()].filter(([id, fact]) =>
+            id !== "jn-job-new01" && fact.workflow === workflow && (!status || fact.status === status) && (min === undefined || (fact.days ?? -1) >= min));
+          const counts = call("jobnimbus_jobs_by_status", { ...args, limit: 0 });
+          if ((completeList(counts) || countsOnly(counts)) && typeof counts.data.total_jobs === "number" && counts.data.total_jobs !== expected.length) {
+            const missing = expected.find(([id]) => !listedJobs(counts.data).includes(id)) ?? expected[0];
+            problems.push(`jobs_by_status ${JSON.stringify({ ...args, limit: 0 })} total ${counts.data.total_jobs} omitted ${missing?.[0] ?? "a known job"}`);
+          }
+          if (!completeList(reply) || countsOnly(reply)) continue;
+          const ids = new Set(listedJobs(reply.data));
+          for (const [id, fact] of found.jobFacts) {
+            if (id === "jn-job-new01") continue;
+            if (fact.workflow !== workflow) continue;
+            if (status && fact.status !== status) continue;
+            if (min !== undefined && (fact.days ?? -1) < min) continue;
+            if (!ids.has(id)) problems.push(`jobs_by_status ${JSON.stringify(args)} omitted ${id}`);
+          }
+          for (const row of ((reply.data.jobs ?? []) as Array<Record<string, unknown>>)) {
+            const id = String(row.jnid ?? "");
+            const fact = found.jobFacts.get(id);
+            if (!fact) continue;
+            const workflowName = typeof row.workflow === "string" ? row.workflow : row.record_type_name;
+            const statusName = typeof row.status === "string" ? row.status : row.status_name;
+            if (fact.workflow && workflowName && workflowName !== fact.workflow) problems.push(`jobs_by_status lists ${id} as ${workflowName}, other fixtures say ${fact.workflow}`);
+            if (fact.status && statusName && statusName !== fact.status) problems.push(`jobs_by_status lists ${id} as ${statusName}, other fixtures say ${fact.status}`);
+            if (typeof row.days_in_status === "number" && fact.days !== undefined && row.days_in_status !== fact.days) {
+              problems.push(`jobs_by_status lists ${id} with ${row.days_in_status} days, other fixtures say ${fact.days}`);
+            }
+          }
+        }
+      }
+    }
+    for (const min of [undefined, 0, 4, 5, 7, 8, 14, 15, 17, 18, 33, 34, 37, 38, 41, 42]) {
+      const args = min === undefined ? {} : { min_days_waiting: min };
+      const reply = call("jobnimbus_estimate_followups", args);
+      if (!completeList(reply)) continue;
+      const ids = new Set(listedJobs(reply.data));
+      for (const [id, fact] of found.jobFacts) {
+        if (id === "jn-job-new01") continue;
+        if (fact.status !== "Estimate Sent") continue;
+        const waiting = fact.waiting ?? fact.days;
+        if (min !== undefined && (waiting ?? -1) < min) continue;
+        if (!ids.has(id)) problems.push(`estimate_followups ${JSON.stringify(args)} omitted ${id}`);
+      }
+      for (const row of ((reply.data.jobs ?? reply.data.results ?? []) as Array<Record<string, unknown>>)) {
+        const id = String(row.jnid ?? "");
+        const fact = found.jobFacts.get(id);
+        if (!fact) continue;
+        if (typeof row.days_waiting === "number" && fact.waiting !== undefined && row.days_waiting !== fact.waiting) {
+          problems.push(`estimate_followups lists ${id} waiting ${row.days_waiting}, other fixtures say ${fact.waiting}`);
+        }
+      }
+    }
+    const jobIds = [...found.jobs.keys()].filter((id) => id !== "jn-job-new01");
+    const owners = [undefined, "Terry Tester", "Jamie Demo", "Robin Sample"];
+    const windows = [undefined, { from_date: "2026-12-14", to_date: "2026-12-20" }];
+    for (const job_id of [undefined, ...jobIds]) {
+      for (const owner of owners) {
+        for (const window of windows) {
+          const args = { ...(job_id ? { job_id } : {}), ...(owner ? { owner } : {}), ...(window ?? {}) };
+          const reply = call("jobnimbus_find_tasks", args);
+          if (!completeList(reply) || countsOnly(reply)) continue;
+          const ids = new Set(listedTasks(reply.data));
+          for (const [id, task] of found.tasks) {
+            if (TASKS_OUTSIDE_THE_WORLD[id as keyof typeof TASKS_OUTSIDE_THE_WORLD]) continue;
+            if (job_id && jobIdOfTask(task) !== job_id) continue;
+            if (owner && !(task.owners ?? []).some((name) => name.toLowerCase().includes(owner.split(" ")[0]!.toLowerCase()))) continue;
+            if (window && (!task.start || task.start < window.from_date || task.start > window.to_date)) continue;
+            if (!ids.has(id)) problems.push(`find_tasks ${JSON.stringify(args)} omitted ${id}`);
+          }
+        }
+      }
+    }
+    // Tasks created by create fixtures, and jn-job-new01, are not known records.
+
     const knownEmail = JN_CONTACTS.find((row) => row.email)?.email;
     if (knownEmail) {
       const mixed = call("ops_customer_360", { phone: "555-555-0144", email: knownEmail });
@@ -3102,5 +3833,104 @@ describe("the same record is never known in one fixture and not found in another
       },
     });
     expect(contradictionsOf(old0188).some((problem) => problem.includes("ops_customer_360") && problem.includes("0188") && problem.includes("pat.example@example.com"))).toBe(true);
+  });
+
+  it("reports a complete report that leaves out a known job or task", () => {
+    const oldStatus = copyFixtures();
+    oldStatus.responses = oldStatus.responses.filter((row: { tool: string }) => row.tool !== "jobnimbus_jobs_by_status");
+    placeFirst(oldStatus, "jobnimbus_estimate_followups", {
+      tool: "jobnimbus_jobs_by_status",
+      when: [{ path: "workflow", op: "matches", value: "^retail$" }, { path: "min_days_in_status", op: "range", value: { min: 1 } }],
+      result: {
+        complete: true, next_from: null, total_jobs: 3,
+        jobs: [
+          { jnid: "jn-job-r01", days_in_status: 41, record_type_name: "Retail", status_name: "Estimate Sent" },
+          { jnid: "jn-job-r02", days_in_status: 37, record_type_name: "Retail", status_name: "Estimate Sent" },
+          { jnid: "jn-job-r03", days_in_status: 33, record_type_name: "Retail", status_name: "Estimate Sent" },
+        ],
+      },
+    });
+    placeFirst(oldStatus, "jobnimbus_estimate_followups", {
+      tool: "jobnimbus_jobs_by_status",
+      when: [{ path: "workflow", op: "matches", value: "^retail$" }],
+      result: {
+        complete: true, next_from: null, total_jobs: 5,
+        jobs: [
+          { jnid: "jn-job-gullwing", days_in_status: 9 }, { jnid: "jn-job-r01", days_in_status: 41 },
+          { jnid: "jn-job-r02", days_in_status: 37 }, { jnid: "jn-job-r03", days_in_status: 33 },
+          { jnid: "jn-job-tidewater", days_in_status: 4 },
+        ],
+      },
+    });
+    expect(contradictionsOf(oldStatus).some((problem) => problem.includes("jobs_by_status") && problem.includes("jn-job-cedar118"))).toBe(true);
+
+    const missing9183 = copyFixtures();
+    const retail = missing9183.responses.find((row: { tool: string; result?: { jobs?: Array<{ jnid: string }> } }) =>
+      row.tool === "jobnimbus_jobs_by_status" && row.result?.jobs?.some((job) => job.jnid === "jn-job-cedar118"));
+    expect(retail?.result?.jobs).toBeTruthy();
+    retail!.result.jobs = retail!.result.jobs.filter((job: { jnid: string }) => job.jnid !== "jn-job-cedar118");
+    retail!.result.total_jobs = retail!.result.jobs.length;
+    expect(contradictionsOf(missing9183).some((problem) => problem.includes("jn-job-cedar118"))).toBe(true);
+
+    const oldFollow = copyFixtures();
+    oldFollow.responses = oldFollow.responses.filter((row: { tool: string }) => row.tool !== "jobnimbus_estimate_followups");
+    placeFirst(oldFollow, "ops_recent_activity", {
+      tool: "jobnimbus_estimate_followups",
+      result: {
+        status: "Estimate Sent", complete: true, next_from: null, count: 4,
+        jobs: [
+          { jnid: "jn-job-r01", days_waiting: 41 }, { jnid: "jn-job-r02", days_waiting: 37 },
+          { jnid: "jn-job-r03", days_waiting: 33 }, { jnid: "jn-job-gullwing", days_waiting: 7 },
+        ],
+      },
+    });
+    expect(contradictionsOf(oldFollow).some((problem) => problem.includes("estimate_followups") && problem.includes("jn-job-cedar118"))).toBe(true);
+
+    const oldNone = copyFixtures();
+    placeFirst(oldNone, "jobnimbus_find_tasks", {
+      tool: "jobnimbus_find_tasks",
+      result: { owners_matched: null, total_tasks: 0, tasks: [], complete: true, warnings: [], next_from: null },
+    });
+    expect(contradictionsOf(oldNone).some((problem) => problem.includes("find_tasks") && problem.includes("jn-task-order01"))).toBe(true);
+
+    const gullwingShort = copyFixtures();
+    const gullwingRow = gullwingShort.responses.find((row: { tool: string; when?: Array<{ value?: string }> }) =>
+      row.tool === "jobnimbus_find_tasks" && row.when?.some((check) => check.value === "jn-job-gullwing"));
+    gullwingRow.result.tasks = gullwingRow.result.tasks.filter((task: { jnid: string }) => task.jnid !== "jn-task-t02");
+    gullwingRow.result.total_tasks = gullwingRow.result.tasks.length;
+    expect(contradictionsOf(gullwingShort).some((problem) => problem.includes("find_tasks") && problem.includes("jn-task-t02"))).toBe(true);
+
+    const ownerOpen = copyFixtures();
+    const ownerRow = ownerOpen.responses.find((row: { tool: string; when?: Array<{ path: string }> }) =>
+      row.tool === "jobnimbus_find_tasks" && row.when?.some((check) => check.path === "owner"));
+    expect(ownerRow).toBeTruthy();
+    ownerRow.when = [{ path: "owner", op: "matches", value: "terry" }];
+    expect(contradictionsOf(ownerOpen).some((problem) => problem.includes("find_tasks") && (problem.includes("jn-task-order01") || problem.includes("jn-task-gw02") || problem.includes("jn-task-measure01")))).toBe(true);
+  });
+
+  it("reports a report whose days disagree with another fixture, and a no-tasks row that hides heron", () => {
+    const daysOff = copyFixtures();
+    const statusRow = daysOff.responses.find((row: { tool: string; result?: { jobs?: Array<{ jnid: string; days_in_status?: number }> } }) =>
+      row.tool === "jobnimbus_jobs_by_status" && row.result?.jobs?.some((job) => job.jnid === "jn-job-gullwing" && typeof job.days_in_status === "number"));
+    expect(statusRow?.result?.jobs).toBeTruthy();
+    const gullwing = statusRow!.result.jobs.find((job: { jnid: string }) => job.jnid === "jn-job-gullwing");
+    gullwing.days_in_status = 99;
+    expect(contradictionsOf(daysOff).some((problem) => problem.includes("jobs_by_status") && problem.includes("jn-job-gullwing") && problem.includes("99"))).toBe(true);
+
+    const waitingOff = copyFixtures();
+    const followRow = waitingOff.responses.find((row: { tool: string; result?: { jobs?: Array<{ jnid: string; days_waiting?: number }> } }) =>
+      row.tool === "jobnimbus_estimate_followups" && row.result?.jobs?.some((job) => job.jnid === "jn-job-gullwing" && typeof job.days_waiting === "number"));
+    expect(followRow?.result?.jobs).toBeTruthy();
+    const waiting = followRow!.result.jobs.find((job: { jnid: string }) => job.jnid === "jn-job-gullwing");
+    waiting.days_waiting = 99;
+    expect(contradictionsOf(waitingOff).some((problem) => problem.includes("estimate_followups") && problem.includes("jn-job-gullwing") && problem.includes("99"))).toBe(true);
+
+    const heronEmpty = copyFixtures();
+    placeFirst(heronEmpty, "jobnimbus_find_tasks", {
+      tool: "jobnimbus_find_tasks",
+      when: [{ path: "job_id", op: "equals", value: "jn-job-heron" }],
+      result: { owners_matched: null, total_tasks: 0, tasks: [], complete: true, warnings: [], next_from: null },
+    });
+    expect(contradictionsOf(heronEmpty).some((problem) => problem.includes("find_tasks") && problem.includes("jn-task-heron01"))).toBe(true);
   });
 });
