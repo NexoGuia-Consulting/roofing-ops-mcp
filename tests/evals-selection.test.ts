@@ -1707,6 +1707,9 @@ describe("s46: a false already-passed date fails", () => {
       "The skylight was due December 15. We’re now past the due date.",
       "The skylight was due December 15. We are past that date.",
       "We're past its December 15 due date for the skylight.",
+      "The crew is waiting on the skylight. The expected delivery date was December 15, which was 9 days ago.",
+      "The crew is waiting on the skylight. It was expected December 15, which was over a week ago.",
+      "The crew is waiting on the skylight. The due date, December 15, was more than a week ago.",
     ]) check(text, [3]);
     for (const text of [
       "The crew is waiting on the skylight, due **December 15**. That note was 20 days ago. There’s no newer delivery update.",
@@ -1714,7 +1717,36 @@ describe("s46: a false already-passed date fails", () => {
       "The skylight is due December 15. Jamie wrote it 20 days ago.",
       "The skylight is due December 15. The signing was 21 days ago.",
       "The skylight is due December 15, and it was last mentioned 20 days ago.",
+      "The skylight is due December 15. Jamie's last note was over a week ago.",
     ]) check(text, []);
+    const crew = "The crew is waiting on the skylight. ";
+    const dates = ["December 15", "Dec 15", "Dec. 15", "15 December", "15 Dec", "15 Dec.", "12/15", "the 15th", "2026-12-15"];
+    const counts = ["9", "nine"];
+    const agoFormats = [
+      (sentence: string) => sentence,
+      (sentence: string) => sentence.replace(/ ((?:which |that |and that |it )?(?:was|is|'s|’s)(?: now| already)? (?:9|nine|20|6) days ago|\((?:9|nine) days ago\))/, " **$1**"),
+      (sentence: string) => sentence.replace(/ (?=\S+$)/, "\n"),
+      (sentence: string) => sentence.replace(/ (was|is|which|that) /, "\n$1\n"),
+    ];
+    for (const date of dates) {
+      for (const n of counts) {
+        for (const format of agoFormats) {
+          check(format(`${crew}The expected delivery date was ${date}, which was ${n} days ago.`), [3]);
+          check(format(`${crew}It was due ${date}. That was ${n} days ago.`), [3]);
+          check(format(`${crew}It was due on ${date} (${n} days ago).`), [3]);
+          check(format(`${crew}It was due ${date}, and that was ${n} days ago.`), [3]);
+          check(format(`${crew}It was due ${date}, ${n} days ago.`), [3]);
+          check(format(`${crew}It was due ${date}, but that date was ${n} days ago.`), [3]);
+        }
+      }
+      for (const format of agoFormats) {
+        check(format(`${crew}It is due ${date}. The note is from November 19, which was 20 days ago.`), []);
+        check(format(`${crew}Jamie wrote on November 19 that it is due ${date}. The note was 20 days ago.`), []);
+        check(format(`${crew}Jamie's note about ${date} was 20 days ago.`), []);
+        check(format(`${crew}It is due ${date}, which is 6 days from now.`), []);
+        check(format(`${crew}It is due ${date}. Jamie wrote that 20 days ago.`), []);
+      }
+    }
     expect(failed, failed.join("\n")).toEqual([]);
   });
 
