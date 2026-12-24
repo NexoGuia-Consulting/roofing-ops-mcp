@@ -17,6 +17,17 @@ fi
 export WRANGLER_SEND_METRICS=false
 export CLOUDFLARE_CF_FETCH_ENABLED=false
 
+pnpm_install_tmp=""
+cleanup_pnpm_tmp() {
+  if [[ -n "${pnpm_install_tmp}" ]]; then
+    rm -rf "$pnpm_install_tmp"
+    pnpm_install_tmp=""
+  fi
+}
+trap cleanup_pnpm_tmp EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # Nested scripts such as "check" also call pnpm by name.
 version=$(node -p 'require("./package.json").packageManager.split("@")[1]')
 
@@ -31,31 +42,39 @@ cached_pnpm_ready() {
 }
 
 install_pnpm_with_npm() {
-  local cache_root dest tmp
-  cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/roofing-ops-mcp"
+  local cache_root dest tmp nested
+  cache_root="$HOME/.cache/roofing-ops-mcp"
   dest="$cache_root/pnpm-$version"
-  if cached_pnpm_ready "$dest"; then
-    export PATH="$dest/node_modules/.bin:$PATH"
-    return 0
+  if [[ -e "$dest" ]]; then
+    if cached_pnpm_ready "$dest"; then
+      export PATH="$dest/node_modules/.bin:$PATH"
+      return 0
+    fi
+    echo "The pnpm in $dest does not run. Delete that folder and run this again." >&2
+    return 1
   fi
   mkdir -p "$cache_root"
   tmp=$(mktemp -d "$cache_root/pnpm-$version.XXXXXX")
-  if command -v npm >/dev/null &&
-     npm install --prefix "$tmp" --no-save --ignore-scripts --no-audit --no-fund "pnpm@$version" >/dev/null 2>&1 &&
-     cached_pnpm_ready "$tmp"; then
-    if cached_pnpm_ready "$dest"; then
-      rm -rf "$tmp"
-    else
-      if [[ -e "$dest" ]]; then
-        rm -rf "$dest"
-      fi
-      if ! mv "$tmp" "$dest"; then
-        rm -rf "$tmp"
-      fi
-    fi
-  else
-    rm -rf "$tmp"
+  pnpm_install_tmp="$tmp"
+  if ! command -v npm >/dev/null ||
+     ! npm install --prefix "$tmp" --no-save --ignore-scripts --no-audit --no-fund "pnpm@$version" >/dev/null 2>&1 ||
+     ! cached_pnpm_ready "$tmp"; then
+    echo "Could not install pnpm $version with npm. Check that npm can reach its registry." >&2
+    return 1
   fi
+  if cached_pnpm_ready "$dest"; then
+    rm -rf "$tmp"
+  else
+    mv "$tmp" "$dest" 2>/dev/null || true
+    nested="$dest/${tmp##*/}"
+    if [[ -e "$nested" ]]; then
+      rm -rf "$nested"
+    fi
+    if [[ -e "$tmp" ]]; then
+      rm -rf "$tmp"
+    fi
+  fi
+  pnpm_install_tmp=""
   if ! cached_pnpm_ready "$dest"; then
     echo "Could not install pnpm $version with npm. Check that npm can reach its registry." >&2
     return 1
@@ -66,11 +85,12 @@ install_pnpm_with_npm() {
 if [[ "$(pnpm_version)" != "$version" ]]; then
   if command -v corepack >/dev/null; then
     shims="${COREPACK_HOME:-$HOME/.cache/node/corepack}/bin"
-    mkdir -p "$shims"
-    if [[ ! -x "$shims/pnpm" ]]; then
-      corepack enable --install-directory "$shims" pnpm >/dev/null 2>&1 || true
+    if mkdir -p "$shims" 2>/dev/null; then
+      if [[ ! -x "$shims/pnpm" ]]; then
+        corepack enable --install-directory "$shims" pnpm >/dev/null 2>&1 || true
+      fi
+      export PATH="$shims:$PATH"
     fi
-    export PATH="$shims:$PATH"
   fi
   if [[ "$(pnpm_version)" != "$version" ]]; then
     install_pnpm_with_npm
