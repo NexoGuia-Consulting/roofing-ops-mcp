@@ -15,6 +15,7 @@ pnpm install --frozen-lockfile
 
 `./scripts/session.sh` selects that pnpm and installs missing dependencies.
 For example: `./scripts/session.sh exec vitest run tests/podium.test.ts`.
+If Corepack fails, see the note in the [README](README.md#run-the-example).
 
 ## Checks
 
