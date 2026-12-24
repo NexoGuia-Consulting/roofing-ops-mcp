@@ -41,6 +41,8 @@ const NOT_SIGNED = /lost|cancel|declin|dead|void|no sale|not sold|reject/i;
 const SIGNED_FIELD = /sign|contract|sold/i;
 /** Estimate statuses that mean the customer accepted it. */
 const ACCEPTED_ESTIMATE = /approv|accept|sign|won|sold|invoic/i;
+/** Statuses that name an approval or signature still missing or refused, e.g. "Pending Approval". */
+const NOT_ACCEPTED_ESTIMATE = /pending|await|request|unsigned|unapproved|\bnot\b|declin|reject|cancel|void/i;
 
 /** Documented /api1 job fields (official guide) plus other standard fields returned on jobs; anything else is a custom field. */
 const STANDARD_JOB_FIELDS = new Set([
@@ -460,7 +462,7 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
       for (const estimate of page.rows) {
         if (estimate.is_active === false) continue;
         const acceptedEstimate = unixSeconds(estimate.date_signed) !== null || estimate.esigned === true ||
-          (typeof estimate.status_name === "string" && ACCEPTED_ESTIMATE.test(estimate.status_name));
+          (typeof estimate.status_name === "string" && ACCEPTED_ESTIMATE.test(estimate.status_name) && !NOT_ACCEPTED_ESTIMATE.test(estimate.status_name));
         if (!acceptedEstimate || num(estimate.total) === null) continue;
         for (const jobId of relatedJobIds(estimate)) {
           if (!ids.includes(jobId)) continue;

@@ -167,8 +167,9 @@ export async function findTasks(input: FindTasksInput, maxPageSize: number, read
     return days > 0 ? days : null;
   };
 
-  // 5. Sort by scheduled start (no start last), counts and page.
-  list.sort((a, b) => (unix(a.date_start) ?? Infinity) - (unix(b.date_start) ?? Infinity) || String(a.jnid).localeCompare(String(b.jnid)));
+  // 5. Sort by day, then scheduled start (no start last), counts and page.
+  const sortDay = (row: Row) => itemDay(row) ?? "9999-12-31";
+  list.sort((a, b) => sortDay(a).localeCompare(sortDay(b)) || (unix(a.date_start) ?? Infinity) - (unix(b.date_start) ?? Infinity) || String(a.jnid).localeCompare(String(b.jnid)));
   const ownerCounts = new Map<string, number>();
   for (const row of list) for (const id of new Set(ids(row.owners))) ownerCounts.set(id, (ownerCounts.get(id) ?? 0) + 1);
   const byOwner = [...ownerCounts.entries()].map(([id, count]) => ({ id, name: byId.get(id)?.name ?? null, count }))

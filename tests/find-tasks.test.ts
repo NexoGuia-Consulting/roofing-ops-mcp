@@ -131,7 +131,9 @@ describe("jobnimbus_find_tasks", () => {
 
   it("puts an all-day task on its all-day date, not on the evening before", async () => {
     const allDay = (jnid: string, day: number, last = day) => task(jnid, utc(11, day, 0), { all_day: true, all_day_start_date: `11/${day}/2026`, all_day_end_date: `11/${last}/2026` });
-    const rows = [allDay("yesterday", 11), allDay("today", 12, 13), allDay("tomorrow", 13)];
+    // The evening task is stored after the all-day task of the next day, and is listed before it.
+    const rows = [allDay("yesterday", 11), allDay("today", 12, 13), allDay("tomorrow", 13), task("evening", utc(11, 13, 1), { is_completed: true })];
+    expect((await findTasks({ status: "all" }, 100, provider(rows), () => NOW)).tasks.map((t) => t.jnid)).toEqual(["yesterday", "today", "evening", "tomorrow"]);
     const all = await findTasks({}, 100, provider(rows), () => NOW);
     expect(all.tasks.map((t) => [t.jnid, t.start, t.end, t.days_overdue])).toEqual([
       ["yesterday", "2026-11-11", null, 1], ["today", "2026-11-12", "2026-11-13", null], ["tomorrow", "2026-11-13", null, null],

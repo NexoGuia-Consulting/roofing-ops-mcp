@@ -134,10 +134,10 @@ export async function schedule(input: ScheduleInput, maxPageSize: number, read: 
     warnings.push("task_type applies to tasks only; tasks were not included, so it was ignored.");
   }
 
-  // 3. One bounded scan per section. The provider range is widened by a day at
-  // the end because all-day dates are stored as a day, not an office time, and
+  // 3. One bounded scan per section. The provider range is widened by a day on
+  // each side because all-day dates are stored as a day, not an office time, and
   // by LOOKBACK_DAYS at the start to find multi-day items still under way.
-  const providerRange = { gte: window.gte! - LOOKBACK_DAYS * DAY, lte: window.lte! + DAY };
+  const providerRange = { gte: window.gte! - (LOOKBACK_DAYS + 1) * DAY, lte: window.lte! + DAY };
   const inWindow = (row: Row) => { const d = itemDay(row); return d !== null && d <= toDate && (itemEndDay(row, d) ?? d) >= fromDate; };
   const sectionState: Record<Section, Row> = {
     work_orders: { status: "not_requested", complete: true, total: null },

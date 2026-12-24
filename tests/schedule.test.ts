@@ -112,6 +112,9 @@ describe("jobnimbus_schedule", () => {
     expect(flat(day).map((i) => [i.jnid, i.first_day, i.last_day])).toEqual([["install", "2026-11-09", "2026-11-13"], ["timed", "2026-11-11", undefined]]);
     expect(day.days.map((d) => d.date)).toEqual(["2026-11-12"]);
 
+    const longest = provider([workOrder("long", "2026-10-12", { all_day_end_date: "11/13/2026" })], []); // 31 days before
+    expect((await schedule({ from_date: "2026-11-12", to_date: "2026-11-12" }, 100, longest, () => NOW)).total_items).toBe(1);
+
     const week = await schedule({ from_date: "2026-11-09", to_date: "2026-11-15", crew: "Rep Nine" }, 100, read, () => NOW);
     expect(week.total_items).toBe(4);
     expect(week.by_day.map((d) => d.work_orders)).toEqual([2, 2, 4, 2, 1, 0, 0]);

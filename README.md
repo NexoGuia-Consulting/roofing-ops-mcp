@@ -185,7 +185,8 @@ transitive dependencies. Use `pnpm security:prod` for a production-only view.
 - **Simulated services only.** The tests, the demo and the evaluations use
   fictional data and simulated JobNimbus and Podium answers. Nothing in this
   repository shows how the server behaves with a real account. Before relying on
-  a report, run it with the `readonly` profile and compare it with JobNimbus.
+  an answer, compare it with JobNimbus: ordinary reads with the `readonly`
+  profile, the finance reports with `ops`, which can also write.
 - **Checked locally, not in the cloud.** The remote server runs in the local
   Workers runtime in tests and in `pnpm smoke:worker`. No result here comes from
   a real Cloudflare deployment.

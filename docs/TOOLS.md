@@ -339,7 +339,7 @@ This PDF is 2.29 MB and the limit is 2.00 MB. Nothing was downloaded. The user c
 
 JobNimbus tasks have no deadline. "Overdue" means a pending task whose start
 day is before today, and the answer says so in `how_counted`. An all-day task
-shows its date without a time.
+shows its date without a time, when JobNimbus gives that date.
 
 ```json
 {

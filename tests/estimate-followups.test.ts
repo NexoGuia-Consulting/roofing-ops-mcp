@@ -114,6 +114,18 @@ describe("estimate follow-ups", () => {
     expect(oldest.warnings.join(" ")).toMatch(/only the 300 that moved to it longest ago were checked\. Filter by workflow\./);
     expect((await estimateFollowups({ min_days_waiting: 320 }, 100, read, () => NOW)).total_matches).toBe(30);
     expect((await estimateFollowups({ max_days_waiting: 10 }, 100, read, () => NOW)).total_matches).toBe(12); // 11 jobs and the lead "l"
+    // m340 moved to the status 340 days ago, past the capped scan, but its estimate was sent again yesterday.
+    const resent = est("e9", "m340", "Sent", at(2026, 11, 8));
+    const withResent = async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      const filter = url.searchParams.get("filter") ?? "";
+      if (url.pathname === "/v2/estimates" && (filter.includes('"Sent"') || filter.includes('"m340"'))) return { count: 1, results: [resent] };
+      if (url.pathname === "/jobs" && !url.searchParams.has("sort_field")) return { count: 1, results: [many[340]] };
+      return read(path);
+    };
+    const recent = await estimateFollowups({ max_days_waiting: 5 }, 100, withResent, () => NOW);
+    expect(recent.results.find((r) => r.jnid === "m340")).toMatchObject({ job_status: "Estimate Sent", days_waiting: 0 });
+    expect(recent.skipped_jobs_past_estimate_stage).toBe(0);
     const insurance = await estimateFollowups({ workflows: ["insurance"] }, 100, read, () => NOW);
     expect(insurance.total_matches).toBe(10);
     expect(insurance.complete).toBe(true);

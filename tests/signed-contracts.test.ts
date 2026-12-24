@@ -89,10 +89,11 @@ describe("signed contracts report", () => {
   });
 
   it("counts every approved estimate of a job, with the same total as the sales report", async () => {
-    const estimate = (jnid: string, number: string, jobId: string, total: number) =>
-      ({ jnid, number, status_name: "Approved", total, is_active: true, date_updated: OCT_15, related: [{ id: jobId, type: "job" }] });
+    const estimate = (jnid: string, number: string, jobId: string, total: number, status_name = "Approved") =>
+      ({ jnid, number, status_name, total, is_active: true, date_updated: OCT_15, related: [{ id: jobId, type: "job" }] });
     const read = provider({ estimatesFor: [
       estimate("roof", "9301", "a", 15000), estimate("gutters", "9302", "a", 3000), // no approved total on the job: added up
+      estimate("skylight", "9304", "a", 2000, "Pending Approval"), // not accepted yet
       estimate("only-part", "9303", "e", 12000), // the job's own approved total (30000) wins
     ] });
     const report = await signedContractsReport({ month: "2026-10" }, 100, read);

@@ -188,7 +188,8 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
       for (const row of extraPage.rows) {
         if (row.is_active === false || jobIds.has(row.jnid as string)) continue;
         if (wanted && !(typeof row.record_type_name === "string" && wanted.includes(row.record_type_name.toLowerCase()))) continue;
-        if (!beforeEstimateStage(row)) { skippedPast += 1; continue; }
+        // A job in the status itself is here only when the capped scan above missed it.
+        if (!same(row.status_name, options.status) && !beforeEstimateStage(row)) { skippedPast += 1; continue; }
         jobs.push(row);
         jobIds.add(row.jnid as string);
       }
