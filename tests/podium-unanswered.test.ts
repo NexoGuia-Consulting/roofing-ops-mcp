@@ -406,11 +406,11 @@ describe("podium_unanswered_conversations logic", () => {
   });
 
   it.each([
-    ["first page", false, "extras before"] as const,
-    ["first page", false, "extras after"] as const,
-    ["cursor page", true, "extras before"] as const,
-    ["cursor page", true, "extras after"] as const,
-  ])("extra closed, dropped or filtered rows do not create over_limit on %s with %s", async (_page, useCursor, order) => {
+    ["first page", "extras before", false] as const,
+    ["first page", "extras after", false] as const,
+    ["cursor page", "extras before", true] as const,
+    ["cursor page", "extras after", true] as const,
+  ])("extra closed, dropped or filtered rows do not create over_limit on %s with %s", async (_page, order, useCursor) => {
     const limit = 2;
     const filterInput = { limit, days: 7, location_uid: LOCATION, assigned_user_uid: USER };
     const rows = order === "extras before" ? [...filteredExtras(), ...filteredOpens()] : [...filteredOpens(), ...filteredExtras()];
