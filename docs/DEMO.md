@@ -100,9 +100,12 @@ the original lookup restored, all 10 of these tests fail.
 [evals/README.md](../evals/README.md#measured-baseline-tier-s) is the
 evaluation guide. The tasks name all 49 tools; 41 are required by at
 least one task, and the other 8 appear only as accepted alternatives.
-`claude-sonnet-5-6` at effort low passed 129 of 129 runs. Those tasks
-are fictional and a stub answered the calls. That is not real-world
-accuracy. Most tasks grade calls, not the answer. The answer checks
+`claude-sonnet-5-6` at effort low passed 129 of 129 runs on 2026-12-24
+(43 tasks, 3 runs each, revision `17c9845`, Claude Code 2.1.358). Those
+tasks are fictional and a stub answered the calls. That is not real-world
+accuracy. In 13 of those runs the answer shows a second, conflicting date,
+and two of the 13 are wrong passes that the checks did not catch.
+Most tasks grade calls, not the answer. The answer checks
 match wording with finite patterns and can misjudge a correct or a
 wrong answer;
 [PR #31](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/31)

@@ -26,6 +26,7 @@ acceptance check still applies.
 | 11 | R03 F6, F8, F12, F13, F15, F17 to F21 and C2 to C4 wording, setup and CI | PRs 7 to 10 and 12 are merged | Merged |
 | 12 | Podium conversations above the limit | PR 9 is merged | Merged |
 | 13 | Setup without a working Corepack | PR 11 is merged | Merged |
+| 14 | Measure the current catalog | PRs 10 to 13 are merged and the maintainer approves the cost | Merged |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
@@ -35,6 +36,8 @@ resume it merges `main` into `plan/pr-3`, rechecks the affected work and
 finishes it.
 
 P09 (a measured model baseline) ran as PR 6. The result is in the
+[earlier measurement](../evals/README.md#earlier-measurement-2026-12-23). PR 14
+measures the current catalog; its result is in the
 [measured baseline](../evals/README.md#measured-baseline-tier-s). R03, the one
 overall review, is recorded in
 [issue #34](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/issues/34).
@@ -381,6 +384,30 @@ and message reads never exceed the limit.
 
 **Done when** a clean clone builds through `session.sh` on Node 22.14.0, 24 and 26,
 an offline test covers a missing and a failing Corepack, and CI runs the new job.
+
+### PR 14. Measure the current catalog
+
+When this PR started, the only measurement was from `7af854a`. The checks and
+fixtures of `s02`, `s08` and `s25`, the runner and the catalog had changed after it.
+
+- **Run** the Tier S selection set as P09 describes: `claude-sonnet-5-6`, effort
+  low, profile `ops-podium`, today as pinned in the task file, one catalog file.
+  Fictional fixtures and the stub only.
+- **Pilot first.** One run each of `s02`, `s08`, `s25`, `s43` and `s46`. Report its
+  cost and wait for the maintainer before the full set of 43 tasks, 3 runs each.
+- **Do not change** tasks, fixtures, checks, the grader, tool descriptions or `src/`.
+  A problem there is a finding to report. Do not repeat, drop or replace a run.
+- **Read** every failed run and name its cause: model, task, fixture or grader. Read
+  all 15 answers of the five tasks with answer checks and look for wrong passes.
+  Count the runs affected by the two dates and the calls that no fixture answered.
+- **Publish** a new summary in `evals/results/` and keep the 2026-12-23 file
+  byte-identical. Update `evals/README.md`, the README and DEMO.md, and keep the old
+  measurement as history.
+
+**Done when** the summary and the documents match the raw results, a reviewer who
+did not run the measurement has regraded them, and no sentence claims more than one
+model, one effort, one day, fictional tasks and a stub. The old and new totals are
+not a before-and-after comparison, and Tier S alone cannot decide a catalog change.
 
 ### P08. Evaluate the assistant's choices
 

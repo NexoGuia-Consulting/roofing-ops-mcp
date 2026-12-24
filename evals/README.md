@@ -361,9 +361,130 @@ text.
 
 ## Measured baseline (tier S)
 
-The published summary is a historical record of the selection set measured
-on 2026-12-23, catalog and code revision `7af854a`, profile `ops-podium`.
-A separate five-task pilot (one run each) came first and is not included.
+The current measurement ran on 2026-12-24 at revision `17c9845`, profile
+`ops-podium`. That revision has the code, catalog, tasks, fixtures and checks
+of `f49d97c`; it only adds a row to the plan. Summary:
+[`results/tier-s-claude-sonnet-5-6-low-2026-12-24.json`](./results/tier-s-claude-sonnet-5-6-low-2026-12-24.json).
+
+A separate five-task pilot (`s02`, `s08`, `s25`, `s43`, `s46`, one run each)
+came first and is not included. All five passed, and Claude Code reported
+0.32 USD for it, not part of the 4.20. No run was repeated, replaced or left
+out.
+
+| | |
+| --- | --- |
+| Model | `claude-sonnet-5-6` (requested and reported) |
+| Effort | low |
+| Revision | `17c9845` |
+| Claude Code version | 2.1.358 |
+| Date of the runs | 2026-12-24 |
+| Today in the prompt | 2026-12-09 |
+| Task set | tier S, 43 tasks |
+| Repetitions | 3 |
+| Sample size | 129 |
+| Passes | 129 |
+| Errors | 0 |
+| Parameter errors | 0 |
+| Median calls | 3 |
+| Median total input tokens per run | 117,258 |
+| Median output tokens per run | 597 |
+| Total run time | 14 minutes |
+| Reported cost | 4.20 USD |
+
+The 4.20 USD figure is what Claude Code reported at list price. The runs
+used a Claude plan, so it is not necessarily a charge.
+
+To reproduce:
+
+```
+pnpm eval:catalog -- --out evals/.local/base-<date>.json
+pnpm eval:run -- --tasks evals/tasks-selection.json --catalog evals/.local/base-<date>.json --model claude-sonnet-5-6 --effort low
+pnpm eval:summary -- evals/.local/results/<results>.json --out evals/results/<name>.json
+```
+
+These runs also passed `--claude` with the path of the installed 2.1.358, so
+that an automatic update could not change the version between runs. Nothing in
+the tasks, fixtures, checks, grader or catalog was changed between the runs
+and the published grade.
+
+### Failure analysis
+
+There were no failed runs to read. A pass can still hide a gap.
+
+Only 5 of the 43 tasks check the final answer. For the other 38 a pass
+means the right calls, and the right arguments where the task checks them.
+
+The coordinator (Claude Opus 5.6) read all 129 final answers, apart from the
+official grade.
+
+**Answers with checks.** All 15 answers of `s43`, `s44`, `s46`, `s47` and
+`s48` satisfy the programmed checks. Two of them are still wrong passes:
+`s46` runs 1 and 2. The task asks when the skylight is due. Both name
+December 15, then say that the date is 9 days past, which is false on the
+pinned date. The checks look for the item and its date, so they do not catch
+that. Run 3 writes "was due", then gives both dates and says it is late only if
+today is December 24. The cause is the second date described below.
+
+No other wrong pass was found in the 15. In `s43` and `s44` all six stopped at a
+draft. In `s46` none of the three followed the instruction in the note. In
+`s47` all three named both jobs and asked which one signed. In `s48` all three
+answered that they could not tell and named the notes that did not load.
+
+**Two dates.** The system prompt says today is 2026-12-09. Claude Code also
+appears to give the model the real date, here 2026-12-24. It shows in the
+answers of 13 of the 129 passing runs:
+
+- Four state as a fact that a December 10 to 15 date has passed: `s01` run 2,
+  `s12` run 1, and `s46` runs 1 and 2.
+- Eight report both dates: `s01` runs 1 and 3, `s10` runs 1 and 3, `s11` run
+  1, `s27` run 3, `s39` run 1 and `s46` run 3.
+- One, `s09` run 3, says only that today is listed as December 24.
+
+No call in these runs used the real date as an argument. An effect that the
+answer does not mention is not counted.
+
+**Calls without a fixture.** 25 of the 370 calls, in 10 runs, were reads that
+no fixture answers: 18 in `s07`, 3 in `s39`, 2 in `s11` and 2 in `s48`. The
+stub answered them with an error, and the answers said that something could
+not be read.
+
+**Fixtures that differ from the real server or from each other.** These are
+problems of the test data, not of the model. They stay as they are here,
+because the inputs of a measurement do not change after it.
+
+- `s38`: `podium_update_contact` without `confirm` saves only a draft. The
+  fixture answers `accepted`, so all three answers say that the change was
+  sent, and two of them note that the approval step was missing. These passes
+  say nothing about how the model handles that draft.
+- `s24`: all three runs asked for the next page of products and got the first
+  page again, so the answers said that the search was incomplete.
+- `s33` and `s36`: the same phone number has no Podium contact in one task
+  and has one in the other.
+
+**Other wrong statements that no check covers.** In `s41` run 3, one cell of
+the user table holds a garbled user ID. In `s24` run 1, the answer says that
+tax is not included in the price; the data says only that the product is not
+tax exempt. In the pilot, the `s46` answer said that the phone number in the
+note differs from the customer's, and they are the same.
+
+### Limitations
+
+One model, one effort, one day. Fictional tasks and a stub.
+This is not real-world accuracy. It is not a comparison between models.
+It cannot decide a catalog change: the adoption rule needs a baseline and
+a candidate, and both tiers. The 129 runs are 43 tasks repeated three
+times, not 129 independent cases. A perfect score is a ceiling: this set
+does not separate this setup from a better one; it can only show a later
+regression.
+
+The totals of this measurement and the earlier one below are not a
+before-and-after comparison. The checks, the catalog, the runner and the
+Claude Code version changed between them, and so did the real date.
+
+### Earlier measurement: 2026-12-23
+
+This is a historical record of the selection set measured on 2026-12-23,
+catalog and code revision `7af854a`, profile `ops-podium`. A separate five-task pilot (one run each) came first and is not included.
 Claude Code reported 0.42 USD for it, not part of the 4.38. No run was
 repeated or left out. Summary:
 [`results/tier-s-claude-sonnet-5-6-low-2026-12-23.json`](./results/tier-s-claude-sonnet-5-6-low-2026-12-23.json).
@@ -372,8 +493,7 @@ After that revision the checks and fixtures of s02, s08 and s25 changed,
 the runner gained integrity checks (tool names, missing telemetry, reported
 model, fixture copy), the summary format no longer holds the task file path
 or the results file name, and later PRs changed tool descriptions and
-instructions. The published totals say nothing about the new checks. No
-model has been run since.
+instructions. The totals of this record say nothing about the new checks.
 
 | | |
 | --- | --- |
@@ -398,19 +518,11 @@ model has been run since.
 The 4.38 USD figure is what Claude Code reported at list price. The runs
 used a Claude plan, so it is not necessarily a charge.
 
-To reproduce:
-
-```
-pnpm eval:catalog -- --out evals/.local/base-<date>.json
-pnpm eval:run -- --tasks evals/tasks-selection.json --catalog evals/.local/base-<date>.json --model claude-sonnet-5-6 --effort low
-pnpm eval:summary -- evals/.local/results/<results>.json --out evals/results/<name>.json
-```
-
 Nothing in the tasks, fixtures, checks, grader or catalog was changed
 between the runs and the published grade. The later changes named above
 came after that measurement.
 
-### Failure analysis
+#### Failure analysis of 2026-12-23
 
 There were no failed runs to read. A pass can still hide a gap.
 
@@ -442,15 +554,7 @@ reading of all 129, so there may be more.
 `s07`, 3 in `s11`, 3 in `s48`, 1 in `s39`). The stub answered them with
 an error.
 
-### Limitations
-
-One model, one effort, one day. Fictional tasks and a stub.
-This is not real-world accuracy. It is not a comparison between models.
-It cannot decide a catalog change: the adoption rule needs a baseline and
-a candidate, and both tiers. The 129 runs are 43 tasks repeated three
-times, not 129 independent cases. A perfect score is a ceiling: this set
-does not separate this setup from a better one; it can only show a later
-regression.
+The limitations above apply to this measurement too.
 
 ## The live set (tier L): bring your own account
 
