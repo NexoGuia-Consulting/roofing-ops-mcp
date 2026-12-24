@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { JobNimbusApiError, safeJobNimbusErrorMessage } from "./errors.js";
 import { normalizedNote } from "./note-text.js";
+import { allDayFields } from "./office-time.js";
 
 /**
  * Read-only finance records: estimates, invoices, payments, budgets, products,
@@ -392,6 +393,7 @@ function summarize(kind: FinanceKind, row: Row, out: Display, detail: boolean): 
         ...base(row, out),
         date_start: timestamp(row.date_start),
         date_end: timestamp(row.date_end),
+        ...allDayFields(row),
         total_line_item_cost: amount(row.total_line_item_cost),
         total_line_item_price: amount(row.total_line_item_price),
         subcontractors: refs(row.subcontractors, out),

@@ -65,13 +65,32 @@ export function taskDateToUnix(value: TaskDate, field: string): number {
   return seconds;
 }
 
+/** JobNimbus all-day dates are MM/DD/YYYY strings; returns YYYY-MM-DD or null. */
+export function allDayDate(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value.trim());
+  if (!m) return null;
+  const iso = `${m[3]}-${m[1]!.padStart(2, "0")}-${m[2]!.padStart(2, "0")}`;
+  const t = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(t.getTime()) || t.toISOString().slice(0, 10) !== iso ? null : iso;
+}
+
 type Row = Record<string, unknown>;
 const isRow = (value: unknown): value is Row => value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** The all-day fields of a task or work order, so its answer can show the right day; nothing for a timed one. */
+export function allDayFields(row: Row) {
+  if (row.all_day !== true) return {};
+  const text = (value: unknown) => (allDayDate(value) ? (value as string) : null);
+  return { all_day: true as const, all_day_start_date: text(row.all_day_start_date), all_day_end_date: text(row.all_day_end_date) };
+}
 
 /**
  * Adds a readable office-time sibling next to every Unix-seconds `date_*`
  * field (`date_start` gets `date_start_local`), at any depth. Existing keys
  * are never overwritten; values that are not Unix seconds are left alone.
+ * An all-day record is stored at midnight UTC, the evening before in office
+ * time, so its start and end show the all-day date instead of a time.
  */
 export function withLocalDates<T>(value: T, depth = 0): T {
   if (depth > 8) return value;
@@ -83,7 +102,8 @@ export function withLocalDates<T>(value: T, depth = 0): T {
     const sibling = `${key}_local`;
     if (key.startsWith("date_") && !key.endsWith("_local") && !Object.hasOwn(value, sibling)
       && (child === null || (typeof child === "number" && Number.isFinite(child) && child >= 0 && child <= MAX_UNIX_SECONDS))) {
-      out[sibling] = officeDateTime(child);
+      const day = value.all_day === true && (key === "date_start" || key === "date_end") ? allDayDate(value[`all_day_${key.slice(5)}_date`]) : null;
+      out[sibling] = day ?? officeDateTime(child);
     }
   }
   return out as T;

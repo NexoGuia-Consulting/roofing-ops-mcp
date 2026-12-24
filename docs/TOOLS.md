@@ -338,7 +338,8 @@ This PDF is 2.29 MB and the limit is 2.00 MB. Nothing was downloaded. The user c
 | `ops_recent_activity` | See what changed since a moment: new jobs, status moves, notes, received emails, completed tasks, invoices and payments. |
 
 JobNimbus tasks have no deadline. "Overdue" means a pending task whose start
-day is before today, and the answer says so in `how_counted`.
+day is before today, and the answer says so in `how_counted`. An all-day task
+shows its date without a time.
 
 ```json
 {
@@ -357,6 +358,10 @@ day is before today, and the answer says so in `how_counted`.
 The crew of an item is its assigned users, else its sales rep, else the job's
 sales rep, else `unassigned`. Work orders show no amounts, so every profile may
 read the schedule.
+
+Work that lasts several days is listed once, on its first day in the range, and
+`by_day` counts it on every day it covers. `first_day` appears when it started
+before the range. Work that started more than 31 days before is not found.
 
 `ops_recent_activity` takes `since` or `hours_back` and covers at most 7 days.
 Its `next_since` is the `since` of the next check, which makes a scheduled
@@ -400,7 +405,7 @@ each row names its source:
   "signed_date": "2026-12-09",
   "signed_date_source": "status_history",
   "contract_value": 11860.94,
-  "value_source": "estimate (Approved)"
+  "value_source": "job.approved_estimate_total"
 }
 ```
 
@@ -417,6 +422,12 @@ each row names its source:
   treats that date as the signing date. A missing or inaccessible definition
   blocks an explicit selection. Invalid or conflicting values are ignored
   with a warning and `complete: false`. Check the source before using totals.
+- **Contract value**, in order: the job's approved estimate total, the same amount
+  the sales report uses; the sum of its accepted estimates; its latest estimate,
+  which is not confirmed as the signed one. `value_source` says which.
+- **Estimate follow-ups** read at most 300 jobs in the status: the ones that moved
+  to it longest ago, or the most recent ones with `max_days_waiting`. Above that,
+  `complete` is false; filter by workflow.
 - **Invoices sent**, in order: the send record; a status change into Sent; the
   status date, while the invoice is still Sent; the creation date. The
   creation date is `approximate`, and it is also listed in `needs_review`.

@@ -1,3 +1,5 @@
+import { allDayFields } from "./office-time.js";
+
 type JsonRecord = Record<string, unknown>;
 
 type FieldKind =
@@ -339,6 +341,7 @@ export const TASK_DESCRIPTION_MAX = 2000;
  */
 export const sanitizeTaskDetail = (value: unknown): JsonRecord => {
   const task = sanitizeTask(value);
+  if (isRecord(value)) Object.assign(task, allDayFields(value));
   if (isRecord(value) && typeof value.description === "string") {
     task.description = value.description.slice(0, TASK_DESCRIPTION_MAX);
     task.description_truncated = value.description.length > TASK_DESCRIPTION_MAX;

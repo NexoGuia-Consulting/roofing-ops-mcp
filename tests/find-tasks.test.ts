@@ -106,7 +106,7 @@ describe("jobnimbus_find_tasks", () => {
     const result = await findTasks({ from_date: "2026-11-09", to_date: "2026-11-15" }, 100, read, () => NOW);
     expect(result.tasks.map((t) => t.jnid)).toEqual(["first", "last"]);
     expect(result.tasks[1]!.start).toBe("2026-11-15 22:00 EST");
-    expect(taskFilters(read)[0]).toContainEqual({ range: { date_start: { gte: utc(11, 9, 5, 0), lte: utc(11, 16, 5, 0) - 1 } } });
+    expect(taskFilters(read)[0]).toContainEqual({ range: { date_start: { gte: utc(11, 8, 5, 0), lte: utc(11, 16, 5, 0) - 1 } } });
   });
 
   it("counts a pending task as overdue only when its start day is before today", async () => {
@@ -127,6 +127,19 @@ describe("jobnimbus_find_tasks", () => {
     expect(overdue.tasks.map((t) => t.jnid)).toEqual(["old", "yesterday"]);
     expect(taskFilters(read)[0]).toContainEqual({ range: { date_start: { gte: 1, lte: utc(11, 12, 5) - 1 } } });
     expect(taskFilters(read)[0]).toContainEqual({ term: { is_completed: false } });
+  });
+
+  it("puts an all-day task on its all-day date, not on the evening before", async () => {
+    const allDay = (jnid: string, day: number, last = day) => task(jnid, utc(11, day, 0), { all_day: true, all_day_start_date: `11/${day}/2026`, all_day_end_date: `11/${last}/2026` });
+    const rows = [allDay("yesterday", 11), allDay("today", 12, 13), allDay("tomorrow", 13)];
+    const all = await findTasks({}, 100, provider(rows), () => NOW);
+    expect(all.tasks.map((t) => [t.jnid, t.start, t.end, t.days_overdue])).toEqual([
+      ["yesterday", "2026-11-11", null, 1], ["today", "2026-11-12", "2026-11-13", null], ["tomorrow", "2026-11-13", null, null],
+    ]);
+    expect((await findTasks({ overdue_only: true }, 100, provider(rows), () => NOW)).tasks.map((t) => t.jnid)).toEqual(["yesterday"]);
+    const today = await findTasks({ from_date: "2026-11-12", to_date: "2026-11-12" }, 100, provider(rows), () => NOW);
+    expect(today.tasks.map((t) => t.jnid)).toEqual(["today"]);
+    expect(today.warnings).toEqual([]);
   });
 
   it("rejects overdue_only with status=completed and a reversed window", async () => {

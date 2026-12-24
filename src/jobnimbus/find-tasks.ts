@@ -2,7 +2,8 @@ import { z } from "zod";
 import { OFFICE_TIME_ZONE } from "../business/profile.js";
 import { JobNimbusApiError } from "./errors.js";
 import { cutoffToUnix } from "./operational-reads.js";
-import { officeDateTime } from "./office-time.js";
+import { itemDay, itemEndDay } from "./item-day.js";
+import { allDayDate, officeDateTime } from "./office-time.js";
 import { parseUserDirectory, type DirectoryUser } from "./user-directory.js";
 import { key, SETTINGS_PATH, taskTypesOf } from "./settings.js";
 import { createdRange, dateSchema, inRange, isRow, localDate, nameSchema, parseInput, scanAll, str, unix } from "./jobs-by-status.js";
@@ -23,8 +24,9 @@ type Row = Record<string, unknown>;
 type Read = (path: string) => Promise<unknown>;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
-const DAY_MS = 86_400_000;
-const TASK_FIELDS = "jnid,title,record_type_name,is_active,is_completed,date_start,date_end,all_day,owners,related,date_created";
+const DAY = 86_400;
+const DAY_MS = DAY * 1000;
+const TASK_FIELDS = "jnid,title,record_type_name,is_active,is_completed,date_start,date_end,all_day,all_day_start_date,all_day_end_date,owners,related,date_created";
 const OWNERS_SHOWN = 10;
 
 export const findTasksSchema = z.object({
@@ -64,6 +66,12 @@ export function matchOwners(users: DirectoryUser[], wanted: string): DirectoryUs
 function dayDiff(a: string, b: string): number {
   const ms = (d: string) => { const [y, m, day] = d.split("-").map(Number) as [number, number, number]; return Date.UTC(y, m - 1, day); };
   return Math.round((ms(b) - ms(a)) / DAY_MS);
+}
+
+/** Start and end as shown: plain days when JobNimbus gives the all-day date, office times otherwise. */
+function taskTimes(row: Row): { start: string | null; end: string | null } {
+  const day = row.all_day === true ? allDayDate(row.all_day_start_date) : null;
+  return day ? { start: day, end: itemEndDay(row, day) } : { start: officeDateTime(row.date_start), end: officeDateTime(row.date_end) };
 }
 
 const ids = (list: unknown): string[] => (Array.isArray(list) ? list.filter(isRow).map((r) => r.id).filter((id): id is string => typeof id === "string" && ID.test(id)) : []);
@@ -110,12 +118,20 @@ export async function findTasks(input: FindTasksInput, maxPageSize: number, read
   const range: { gte?: number; lte?: number } | null = options.overdue_only
     ? { gte: Math.max(1, window?.gte ?? 1), lte: Math.min(startOfToday - 1, window?.lte ?? Infinity) }
     : window;
+  // All-day tasks are stored at midnight UTC, the evening before in office time,
+  // so JobNimbus is asked for one more day at the start; the exact day is checked below.
+  const providerRange = range && { ...range, ...(range.gte !== undefined ? { gte: Math.max(1, range.gte - DAY) } : {}) };
+  const inDays = (row: Row) => {
+    const day = itemDay(row);
+    return day !== null && (!options.from_date || day >= options.from_date) && (!options.to_date || day <= options.to_date) &&
+      (!options.overdue_only || day < today);
+  };
   const pendingOnly = options.status === "pending" || options.overdue_only;
   const must: Row[] = [{ term: { is_active: true } }];
   if (pendingOnly) must.push({ term: { is_completed: false } });
   else if (options.status === "completed") must.push({ term: { is_completed: true } });
   if (owners) must.push({ terms: { "owners.id": owners.map((u) => u.id) } });
-  if (range) must.push({ range: { date_start: range } });
+  if (range) must.push({ range: { date_start: providerRange } });
   if (taskType) must.push({ term: { record_type_name: taskType } });
   if (options.job_id) must.push({ term: { "related.id": options.job_id } });
   const emptyWindow = range && range.gte !== undefined && range.lte !== undefined && range.gte > range.lte;
@@ -128,22 +144,24 @@ export async function findTasks(input: FindTasksInput, maxPageSize: number, read
 
   // 4. Local re-check of every row.
   const ownerIds = owners ? new Set(owners.map((u) => u.id)) : null;
-  const list = scan.rows.filter((row) => {
+  const matching = scan.rows.filter((row) => {
+    // Rows of the extra day are expected; anything else out of range is not.
+    if (range && !inRange(row.date_start, providerRange)) return false;
     if (row.is_active !== true) return false;
     if (pendingOnly && row.is_completed !== false) return false;
     if (options.status === "completed" && row.is_completed !== true) return false;
     if (ownerIds && !ids(row.owners).some((id) => ownerIds.has(id))) return false;
-    if (range && !inRange(row.date_start, range)) return false;
     if (taskType && (typeof row.record_type_name !== "string" || key(row.record_type_name) !== key(taskType))) return false;
     if (options.job_id && !ids(row.related).includes(options.job_id)) return false;
     return true;
   });
-  const dropped = scan.rows.length - list.length;
+  const dropped = scan.rows.length - matching.length;
   if (dropped > 0) warnings.push(`${dropped} task(s) returned by JobNimbus did not match the filters and were left out.`);
+  const list = range ? matching.filter(inDays) : matching;
 
   const daysOverdue = (row: Row): number | null => {
     if (row.is_completed !== false) return null;
-    const start = localDate(row.date_start);
+    const start = itemDay(row);
     if (!start) return null;
     const days = dayDiff(start, today);
     return days > 0 ? days : null;
@@ -195,8 +213,7 @@ export async function findTasks(input: FindTasksInput, maxPageSize: number, read
         jnid: row.jnid as string,
         title: str(row.title, 512),
         type: str(row.record_type_name, 128),
-        start: officeDateTime(row.date_start),
-        end: officeDateTime(row.date_end),
+        ...taskTimes(row),
         ...(row.all_day === true ? { all_day: true } : {}),
         completed: row.is_completed === true,
         days_overdue: daysOverdue(row),

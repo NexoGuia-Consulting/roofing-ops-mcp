@@ -84,6 +84,12 @@ describe("task date forms", () => {
     expect(officeDateTime(null)).toBeNull();
   });
 
+  it("shows the all-day date of an all-day record, not the evening before", () => {
+    const midnight = utc(2026, 10, 20, 0, 0);
+    expect(withLocalDates({ all_day: true, all_day_start_date: "11/20/2026", all_day_end_date: "11/20/2026", date_start: midnight, date_end: midnight, date_created: midnight }))
+      .toMatchObject({ date_start_local: "2026-11-20", date_end_local: "2026-11-20", date_created_local: "2026-11-19 19:00 EST" });
+  });
+
   it("adds *_local siblings at any depth without touching other fields", () => {
     const value = withLocalDates({ date_start: utc(2026, 10, 20, 14, 30), date_end: 0, title: "x", date_basis: "task.date_start", nested: [{ date_created: null, date_updated_local: "kept", date_updated: 5_000_000_000_000 }] });
     expect(value).toEqual({ date_start: utc(2026, 10, 20, 14, 30), date_start_local: "2026-11-20 09:30 EST", date_end: 0, date_end_local: null, title: "x", date_basis: "task.date_start", nested: [{ date_created: null, date_created_local: null, date_updated_local: "kept", date_updated: 5_000_000_000_000 }] });

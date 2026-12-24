@@ -13,6 +13,10 @@ import { cutLookup, cutPageWarning, scanEnd, scanStopWarning, type ScanStop } fr
  * Jobs in another status that have an estimate still "Sent" are included too
  * (a digital send is recorded whatever the job status).
  * Days waiting count from the later of the two, so the oldest come first.
+ *
+ * The job scan is capped. It reads the jobs that moved into the status longest
+ * ago first, or the most recent ones when only recent waits are asked for
+ * (max_days_waiting), so a cut list still holds the jobs the question is about.
  */
 
 type Row = Record<string, unknown>;
@@ -80,16 +84,40 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
   const warnings: string[] = [];
   const wanted = options.workflows?.map((w) => w.toLowerCase());
 
-  // 1. Jobs currently in the status.
+  // 1. Account settings: the exact workflow names and the order of their statuses.
+  const workflowNames = new Map<string, string>();
+  const order = new Map<string, { statuses: Map<string, number>; estimateOrder: number | null }>();
+  try {
+    const settings = await read("account/settings");
+    for (const workflow of isRow(settings) && Array.isArray(settings.workflows) ? settings.workflows : []) {
+      if (!isRow(workflow) || workflow.object_type !== "job" || typeof workflow.name !== "string") continue;
+      workflowNames.set(workflow.name.toLowerCase(), workflow.name);
+      const statuses = new Map<string, number>();
+      for (const status of Array.isArray(workflow.status) ? workflow.status : []) {
+        if (isRow(status) && typeof status.name === "string" && typeof status.order === "number") statuses.set(status.name.toLowerCase(), status.order);
+      }
+      order.set(workflow.name.toLowerCase(), { statuses, estimateOrder: statuses.get(options.status.toLowerCase()) ?? null });
+    }
+  } catch {
+    warnings.push("Account settings could not be read; jobs past the estimate stage were filtered by status name only.");
+  }
+
+  // 1a. Jobs currently in the status.
   const size = Math.min(JOB_PAGE, maxPageSize);
+  const newestFirst = options.max_days_waiting !== undefined;
+  const jobMust: Row[] = [{ term: { is_active: true } }, { terms: { status_name: [options.status] } }];
+  // Sent only with the exact names from settings; every row is re-checked locally anyway.
+  const exactWorkflows = wanted?.map((w) => workflowNames.get(w));
+  const filterByWorkflow = exactWorkflows !== undefined && exactWorkflows.every((name) => name !== undefined);
+  if (filterByWorkflow) jobMust.push({ terms: { record_type_name: exactWorkflows } });
   const jobs: Row[] = [];
   let jobStopped: ScanStop | null = "page_limit";
   const jobEnds = scanEnd(size);
   for (let pageIndex = 0; pageIndex < MAX_JOB_PAGES; pageIndex++) {
     const from = pageIndex * size;
     const query = new URLSearchParams({
-      size: String(size), from: String(from), fields: JOB_FIELDS, sort_field: "date_updated", sort_direction: "desc",
-      filter: JSON.stringify({ must: [{ term: { is_active: true } }, { terms: { status_name: [options.status] } }] }),
+      size: String(size), from: String(from), fields: JOB_FIELDS, sort_field: "date_status_change", sort_direction: newestFirst ? "desc" : "asc",
+      filter: JSON.stringify({ must: jobMust }),
     });
     const page = readPage(await read(`jobs?${query}`), size, "job");
     for (const row of page.rows) {
@@ -102,7 +130,7 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
     if (pageEnd === "cut_page") { jobStopped = "cut_page"; break; }
   }
   if (jobStopped !== null) {
-    const warning = scanStopWarning(jobStopped, `More than ${MAX_JOB_PAGES * size} jobs are in "${options.status}"; only the most recently updated were checked. Filter by workflow.`, "jobs");
+    const warning = scanStopWarning(jobStopped, `More than ${MAX_JOB_PAGES * size} jobs match "${options.status}"; only the ${MAX_JOB_PAGES * size} that moved to it ${newestFirst ? "most recently" : "longest ago"} were checked.${wanted ? "" : " Filter by workflow."}`, "jobs");
     if (warning) warnings.push(warning);
   }
 
@@ -114,20 +142,6 @@ export async function estimateFollowups(input: EstimateFollowupsInput, maxPageSi
   const sentElsewhere = new Set<string>();
   let skippedPast = 0;
   let sentComplete = true;
-  const order = new Map<string, { statuses: Map<string, number>; estimateOrder: number | null }>();
-  try {
-    const settings = await read("account/settings");
-    for (const workflow of isRow(settings) && Array.isArray(settings.workflows) ? settings.workflows : []) {
-      if (!isRow(workflow) || workflow.object_type !== "job" || typeof workflow.name !== "string") continue;
-      const statuses = new Map<string, number>();
-      for (const status of Array.isArray(workflow.status) ? workflow.status : []) {
-        if (isRow(status) && typeof status.name === "string" && typeof status.order === "number") statuses.set(status.name.toLowerCase(), status.order);
-      }
-      order.set(workflow.name.toLowerCase(), { statuses, estimateOrder: statuses.get(options.status.toLowerCase()) ?? null });
-    }
-  } catch {
-    warnings.push("Account settings could not be read; jobs past the estimate stage were filtered by status name only.");
-  }
   const beforeEstimateStage = (row: Row): boolean => {
     const status = typeof row.status_name === "string" ? row.status_name : "";
     if (PAST_ESTIMATE.test(status)) return false;

@@ -439,8 +439,9 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
     if (past && changed !== null && changed >= start && !historyComplete) review.push(job);
   }
 
-  // 5. Contract value: accepted estimate for the job, else JobNimbus job totals.
-  const accepted = new Map<string, Row>();
+  // 5. Contract value: the job's approved total (as in the sales report), else the sum of its
+  // accepted estimates, else its latest estimate. A job can have several approved estimates.
+  const accepted = new Map<string, Map<string, Row>>();
   const valueIds = [...new Set([...hits.map((h) => h.job.jnid as string), ...review.map((j) => j.jnid as string)])];
   let valueLookupFailed = false;
   let valueLookupCut = false;
@@ -463,9 +464,7 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
         if (!acceptedEstimate || num(estimate.total) === null) continue;
         for (const jobId of relatedJobIds(estimate)) {
           if (!ids.includes(jobId)) continue;
-          const current = accepted.get(jobId);
-          const stamp = (e: Row) => unixSeconds(e.date_signed) ?? num(e.date_updated) ?? 0;
-          if (!current || stamp(estimate) > stamp(current)) accepted.set(jobId, estimate);
+          accepted.set(jobId, (accepted.get(jobId) ?? new Map<string, Row>()).set(estimate.jnid as string, estimate));
         }
       }
     } catch {
@@ -474,14 +473,21 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
   }
   if (valueLookupFailed) warnings.push("Some estimates could not be read; those contract values come from job totals.");
   if (valueLookupCut) warnings.push(cutPageWarning("estimates"));
-  if (valueLookupFull) warnings.push("Some jobs have more estimates than one page; their contract value may come from job totals instead.");
+  if (valueLookupFull) warnings.push("Some jobs have more estimates than one page; their contract value may be too low.");
   if (valueLookupNoCount) warnings.push("One page of estimates was full and JobNimbus gave no count, so some may be missing.");
 
   const valueOf = (job: Row): { value: number | null; source: string | null; estimate_number: string | null } => {
-    const estimate = accepted.get(job.jnid as string);
-    if (estimate) return { value: cents(num(estimate.total) as number), source: `estimate (${str(estimate.status_name, 64) ?? "accepted"})`, estimate_number: str(estimate.number, 64) };
+    const estimates = [...(accepted.get(job.jnid as string)?.values() ?? [])];
+    const numbers = estimates.map((e) => str(e.number, 64)).filter((n): n is string => n !== null).join(", ") || null;
     const approved = num(job.approved_estimate_total);
-    if (approved !== null && approved > 0) return { value: cents(approved), source: "job.approved_estimate_total", estimate_number: null };
+    if (approved !== null && approved > 0) return { value: cents(approved), source: "job.approved_estimate_total", estimate_number: numbers };
+    if (estimates.length) {
+      return {
+        value: cents(estimates.reduce((sum, e) => sum + (num(e.total) as number), 0)),
+        source: estimates.length === 1 ? `estimate (${str(estimates[0]!.status_name, 64) ?? "accepted"})` : `sum of ${estimates.length} accepted estimates`,
+        estimate_number: numbers,
+      };
+    }
     const lastEstimate = num(job.last_estimate);
     if (lastEstimate !== null && lastEstimate > 0) return { value: cents(lastEstimate), source: "job.last_estimate (latest estimate, not confirmed as the signed one)", estimate_number: null };
     return { value: null, source: null, estimate_number: null };
