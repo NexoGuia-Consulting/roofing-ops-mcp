@@ -30,6 +30,7 @@ acceptance check still applies.
 | 15 | Fix the evaluation date and fixtures | PR 14 is merged | Merged |
 | 16 | Make the evaluation fixtures agree | PR 15 is merged | Merged |
 | 17 | Make the drafts and the reports agree | PR 16 is merged | Merged |
+| 18 | Find a job by its full address | PR 17 is merged | In progress |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
@@ -507,6 +508,31 @@ Stop and ask if another fix would change what a task tests.
 **Done when** each wrong trace or answer fails for its own reason and the correct ones
 pass, no fixture is easier than the real server, and the general test fails on the
 fixtures of PR 16.
+
+### PR 18. Find a job by its full address
+
+People paste full addresses from a map or an email, and `jobnimbus_search_jobs`
+does not find the job: "5 Heron Point Road, Sampleville, OH 00100" returns nothing.
+
+- **Start in** `src/jobnimbus/search-jobs.ts`. Every query word must match a field of the
+  job, and neither the partial nor the approximate step compares `state_text`. The scan
+  already reads it. The last four digits of a ZIP+4 and the country also block the match.
+- **Direction.** Read the end of an address (state, ZIP+4, country) and compare the state
+  as a state, by code or name. Compare the rest as today. A state code is not a loose
+  word: "ma" is the start of "Main", so "5 Main St, Sampleville, MA" returns a job in
+  Illinois today.
+- **Keep.** The state only confirms an address: "OH" and "Daniel Oh" list no job because
+  of its state, and "12 Ohio Street" is still a street. `field=name`, `number` and
+  `client`, the requests, the cache, the warnings, the tool description, the schema and
+  the snapshot do not change.
+- **Out of scope.** `jobnimbus_find_contacts` and every other tool.
+- **The simulator is closed.** `AGENTS.md` and `evals/README.md` say when it may change.
+  Its other gaps, listed in
+  [PR #47](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/47), are accepted limits.
+
+**Done when** the full address finds the job with `field=any` and `field=address`, with one
+misspelled street word it is still `approximate`, and a different state, city, ZIP or
+house number does not return it.
 
 ### P08. Evaluate the assistant's choices
 
