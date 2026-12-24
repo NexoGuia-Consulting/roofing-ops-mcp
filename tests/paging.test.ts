@@ -20,6 +20,9 @@ describe("scanEnd", () => {
     const ends = scanEnd(10);
     expect(ends(0, 10, 25)).toBe("more");
     expect(ends(10, 3, null)).toBe("cut_page");
+    const empty = scanEnd(10);
+    expect(empty(0, 10, 15)).toBe("more");
+    expect(empty(10, 0, null)).toBe("cut_page");
   });
 
   it("keeps a later empty page complete when the last count is already reached", () => {
