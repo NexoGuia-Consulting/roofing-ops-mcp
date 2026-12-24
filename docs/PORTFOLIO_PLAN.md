@@ -29,7 +29,7 @@ acceptance check still applies.
 | 14 | Measure the current catalog | PRs 10 to 13 are merged and the maintainer approves the cost | Merged |
 | 15 | Fix the evaluation date and fixtures | PR 14 is merged | Merged |
 | 16 | Make the evaluation fixtures agree | PR 15 is merged | Merged |
-| 17 | Make the drafts and the reports agree | PR 16 is merged | In progress |
+| 17 | Make the drafts and the reports agree | PR 16 is merged | Merged |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,

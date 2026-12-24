@@ -397,9 +397,10 @@ totals cannot be checked against them. The replies
 for Jesse Example (555-555-0166) and the ones listed under "Changes after
 this measurement" follow the real shape, except the follow-up lists, the
 task rows for Gullwing Court, Tidewater Drive and the dated week of Terry
-Tester, and the older search rows, which keep the simplified shape of the
-older fixtures. In a simplified reply some field names and nesting differ from the real server's replies, and a
-refused cursor always names all three filters. The tasks grade calls, and six
+Tester, the older search rows and the full view of 555-555-0123. Those keep
+the simplified shape of the older fixtures: some field names and nesting
+differ from the real server's replies. A refused cursor always names all
+three filters. The tasks grade calls, and six
 also grade the answer, so the
 results say nothing about how a model reads the real reply shapes. A task's
 argument checks reject only the conditions written in that task. Tasks s02,
