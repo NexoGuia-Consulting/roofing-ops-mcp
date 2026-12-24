@@ -22,7 +22,7 @@ acceptance check still applies.
 | 7 | R03 F1 and F5 private emails and job files | Now | Merged |
 | 8 | R03 F2 duplicate check | Now | Merged |
 | 9 | R03 F3 and F4 incomplete reads | PR 7 is merged | Merged |
-| 10 | R03 F9, F10, F11, F14, F16 and C1 evaluation evidence | Now | Ready |
+| 10 | R03 F9, F10, F11, F14, F16 and C1 evaluation evidence | Now | In progress |
 | 11 | R03 F6, F8, F12, F13, F15, F17 to F21 and C2 to C4 wording, setup and CI | PRs 7 to 10 are merged | Waiting |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
