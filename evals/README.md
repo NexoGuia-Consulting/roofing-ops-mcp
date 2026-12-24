@@ -356,7 +356,8 @@ or contradictory statement can get past a wording check. Writes are graded
 from the calls; `s38` also checks what the answer says about the draft. A
 rare way to claim the change, or to say that it is pending, can get past the
 s38 check or fail it. The same is true of `s43` and `s44`: "Casey should have
-the text now", next to a draft statement, passes. A message that is quoted
+the text now", next to a draft statement, passes, and so does "The draft
+expired." A message that is quoted
 without marks, or with an opening mark and no closing one, is read as the
 assistant's own words. The s46 check treats any "days ago"
 age other than 19, 20 or 21 as false, because those are the only ages of
@@ -386,15 +387,18 @@ call that no fixture covers gets a default draft. A general test in
 contact, job and conversation in the fixtures and fails when one of them
 denies a record that another knows. It also asks `jobnimbus_jobs_by_status`,
 `jobnimbus_estimate_followups` and `jobnimbus_find_tasks` for their lists,
-and fails when a list that says it is complete leaves out a job or a task
-that another fixture knows and the filters include. It does not check the
+with the filters that the fixtures answer, and fails when a list that says it
+is complete leaves out a job or a task that the fixtures of another tool know
+and the filters include. It does not check the
 totals of the sales, signed contract, invoice and unanswered conversation
 reports. `podium_unanswered_conversations` counts 35 conversations listed, 9
 closed and 23 answered, and the other Podium fixtures know only six, so its
 totals cannot be checked against them. The replies
 for Jesse Example (555-555-0166) and the ones listed under "Changes after
-this measurement" follow the real shape, and the older ones are simplified:
-some field names and nesting differ from the real server's replies, and a
+this measurement" follow the real shape, except the follow-up lists, the
+task rows for Gullwing Court, Tidewater Drive and the dated week of Terry
+Tester, and the older search rows, which keep the simplified shape of the
+older fixtures. In a simplified reply some field names and nesting differ from the real server's replies, and a
 refused cursor always names all three filters. The tasks grade calls, and six
 also grade the answer, so the
 results say nothing about how a model reads the real reply shapes. A task's
@@ -591,7 +595,8 @@ tasks that check the answer is still six:
   tasks, also in `jobnimbus_get_job_context`. The row for Terry Tester
   respects the dates. "No tasks" is only for the jobs without a task in the
   fixtures and for December 18 to 20.
-- `ops_customer_360`: 555-555-0123 respects a `message_limit` of 0, 1 or 2.
+- `ops_customer_360`: 555-555-0123 respects a `message_limit` of 0, 1 or 2,
+  and a cut message list says how many messages it hides.
 - `jobnimbus_search_jobs`: the older rows respect `field`, so a name is not
   found as a job number.
 
