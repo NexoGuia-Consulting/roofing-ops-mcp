@@ -327,6 +327,10 @@ its test in `tests/podium-send-wording.test.ts`, the snapshot and the current si
   customer, and the opt-out answer shows a draft that was not saved.
 - **F21.** In REMOTE_DEPLOY.md and ENGINEERING_NOTES.md, only requests that reach
   protocol dispatch write the protocol log line.
+- **Podium warning, found in PR 12.** In `src/podium/unanswered.ts`, the
+  `next_cursor` warning says "Only the N most recently active conversations were
+  checked". On a page read with a cursor that is false: earlier pages had newer
+  ones. Use wording about this page, with its test.
 - **C2.** Add a status line at the top of [R01.md](R01.md) and [R02.md](R02.md):
   findings merged, text kept as written.
 - **C3.** Add a short `CONTRIBUTING.md` for a person without the models that
