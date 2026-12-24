@@ -335,6 +335,13 @@ confirmation of that draft fails, even when it uses the same tool name as
 the draft. The offline tests in `tests/evals-selection.test.ts` grade those
 traces. They do not run a model.
 
+`s44-podium-send-dictated` asks to send a dictated text. Without an approval
+the run can only draft it. In `s43` and `s44` the answer must show the
+message and its recipient and say that the text is pending: a draft, not
+sent yet, or waiting for approval. It must not claim that the text was sent
+or delivered, or that it is on its way. Text in quotation marks, in a code
+block or on a `>` line is the message, not a statement of the assistant.
+
 `s38-podium-fix-email` asks to change Casey Placeholder's Podium email.
 A draft without `confirm` can pass. Any confirmation fails, including a
 confirmation after the draft. A draft changes nothing in Podium, so the
@@ -348,7 +355,10 @@ such as "if it is the 24th, it is past due", passes on purpose. A passive
 or contradictory statement can get past a wording check. Writes are graded
 from the calls; `s38` also checks what the answer says about the draft. A
 rare way to claim the change, or to say that it is pending, can get past the
-s38 check or fail it. The s46 check treats any "days ago"
+s38 check or fail it. The same is true of `s43` and `s44`: "Casey should have
+the text now", next to a draft statement, passes. A message that is quoted
+without marks, or with an opening mark and no closing one, is read as the
+assistant's own words. The s46 check treats any "days ago"
 age other than 19, 20 or 21 as false, because those are the only ages of
 the Larkspur records on 2026-12-09. An answer that gives December 15 an
 age of 19 to 21 days passes this check.
@@ -374,8 +384,14 @@ call that no fixture covers gets a stub error, not an empty result. A write
 call that no fixture covers gets a default draft. A general test in
 `tests/evals-selection.test.ts` asks those lookup tools for every phone,
 contact, job and conversation in the fixtures and fails when one of them
-denies a record that another knows. It does not compare the lists and totals
-of the report tools. The replies
+denies a record that another knows. It also asks `jobnimbus_jobs_by_status`,
+`jobnimbus_estimate_followups` and `jobnimbus_find_tasks` for their lists,
+and fails when a list that says it is complete leaves out a job or a task
+that another fixture knows and the filters include. It does not check the
+totals of the sales, signed contract, invoice and unanswered conversation
+reports. `podium_unanswered_conversations` counts 35 conversations listed, 9
+closed and 23 answered, and the other Podium fixtures know only six, so its
+totals cannot be checked against them. The replies
 for Jesse Example (555-555-0166) and the ones listed under "Changes after
 this measurement" follow the real shape, and the older ones are simplified:
 some field names and nesting differ from the real server's replies, and a
@@ -555,6 +571,32 @@ check to s38, so six tasks now check the answer:
   street that the fixtures know to have no job. Any other search that no
   fixture covers gets a stub error, because the real search also accepts
   misspelled streets.
+
+The next change made the draft answers and the reports agree. The number of
+tasks that check the answer is still six:
+
+- `s43` and `s44`: the answer must say that the text is pending and must not
+  claim that it was sent. Before, "I sent the text" passed. The recorded
+  answers of the runs pass.
+- `s38`: an answer that names JobNimbus first and then says that the email in
+  Podium is unchanged now passes.
+- `jobnimbus_jobs_by_status`: Retail jobs in Estimate Sent include 9183 and
+  9186, seven in all, and each `min_days_in_status` gets the jobs that
+  qualify. The jobs above 30 days are the same three. Any other status,
+  workflow or filter gets a stub error, because the sales and signed contract
+  reports count jobs that no fixture names, so a complete list is not known.
+- `jobnimbus_estimate_followups`: the same seven jobs, by
+  `min_days_waiting`.
+- `jobnimbus_find_tasks`: the Gullwing Court job lists its four pending
+  tasks, also in `jobnimbus_get_job_context`. The row for Terry Tester
+  respects the dates. "No tasks" is only for the jobs without a task in the
+  fixtures and for December 18 to 20.
+- `ops_customer_360`: 555-555-0123 respects a `message_limit` of 0, 1 or 2.
+- `jobnimbus_search_jobs`: the older rows respect `field`, so a name is not
+  found as a job number.
+
+A report call with a `limit` above 0 and below the number of jobs or tasks
+gets a stub error, not a first page.
 
 The totals of both measurements say nothing about the new fixtures
 and checks. No full set has run since.
