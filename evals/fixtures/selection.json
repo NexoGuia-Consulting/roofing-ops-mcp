@@ -6179,7 +6179,7 @@
             "app_url": "https://app.jobnimbus.com/contact/jn-ct-drew"
           }
         },
-        "notes": { "status": "ok", "limit": 3, "returned": 0, "total": 0, "has_more": false, "incomplete": false, "results": [] },
+        "notes": { "status": "ok", "limit": 3, "returned": 0, "total": 0, "private_left_out": 0, "has_more": false, "incomplete": false, "results": [] },
         "pending_tasks": { "status": "ok", "limit": 5, "returned": 0, "total": 0, "has_more": false, "incomplete": false, "results": [] },
         "partial": false,
         "incomplete": false,
