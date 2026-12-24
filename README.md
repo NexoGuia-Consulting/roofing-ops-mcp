@@ -58,8 +58,9 @@ counted as "not opted out", so an approved message could be sent without a
 real check. Now an inconclusive lookup blocks the send.
 [evals/coverage.md](evals/coverage.md) and [evals/README.md](evals/README.md)
 describe offline grading of sample traces. `claude-sonnet-5-6` at effort
-low passed 129 of 129 runs. 38 of the 43 tasks do not check the answer,
-and a second, conflicting date affected at least 6 of the passing runs.
+low passed 129 of 129 runs on 2026-12-24 (revision `17c9845`, Claude Code
+2.1.358). 38 of the 43 tasks do not check the answer, and a second,
+conflicting date shows in the answers of 13 of the passing runs.
 The tasks are fictional and a stub answered the calls; that is not
 real-world accuracy. See the
 [measured baseline](evals/README.md#measured-baseline-tier-s).

@@ -36,6 +36,8 @@ resume it merges `main` into `plan/pr-3`, rechecks the affected work and
 finishes it.
 
 P09 (a measured model baseline) ran as PR 6. The result is in the
+[earlier measurement](../evals/README.md#earlier-measurement-2026-12-23). PR 14
+measures the current catalog; its result is in the
 [measured baseline](../evals/README.md#measured-baseline-tier-s). R03, the one
 overall review, is recorded in
 [issue #34](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/issues/34).
