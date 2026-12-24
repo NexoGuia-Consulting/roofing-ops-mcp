@@ -213,7 +213,8 @@ describe("podium_unanswered_conversations logic", () => {
     });
     const result = await unansweredConversations({}, get, now);
     expect(calls[0]!.query.limit).toBe(35);
-    expect(result.checked.conversations_listed).toBe(35);
+    expect(result.checked.conversations_listed).toBe(40);
+    expect(result.complete).toBe(true);
     expect(result.waiting.find((row) => row.conversation_uid === uid(1))).toMatchObject({ excerpt: "x".repeat(200), excerpt_truncated: true });
     expect(result.waiting.find((row) => row.conversation_uid === uid(2))!.excerpt).toBe("(attachment)");
     await expect(unansweredConversations({ days: 31 }, get, now)).rejects.toThrow(/days must be 1 to 30/);
@@ -322,6 +323,193 @@ describe("podium_unanswered_conversations logic", () => {
     expect(result.counts.could_not_check).toBe(2);
     expect(result.complete).toBe(false);
     expect(result.checked.messages_read).toBe(0);
+  });
+
+  const openPage = (count: number, from = 1) => Array.from({ length: count }, (_, i) => conversation(from + i));
+  const answeredMessages = (from: number, to: number) => Object.fromEntries(
+    Array.from({ length: to - from + 1 }, (_, i) => {
+      const n = from + i;
+      return [uid(n), [message("outbound", hoursAgo(n))]];
+    }),
+  );
+  const overLimitRowKeys = ["assigned_user_uid", "channel", "contact_name", "conversation_uid", "last_activity_at", "last_activity_at_local", "location_uid", "reason"].sort();
+  const overLimitWarning = (count: number) =>
+    `${count} open conversation(s) were not read because Podium returned more than the limit (reason over_limit); they may be waiting. next_cursor will not bring them back: read each one with podium_get_conversation, or in Podium if that tool refuses its uid.`;
+  const cursorRemainderWarning = "Older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting.";
+
+  async function podiumContinuationCursor(input: Parameters<typeof unansweredConversations>[0]) {
+    const seed = fakeGet({
+      conversations: [conversation(99)],
+      nextCursor: "podium-page",
+      messages: { [uid(99)]: [message("outbound", hoursAgo(99))] },
+    });
+    return (await unansweredConversations(input, seed.get, now)).next_cursor!;
+  }
+
+  const filteredExtras = () => [
+    conversation(1, { closed: true, assignedUserUid: USER }),
+    conversation(2, { lastItemAt: hoursAgo(24 * 8) }),
+    conversation(3, { locationUid: OTHER_LOCATION }),
+    conversation(4, { assignedUserUid: "55555555-5555-4555-8555-555555555555" }),
+  ];
+  const filteredOpens = () => [
+    conversation(5, { assignedUserUid: USER }),
+    conversation(6, { assignedUserUid: USER }),
+  ];
+  const filteredMessages = () => ({
+    [uid(5)]: [message("outbound", hoursAgo(5))],
+    [uid(6)]: [message("outbound", hoursAgo(6))],
+  });
+
+  it.each([
+    ["first page without next_cursor", false, null] as const,
+    ["first page with next_cursor", false, "podium-more"] as const,
+    ["cursor page without next_cursor", true, null] as const,
+    ["cursor page with next_cursor", true, "podium-more"] as const,
+  ])("lists open rows above the limit on %s", async (_label, useCursor, nextCursor) => {
+    const limit = 3;
+    const cursorInput = { limit, days: 5 };
+    const cursor = useCursor ? await podiumContinuationCursor(cursorInput) : undefined;
+    const { get, calls } = fakeGet({ conversations: openPage(5), nextCursor, messages: answeredMessages(1, 3) });
+    const result = await unansweredConversations(useCursor ? { cursor: cursor!, ...cursorInput } : { limit }, get, now);
+    if (useCursor) {
+      expect(calls[0]).toEqual({ path: "/conversations", query: { cursor: "podium-page", limit } });
+    }
+    expect(result.complete).toBe(false);
+    expect(result.could_not_check.filter((row) => row.reason === "over_limit").map((row) => row.conversation_uid)).toEqual([uid(4), uid(5)]);
+    expect(result.counts.could_not_check).toBe(2);
+    expect(result.warnings).toContain(overLimitWarning(2));
+    if (nextCursor) {
+      expect(result.next_cursor).toEqual(expect.any(String));
+    } else {
+      expect(result.next_cursor).toBeNull();
+    }
+    expect(calls.filter((call) => call.path.endsWith("/messages")).map((call) => decodeURIComponent(call.path.split("/")[2]!))).toEqual([uid(1), uid(2), uid(3)]);
+    expect(result.checked.conversations_listed).toBe(5);
+    expect(result.checked.messages_read).toBe(3);
+    expect(Object.keys(result.could_not_check.find((row) => row.reason === "over_limit")!).sort()).toEqual(overLimitRowKeys);
+  });
+
+  it("uses the remainder cursor warning when next_cursor and over_limit rows both apply", async () => {
+    const limit = 2;
+    const { get } = fakeGet({
+      conversations: openPage(4),
+      nextCursor: "podium-more",
+      messages: answeredMessages(1, 2),
+    });
+    const result = await unansweredConversations({ limit }, get, now);
+    expect(result.warnings).toEqual([
+      cursorRemainderWarning,
+      overLimitWarning(2),
+    ]);
+    expect(result.complete).toBe(false);
+  });
+
+  it.each([
+    ["first page", "extras before", false] as const,
+    ["first page", "extras after", false] as const,
+    ["cursor page", "extras before", true] as const,
+    ["cursor page", "extras after", true] as const,
+  ])("extra closed, dropped or filtered rows do not create over_limit on %s with %s", async (_page, order, useCursor) => {
+    const limit = 2;
+    const filterInput = { limit, days: 7, location_uid: LOCATION, assigned_user_uid: USER };
+    const rows = order === "extras before" ? [...filteredExtras(), ...filteredOpens()] : [...filteredOpens(), ...filteredExtras()];
+    const cursor = useCursor ? await podiumContinuationCursor(filterInput) : undefined;
+    const { get, calls } = fakeGet({ conversations: rows, messages: filteredMessages() });
+    const result = await unansweredConversations(useCursor ? { cursor: cursor!, ...filterInput } : filterInput, get, now);
+    if (useCursor) expect(calls[0]!.query.cursor).toBe("podium-page");
+    expect(result.could_not_check.some((row) => row.reason === "over_limit")).toBe(false);
+    expect(result.complete).toBe(true);
+    expect(result.checked).toMatchObject({ closed_skipped: 1, dropped_out_of_scope: 3, messages_read: 2, conversations_listed: 6 });
+  });
+
+  it("keeps a longer page with only closed extras complete for over_limit when a next cursor exists", async () => {
+    const limit = 2;
+    const rows = [conversation(1), conversation(2), conversation(3, { closed: true }), conversation(4, { closed: true })];
+    const { get } = fakeGet({ conversations: rows, nextCursor: "podium-more", messages: answeredMessages(1, 2) });
+    const result = await unansweredConversations({ limit }, get, now);
+    expect(result.could_not_check.some((row) => row.reason === "over_limit")).toBe(false);
+    expect(result.next_cursor).toEqual(expect.any(String));
+    expect(result.checked).toMatchObject({ conversations_listed: 4, closed_skipped: 2, messages_read: 2 });
+    expect(result.complete).toBe(false);
+  });
+
+  it("counts only open conversations toward the message-read limit", async () => {
+    const limit = 2;
+    const rows = [
+      conversation(1, { closed: true }),
+      conversation(2, { closed: true }),
+      conversation(3),
+      conversation(4),
+      conversation(5),
+    ];
+    const messages = answeredMessages(3, 5);
+    const { get, calls } = fakeGet({ conversations: rows, messages });
+    const result = await unansweredConversations({ limit }, get, now);
+    const readUids = calls.filter((c) => c.path.endsWith("/messages")).map((c) => decodeURIComponent(c.path.split("/")[2]!));
+    expect(readUids).toEqual([uid(3), uid(4)]);
+    expect(result.could_not_check.map((row) => row.reason)).toEqual(["over_limit"]);
+    expect(result.could_not_check[0]!.conversation_uid).toBe(uid(5));
+    expect(result.complete).toBe(false);
+  });
+
+  it("lists a non-UUID open uid as over_limit with the uid-specific follow-up warning", async () => {
+    const rows = [conversation(1), conversation(2, { uid: "conv-2" })];
+    const { get, calls } = fakeGet({
+      conversations: rows,
+      messages: { [uid(1)]: [message("outbound", hoursAgo(1))] },
+    });
+    const result = await unansweredConversations({ limit: 1 }, get, now);
+    expect(calls.filter((call) => call.path.endsWith("/messages"))).toHaveLength(1);
+    expect(result.could_not_check).toEqual([expect.objectContaining({ conversation_uid: "conv-2", reason: "over_limit" })]);
+    expect(result.complete).toBe(false);
+    expect(result.warnings).toEqual([overLimitWarning(1)]);
+  });
+
+  it("lists an unreadable row beyond the open read limit as unreadable_row without a messages read", async () => {
+    const limit = 1;
+    const rows = [conversation(1), conversation(2), conversation(3, { uid: "not a uid" })];
+    const messages = { [uid(1)]: [message("outbound", hoursAgo(1))] };
+    const { get, calls } = fakeGet({ conversations: rows, messages });
+    const result = await unansweredConversations({ limit }, get, now);
+    expect(calls.filter((c) => c.path.endsWith("/messages"))).toHaveLength(1);
+    expect(result.could_not_check.map((row) => [row.conversation_uid, row.reason])).toEqual([
+      [uid(2), "over_limit"],
+      ["not a uid", "unreadable_row"],
+    ]);
+    expect(result.complete).toBe(false);
+  });
+
+  it("reads messages for at most the default limit when Podium returns more open rows", async () => {
+    const rows = openPage(40);
+    const messages = answeredMessages(1, 35);
+    const { get, calls } = fakeGet({ conversations: rows, messages });
+    const result = await unansweredConversations({}, get, now);
+    expect(calls.filter((c) => c.path.endsWith("/messages"))).toHaveLength(35);
+    expect(result.could_not_check.filter((row) => row.reason === "over_limit")).toHaveLength(5);
+    expect(result.complete).toBe(false);
+    expect(result.warnings).toContain(overLimitWarning(5));
+  });
+
+  it("stays complete with no over_limit warning when the page has exactly limit open rows", async () => {
+    const limit = 3;
+    const rows = openPage(3);
+    const messages = answeredMessages(1, 3);
+    const { get } = fakeGet({ conversations: rows, messages });
+    const result = await unansweredConversations({ limit }, get, now);
+    expect(result.complete).toBe(true);
+    expect(result.could_not_check).toEqual([]);
+    expect(result.warnings.join(" ")).not.toMatch(/over_limit/);
+  });
+
+  it("mentions unread open conversations skipped by the limit when every attempted read fails", async () => {
+    const limit = 2;
+    const rows = openPage(5);
+    const messages = Object.fromEntries([uid(1), uid(2)].map((id) => [id, new Error("boom")]));
+    const { get } = fakeGet({ conversations: rows, messages });
+    await expect(unansweredConversations({ limit }, get, now)).rejects.toThrow(
+      "Podium messages could not be read for any of the first 2 open conversations, and 3 more were not read because of the limit; nothing can be said about who is waiting.",
+    );
   });
 });
 
