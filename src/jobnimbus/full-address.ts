@@ -1,9 +1,12 @@
 /**
- * Reads a US state, ZIP+4 or country from the end of a pasted address, so a
- * job search can compare the state as a state and ignore the extra ZIP digits.
+ * Reads a US address and compares each part with its own field, so a city
+ * cannot match a street and a state cannot match a loose word.
  */
 
-import { leadingHouseNumber, STREET_TYPES, words } from "./text-match.js";
+import {
+  STREET_TYPES, isHouseNumber, leadingHouseNumber, wordMatcher, words,
+  type SplitWords,
+} from "./text-match.js";
 
 const STATE_NAMES: [string, string][] = [
   ["alabama", "AL"], ["alaska", "AK"], ["arizona", "AZ"], ["arkansas", "AR"], ["california", "CA"],
@@ -23,25 +26,32 @@ for (const [name, code] of STATE_NAMES) {
   BY_JOINED.set(name.replace(/ /g, ""), code);
   BY_JOINED.set(code.toLowerCase(), code);
 }
-// Longer names first so "West Virginia" wins over "Virginia".
 const STATE = new RegExp(
   `(?:${[...STATE_NAMES].sort((a, b) => b[0].length - a[0].length).map(([name]) => name.replace(/ /g, "\\s+")).join("|")}|[A-Za-z]\\.[A-Za-z]\\.?|[A-Za-z]{2})$`,
   "i",
 );
 const COUNTRY = /(?:united states of america|united states|u\.s\.a\.?|usa|u\.s\.?|us)\.?$/i;
 const ZIP = /(\d{5})(?:\s*[-\u2013]\s*(\d{4}))?$/;
+const UNIT = new Set(["unit", "apt", "suite", "ste"]);
+const CITY_FORM: Record<string, string> = {
+  saint: "st", mount: "mt", fort: "ft", north: "n", south: "s", east: "e", west: "w",
+};
+const DIRECTION = new Set(["north", "south", "east", "west", "mount", "saint"]);
 
 export type FullAddress = {
   plain: string;
-  rest: string;
   before: string;
+  city: string | null;
+  zip: string | null;
   state: string | null;
   stateWords: string[];
   comma: boolean;
 };
 
+export type AddressRow = { street: string[]; city: string; state: string; zip: string; haystack: string[] };
+
 /** Code of a record state written as "OH", "Ohio", "O.H." or "New York", or null. */
-export function stateCode(value: string): string | null {
+function stateCode(value: string): string | null {
   const joined = words(value).join("");
   return joined ? BY_JOINED.get(joined) ?? null : null;
 }
@@ -71,18 +81,46 @@ function peel(text: string, pattern: RegExp): { head: string; matched: string; c
   return { head, matched: match[0].trim(), comma: sep[0].includes(",") };
 }
 
-function looksLikeAddress(before: string): boolean {
-  const list = words(before);
+function takeZip(text: string, plain: string): { text: string; plain: string; zip: string | null; zip4: boolean } {
+  const zip = peel(text, ZIP);
+  if (!zip) return { text, plain, zip: null, zip4: false };
+  const parts = ZIP.exec(zip.matched);
+  const zip5 = parts?.[1] ?? null;
+  const zip4 = Boolean(parts?.[2]);
+  return {
+    text: zip.head,
+    plain: zip4 && zip5 ? plain.replace(new RegExp(`${zip5}\\s*[-\\u2013]\\s*\\d{4}`), zip5) : plain,
+    zip: zip5, zip4,
+  };
+}
+
+function readCity(before: string): string | null {
+  const comma = before.lastIndexOf(",");
+  if (comma < 0) return null;
+  const text = before.slice(comma + 1).trim();
+  const list = words(text);
+  if (!list.length || list.some((word) => /\d/.test(word)) || UNIT.has(list[0]!)) return null;
+  return text;
+}
+
+function withoutCityText(before: string, city: string | null): string {
+  if (!city) return before;
+  const comma = before.lastIndexOf(",");
+  return comma < 0 ? before : before.slice(0, comma).trim();
+}
+
+function looksLikeAddress(text: string): boolean {
+  const list = words(text);
   if (list.length < 2) return false;
-  if (leadingHouseNumber(before) !== null) return true;
-  // A single letter such as "E" is a direction, not evidence of a street.
-  return list.some((word) => word.length > 1 && STREET_TYPES.has(word));
+  if (leadingHouseNumber(text) !== null) return true;
+  if (list.some((word, i) => i > 0 && /\d/.test(word))) return true;
+  return list.some((word, i) => i > 0 && STREET_TYPES.has(word));
 }
 
 /**
  * Null when the query is not a US address ending in a state, a ZIP+4 or a
- * country. `plain` drops the ZIP+4 extra digits and the country. `rest` is the
- * text before the state, plus the five-digit ZIP when one was read.
+ * country. `plain` drops the ZIP+4 extra digits and the country. `before`
+ * never contains the ZIP.
  */
 export function readFullAddress(query: string): FullAddress | null {
   let text = dropTrail(query);
@@ -90,27 +128,143 @@ export function readFullAddress(query: string): FullAddress | null {
   const country = peel(text, COUNTRY);
   if (country) plain = text = country.head;
 
-  let zip5: string | null = null;
-  let zip4 = false;
-  const zip = peel(text, ZIP);
-  if (zip) {
-    const parts = ZIP.exec(zip.matched);
-    zip5 = parts?.[1] ?? null;
-    zip4 = Boolean(parts?.[2]);
-    text = zip.head;
-    if (zip4 && zip5) plain = plain.replace(new RegExp(`${zip5}\\s*[-\\u2013]\\s*\\d{4}$`), zip5);
-  }
+  let taken = takeZip(text, plain);
+  text = taken.text; plain = taken.plain;
+  let zip = taken.zip;
+  let zip4 = taken.zip4;
 
   const peeled = peel(text, STATE);
   const code = peeled ? stateCode(peeled.matched) : null;
-  if (peeled && code) text = peeled.head;
+  if (peeled && code) {
+    text = peeled.head;
+    taken = takeZip(text, plain);
+    text = taken.text; plain = taken.plain;
+    zip = taken.zip ?? zip;
+    zip4 = zip4 || taken.zip4;
+  }
   if (!code && !zip4 && !country) return null;
 
   const before = text;
-  if (!looksLikeAddress(before)) return null;
+  const city = readCity(before);
+  if (!looksLikeAddress(withoutCityText(before, city))) return null;
   return {
-    plain, rest: zip5 ? `${before} ${zip5}` : before, before,
+    plain, before, city, zip,
     state: code, stateWords: !code || !peeled ? [] : peeled.matched.includes(".") ? [code.toLowerCase()] : words(peeled.matched),
     comma: Boolean(code && peeled?.comma),
   };
+}
+
+const cityKey = (value: string) => words(value).map((word) => CITY_FORM[word] ?? word).join("");
+
+/** Saint/St, Mount/Mt, North/N and Fort/Ft count as the same city. */
+function sameCity(a: string, b: string): boolean {
+  const left = cityKey(a);
+  return Boolean(left) && left === cityKey(b);
+}
+
+function endsWithCity(before: string, city: string): boolean {
+  const cityWords = words(city);
+  const beforeWords = words(before);
+  if (!cityWords.length || beforeWords.length < cityWords.length) return false;
+  return sameCity(beforeWords.slice(-cityWords.length).join(" "), city);
+}
+
+function cityNamed(address: FullAddress, row: AddressRow): boolean {
+  if (address.city) return sameCity(address.city, row.city);
+  return endsWithCity(address.before, row.city);
+}
+
+function dropCityWords(before: string, city: string): string {
+  const count = words(city).length;
+  const list = words(before);
+  return list.slice(0, Math.max(0, list.length - count)).join(" ");
+}
+
+function streetAndPeople(address: FullAddress, row: AddressRow): { people: string[]; street: string } {
+  let text = address.before;
+  if (cityNamed(address, row)) text = address.city ? withoutCityText(address.before, address.city) : dropCityWords(address.before, row.city);
+  if (leadingHouseNumber(text)) return { people: [], street: text };
+  const list = words(text);
+  const digit = list.findIndex((word) => /\d/.test(word));
+  if (digit < 0) return { people: [], street: text };
+  return { people: list.slice(0, digit), street: list.slice(digit).join(" ") };
+}
+
+function stateAgrees(address: FullAddress, row: AddressRow): boolean {
+  if (!address.state) return true;
+  const recorded = row.state.trim();
+  if (!recorded) return true;
+  return stateCode(recorded) === address.state;
+}
+
+function wordOn(fields: string[], word: string, split: SplitWords): boolean {
+  return Boolean(wordMatcher(word, split)?.(fields));
+}
+
+function lastCityWord(address: FullAddress, row: AddressRow): boolean {
+  const last = words(address.before).at(-1);
+  if (!last || !words(row.city).includes(last)) return false;
+  return !row.street.some((line) => words(line).includes(last));
+}
+
+/** The query named this row's state: a comma, a read city or the row's city, and not the Washington exception. */
+export function stated(address: FullAddress, row: AddressRow, split: SplitWords): boolean {
+  if (!address.state) return false;
+  const named = cityNamed(address, row);
+  if (!address.comma && !address.city && !named && !lastCityWord(address, row)) return false;
+  if (named) return true;
+  if (row.city.trim() && sameCity(address.stateWords.join(" "), row.city)) return false;
+  const street = new Set(row.street.flatMap((line) => split(line).all));
+  const prior = new Set(split(address.before).all);
+  const inStreet = address.stateWords.every((word) => street.has(word) || split(word).all.some((form) => street.has(form)));
+  const inBefore = address.stateWords.every((word) => prior.has(word) || split(word).all.some((form) => prior.has(form)));
+  return !(inStreet && !inBefore);
+}
+
+function zipAgrees(address: FullAddress, row: AddressRow, split: SplitWords): boolean {
+  if (!address.zip) return true;
+  return split(row.zip).raw.includes(address.zip) || row.street.some((line) => split(line).raw.includes(address.zip!));
+}
+
+function cityAgrees(address: FullAddress, row: AddressRow, split: SplitWords): boolean {
+  if (!address.city) return true;
+  if (row.city.trim()) return cityNamed(address, row);
+  return words(address.city).every((word) => wordOn(row.haystack, word, split));
+}
+
+function peopleAgree(people: string[], row: AddressRow, split: SplitWords): boolean {
+  return people.every((word) => wordOn(row.haystack, word, split));
+}
+
+/** Street text after the named city and any leading person words. */
+export function streetText(address: FullAddress, row: AddressRow): string {
+  return streetAndPeople(address, row).street;
+}
+
+export function streetOnRow(address: FullAddress, row: AddressRow, split: SplitWords): boolean {
+  return words(streetText(address, row)).some((word) => !/^\d+$/.test(word) && row.street.some((line) => wordOn([line], word, split)));
+}
+
+/** State, ZIP, city and people for the approximate step; the street is compared apart. */
+export function partsForStreet(address: FullAddress, row: AddressRow, split: SplitWords): boolean {
+  if (!stateAgrees(address, row) || !zipAgrees(address, row, split) || !cityAgrees(address, row, split)) return false;
+  return peopleAgree(streetAndPeople(address, row).people, row, split);
+}
+
+/** State, ZIP, city, people and street, each against its own field. */
+export function partsMatch(address: FullAddress, row: AddressRow, split: SplitWords): boolean {
+  if (!partsForStreet(address, row, split)) return false;
+  const street = streetAndPeople(address, row).street;
+  const list = words(street);
+  if (!list.some((word) => !/^\d+$/.test(word))) return false;
+  if (!list.every((word) => row.street.some((line) => wordOn([line], word, split)))) return false;
+  const house = leadingHouseNumber(street);
+  return !house || isHouseNumber(row.street, house, split);
+}
+
+/** "West" at the end of "5 Heron Point Road West Chester PA" is the city, not the street. */
+export function hangingDirection(address: FullAddress, row: AddressRow, split: SplitWords): boolean {
+  if (address.city) return false;
+  const last = words(streetText(address, row)).at(-1);
+  return Boolean(last && DIRECTION.has(last) && !row.street.some((line) => wordOn([line], last, split)));
 }

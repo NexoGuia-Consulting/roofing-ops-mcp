@@ -954,4 +954,88 @@ describe("full address search", () => {
     expect(fetchMock.mock.calls.length).toBe(3);
     expect((second as { match_note?: string }).match_note).toContain("reused from less than a minute ago");
   });
+
+  it.each(FIELDS)("compares each part of the address with its own field with field=%s", async (field) => {
+    const heron = home("heron", "5 Heron Point Road", { state_text: "PA", city: "Chester", zip: "00110" });
+    const west = home("west", "5 Heron Point Road", { state_text: "PA", city: "West Chester", zip: "00110" });
+    const heights = home("heights", "5 Heron Point Road", { city: "Sampleville Heights" });
+    const sample = home("sample", "5 Heron Point Road");
+    const dayton = home("dayton", "12 Dayton St", { city: "Dayton" });
+    const main = home("main", "12 Main St", { city: "Dayton" });
+    const pine = home("pine", "5 Pine Point Road", { primary: { id: "c-pine", name: "Pat Herron" } });
+    const louis = home("louis", "5 Heron St", { city: "St. Louis", state_text: "MO", zip: "00120" });
+    const westHeron = home("west-heron", "5 West Heron Road", { city: "West Chester", state_text: "PA", zip: "00110", primary: { id: "c-wh", name: "Riley West" } });
+    const cases: [string, unknown[], string[], "partial_words" | "approximate"][] = [
+      ["5 Heron Point Road, Chester, PA", [heron, west], ["heron"], "partial_words"],
+      ["5 Herron Point Road, Chester, PA", [heron, west], ["heron"], "approximate"],
+      ["5 Heron Point Road, West Chester, PA", [heron, west], ["west"], "partial_words"],
+      ["5 Herron Point Road, West Chester, PA", [heron, west], ["west"], "approximate"],
+      ["5 Heron Point Road, Sampleville, OH", [sample, heights], ["sample"], "partial_words"],
+      ["5 Herron Point Road, Sampleville, OH", [sample, heights], ["sample"], "approximate"],
+      ["12 Dayton St, Dayton, OH", [dayton, main], ["dayton"], "partial_words"],
+      ["12 Daytin St, Dayton, OH", [dayton, main], ["dayton"], "approximate"],
+      ["5 Herron Point Road, Sampleville, OH", [HERON, pine], ["heron"], "approximate"],
+      ["St. Louis, MO", [louis], [], "partial_words"],
+      ["West Chester, PA", [westHeron], [], "partial_words"],
+    ];
+    for (const [query, rows, ids, mode] of cases) {
+      const found = await run(query, rows, field);
+      expect(found.ids, query).toEqual(ids);
+      expect(found.result.match_mode, query).toBe(ids.length ? mode : "partial_words");
+    }
+  });
+
+  it.each(FIELDS)("reads the city, abbreviations, Washington, ZIP and people with field=%s", async (field) => {
+    const sample = home("sample", "5 Heron Point Road");
+    const west = home("west", "5 Heron Point Road", { city: "West Chester", state_text: "PA", zip: "00110" });
+    const worth = home("worth", "5 Heron Point Road", { city: "Fort Worth", state_text: "TX", zip: "00130" });
+    const louis = home("louis-st", "5 Main St", { city: "Saint Louis", state_text: "MO", zip: "00120" });
+    const wash = home("wash", "5 Main St", { city: "Washington", state_text: "PA", zip: "00150" });
+    const washSt = home("wash-st", "5 Washington St", { city: "Washington", state_text: "PA", zip: "00150" });
+    const ne = home("ne", "5 Heron Point Road NE", { city: "Sampleville", state_text: "OH" });
+    const zipJob = home("zipjob", "9 Egret Way", { number: "00100", zip: "00199" });
+    const houseZip = home("housezip", "00100 Heron Point Road", { zip: "00199" });
+    const johnson = home("johnson", "8 Finch Ln", { number: "1234", primary: { id: "c-j", name: "Albert Johnson" } });
+    const both = async (query: string, rows: unknown[], ids: string[], mode: "partial_words" | "approximate" = "partial_words") => {
+      const found = await run(query, rows, field);
+      expect(found.ids, query).toEqual(ids);
+      expect(found.result.match_mode, query).toBe(ids.length ? mode : "partial_words");
+    };
+    await both("5 Heron Point Road, Sampleville, OH", [sample], ["sample"]);
+    await both("5 Heron Point Road Sampleville, OH", [sample], ["sample"]);
+    await both("5 Herron Point Road Sampleville, OH", [sample], ["sample"], "approximate");
+    await both("5 Heron Point Road, West Chester, PA", [west], ["west"]);
+    await both("5 Heron Point Road West Chester, PA", [west], ["west"]);
+    await both("5 Heron Point Road, Ft. Worth, TX", [worth], ["worth"]);
+    await both("5 Heron Point Road, Fort Worth, TX", [worth], ["worth"]);
+    await both("5 Main St, St. Louis, MO", [louis], ["louis-st"]);
+    await both("5 Main St, Saint Louis, MO", [louis], ["louis-st"]);
+    await both("5 Main St, Washington", [wash], ["wash"]);
+    await both("5 Washington St, Washington", [washSt], ["wash-st"]);
+    await both("5 Heron Point Road NE, Sampleville, NE", [ne], []);
+    await both("5 Herron Point Road NE, Sampleville, NE", [ne], []);
+    await both("5 Heron Point Road, Sampleville, OH 00100", [HERON, zipJob], ["heron"]);
+    await both("00100 Heron Point Road, Sampleville, OH 00100", [houseZip], ["housezip"]);
+    await both("Pat Example, 5 Heron Point Road, Sampleville, OH 00100", [HERON], field === "any" ? ["heron"] : []);
+    await both("1234 Johnson, Al", [johnson], field === "any" ? ["johnson"] : []);
+  });
+
+  it("does not let a state code match a client when the city word is last", async () => {
+    const west = home("west", "5 Heron Point Road", { city: "West Chester", state_text: "PA", zip: "00110" });
+    const chester = home("chester", "5 Heron Point Road", { city: "Chester", state_text: "PA", zip: "00110" });
+    const heights = home("heights", "5 Heron Point Road", { city: "Sampleville Heights", primary: { id: "c-ohara", name: "Riley O'Hara" } });
+    const sample = home("sample", "5 Heron Point Road");
+    const pa = await run("5 Heron Point Road Chester PA", [chester, west], "any");
+    expect(pa.ids).toEqual(["chester"]);
+    expect(pa.result.match_mode).toBe("partial_words");
+    const closePa = await run("5 Herron Point Road Chester PA", [chester, west], "any");
+    expect(closePa.ids).toEqual(["chester"]);
+    expect(closePa.result.match_mode).toBe("approximate");
+    const oh = await run("5 Heron Point Road Sampleville OH", [sample, heights], "any");
+    expect(oh.ids).toEqual(["sample"]);
+    expect(oh.result.match_mode).toBe("partial_words");
+    const closeOh = await run("5 Herron Point Road Sampleville OH", [sample, heights], "any");
+    expect(closeOh.ids).toEqual(["sample"]);
+    expect(closeOh.result.match_mode).toBe("approximate");
+  });
 });
