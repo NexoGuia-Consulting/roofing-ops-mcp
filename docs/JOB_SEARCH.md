@@ -125,6 +125,8 @@ Limits:
 - "12 Dayton St Dayton, OH" also returns 12 Dayton St in Columbus, OH, because
   there is no comma between the street and the city and the street matches both
   words.
+- With the state written, a city with Point or Island must be split like the
+  record: "Sand Point, ID" does not find a job in Sandpoint.
 - Only US addresses are read this way.
 
 ## The list behind partial search

@@ -30,7 +30,7 @@ acceptance check still applies.
 | 15 | Fix the evaluation date and fixtures | PR 14 is merged | Merged |
 | 16 | Make the evaluation fixtures agree | PR 15 is merged | Merged |
 | 17 | Make the drafts and the reports agree | PR 16 is merged | Merged |
-| 18 | Find a job by its full address | PR 17 is merged | In progress |
+| 18 | Find a job by its full address | PR 17 is merged | Merged |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
