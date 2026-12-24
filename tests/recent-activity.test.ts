@@ -496,3 +496,35 @@ describe("received_emails", () => {
     expect(section(result, "received_emails")).toMatchObject({ status: "ok", total: 1 });
   });
 });
+
+describe("private notes in recent activity", () => {
+  const hiddenNote = (jnid: string, created: number, extra: Partial<Row> = {}) =>
+    activity(jnid, "Note", created, { id: "jobA", type: "job", name: "Job A" }, {
+      note: `Hidden body ${jnid}`, created_by_name: `Hidden Author ${jnid}`, ...extra,
+    });
+
+  it("leaves out a private note and a malformed mark, and shows false, null and missing", async () => {
+    const rows = [
+      hiddenNote("priv-true", NOW_S - H, { is_private: true }),
+      hiddenNote("priv-mark", NOW_S - 2 * H, { is_private: "false" }),
+      activity("s-false", "Note", NOW_S - 3 * H, { id: "jobA", type: "job", name: "Job A" }, { note: "Shown false body", is_private: false }),
+      activity("s-null", "Note", NOW_S - 4 * H, { id: "jobA", type: "job", name: "Job A" }, { note: "Shown null body", is_private: null }),
+      activity("s-absent", "Note", NOW_S - 5 * H, { id: "jobA", type: "job", name: "Job A" }, { note: "Shown absent body" }),
+    ];
+    const notes = section(await run({ hours_back: 24, sections: ["new_notes"], limit: 20 }, provider({ activities: rows })), "new_notes");
+    expect(notes.items.map((item) => item.note_id)).toEqual(["s-false", "s-null", "s-absent"]);
+    expect(notes.warnings).toEqual(["2 private note(s) were left out."]);
+    expect(notes.total).toBe(3);
+    expect(JSON.stringify(notes)).not.toMatch(/Hidden body|Hidden Author|priv-true|priv-mark/);
+  });
+
+  it("sets total to null when the scan is partial and a private note was left out", async () => {
+    const rows = [
+      hiddenNote("priv-true", NOW_S - H, { is_private: true }),
+      activity("n-public", "Note", NOW_S - 2 * H, { id: "jobA", type: "job", name: "Job A" }, { note: "Public body" }),
+    ];
+    const notes = section(await run({ hours_back: 24, sections: ["new_notes"] }, provider({ activities: rows }, { count: { activities: 10 } })), "new_notes");
+    expect(notes).toMatchObject({ complete: false, total: null });
+    expect(notes.items.map((item) => item.note_id)).toEqual(["n-public"]);
+  });
+});

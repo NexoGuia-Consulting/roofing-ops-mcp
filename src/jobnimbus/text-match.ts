@@ -22,6 +22,14 @@ export function words(value: string): string[] {
 }
 export const canonical = (word: string) => CANONICAL[word] ?? word;
 
+/** True when both addresses have the same canonical words in order. An address with no words keeps an exact comparison. */
+export function sameWords(a: string, b: string): boolean {
+  const left = words(a).map(canonical);
+  const right = words(b).map(canonical);
+  if (!left.length || !right.length) return a.trim().toLowerCase() === b.trim().toLowerCase();
+  return left.length === right.length && left.every((word, i) => word === right[i]);
+}
+
 /** Street types, directions and unit words: they do not say which street it is. */
 export const STREET_TYPES = new Set([...Object.keys(CANONICAL), ...Object.values(CANONICAL), "way", "loop", "run", "unit", "apt"]);
 
@@ -49,6 +57,17 @@ export function addressWildcards(address: string): string[] {
     .map((part) => part.replace(/\*+/g, "*").replace(/^\*|\*$/g, ""))
     .filter((part) => part && !STREET_TYPES.has(part));
   return [...new Set(parts)].map((part) => `*${part}*`);
+}
+
+/**
+ * Wildcard values for a duplicate-job address lookup. addressWildcards drops
+ * street types, so each type in the address also adds its first letter (`*r*`
+ * for rd/road): every spelling of a type shares that letter. A record with an
+ * apostrophe or accent that the given address lacks is not returned.
+ */
+export function duplicateAddressWildcards(address: string): string[] {
+  const types = words(address).filter((word) => STREET_TYPES.has(word)).map((word) => `*${word[0]}*`);
+  return [...new Set([...addressWildcards(address), ...types])];
 }
 
 /** The words of a text in order (`raw`), and the same ones plus their normalized street abbreviations (`all`). */

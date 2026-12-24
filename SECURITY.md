@@ -77,8 +77,9 @@ Contacts, jobs, conversations and files are personal and confidential.
 
 - Answers carry only allow-listed fields. The finance profile protects
   structured amounts. Text and PDFs a profile may read can contain others.
-- Private files and photos are never returned. A PDF is returned as a file, and
-  its temporary link never leaves the server.
+- Private files, private emails and photos are never returned, and private notes
+  are left out of every answer that lists notes. A PDF is returned as a file,
+  and its temporary link never leaves the server.
 - The audit log keeps who (email), what (action), when and the outcome; record
   IDs (for a file, the job and file IDs); Podium draft IDs; masked recipients
   (the last four digits of a phone, or the domain of an email); a short hash of

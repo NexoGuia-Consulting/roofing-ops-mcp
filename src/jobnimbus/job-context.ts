@@ -2,6 +2,7 @@ import { z } from "zod";
 import { JobNimbusApiError, safeJobNimbusErrorMessage } from "./errors.js";
 import { localDate, unix } from "./jobs-by-status.js";
 import { contactLeadSource, ownLeadSource, type LeadSource } from "./lead-source.js";
+import { isMarkedPrivate } from "./operational-reads.js";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const jobContextSchema = z.object({
@@ -38,7 +39,7 @@ type Row = Record<string, unknown>;
 type ReadContext = (path: string) => Promise<unknown>;
 const JOB_FIELDS = "jnid,number,name,address_line1,address_line2,city,state_text,zip,primary,record_type_name,status_name,date_created,date_status_change,description,owners,sales_rep,sales_rep_name,source,source_name";
 const CONTACT_FIELDS = "jnid,number,display_name,company,email,mobile_phone,home_phone,work_phone,source,source_name";
-const NOTE_FIELDS = "jnid,note,primary,related,record_type_name,is_active,date_created,date_updated,created_by,created_by_name";
+const NOTE_FIELDS = "jnid,note,primary,related,record_type_name,is_active,is_private,date_created,date_updated,created_by,created_by_name";
 const TASK_FIELDS = "jnid,title,related,is_completed,is_active,date_start,date_end,priority,owners";
 
 function isRow(value: unknown): value is Row {
@@ -139,8 +140,10 @@ export async function getJobContext(input: JobContextInput, maxPageSize: number,
         must: [{ term: { record_type_name: "Note" } }, { term: { is_active: true } }],
         should: [{ term: { "primary.id": jnid } }, { term: { "related.id": jnid } }], minimum_should_match: 1,
       })), "activity", notesLimit, (row) => relatedTo(row, jnid) && row.record_type_name === "Note" && row.is_active === true && typeof row.note === "string");
-      return { status: "ok" as const, limit: notesLimit, returned: result.rows.length, total: result.total, has_more: result.has_more, incomplete: result.incomplete,
-        results: result.rows.map((row) => ({ jnid: row.jnid, note: text(row.note, 2000), text_truncated: (row.note as string).length > 2000,
+      const shown = result.rows.filter((row) => !isMarkedPrivate(row.is_private));
+      const privateLeftOut = result.rows.length - shown.length;
+      return { status: "ok" as const, limit: notesLimit, returned: shown.length, total: result.total, private_left_out: privateLeftOut, has_more: result.has_more, incomplete: result.incomplete || privateLeftOut > 0,
+        results: shown.map((row) => ({ jnid: row.jnid, note: text(row.note, 2000), text_truncated: (row.note as string).length > 2000,
           date_created: number(row.date_created), date_updated: number(row.date_updated), author: { id: idOf(row.created_by), name: text(row.created_by_name) } })) };
     })(),
     (async () => {
@@ -168,9 +171,14 @@ export async function getJobContext(input: JobContextInput, maxPageSize: number,
   });
   for (const [label, value] of [["client", client], ["notes", notes], ["pending_tasks", pending_tasks]] as const) {
     if (value.status !== "ok") reasons.push(`${label}: ${value.status === "error" ? value.error : "Primary contact unavailable."}`);
-    else if ("incomplete" in value && value.incomplete) reasons.push(label === "notes"
-      ? `notes: more notes exist or the API omitted the total; read them all with jobnimbus_list_job_notes (jnid ${jnid}, from=0, follow next_from).`
-      : `${label}: more records exist or the API omitted the total; this is a bounded context snapshot.`);
+    else if ("incomplete" in value && value.incomplete) {
+      if (label === "notes" && "private_left_out" in value) {
+        if (value.private_left_out > 0) reasons.push(`notes: ${value.private_left_out} private note(s) were left out.`);
+        if (value.has_more !== false) reasons.push(`notes: more notes exist or the API omitted the total; read them all with jobnimbus_list_job_notes (jnid ${jnid}, from=0, follow next_from).`);
+      } else {
+        reasons.push(`${label}: more records exist or the API omitted the total; this is a bounded context snapshot.`);
+      }
+    }
   }
   if (clipped) reasons.push("Some display fields, the job description, note text or owner lists were shortened to keep the response small; full note text is available with jobnimbus_list_job_notes.");
   // Lead source: the job's own; else the client's; unresolved when the client read failed; none when there is no client.

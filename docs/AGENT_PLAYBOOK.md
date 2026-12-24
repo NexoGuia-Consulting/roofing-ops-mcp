@@ -14,6 +14,7 @@ this is the longer version. Tools and fields are in [TOOLS.md](./TOOLS.md).
 - [Create a work order](#create-a-work-order)
 - [Leave a note and mention someone](#leave-a-note-and-mention-someone)
 - [Read a PDF](#read-a-pdf)
+- [Read notes](#read-notes)
 - [Read emails](#read-emails)
 - [Leads by source](#leads-by-source)
 
@@ -134,7 +135,8 @@ A job always belongs to an existing contact.
    `jobnimbus_find_contacts`. Create a contact only if there is none.
 2. Call `jobnimbus_create_contact` or `jobnimbus_create_job` without
    `confirm`. The draft lists `possible_duplicates`: contacts with the same
-   phone, email or name, or jobs at the same address.
+   phone, email or name, or jobs at the same address. Rd and Road count as
+   the same street.
 3. Show the draft and the duplicates.
 4. After approval, call again with the same fields, `confirm=true` and the
    `draft_id`. Add `allow_duplicate=true` only if the user saw the duplicates
@@ -202,6 +204,13 @@ deletes notes.
    for another way to get the file.
 4. If the app does not show you the PDF, say so. Never guess the contents from
    the file name.
+
+## Read notes
+
+1. Call `jobnimbus_list_job_notes` for the full history, or read the notes in
+   `jobnimbus_get_job_context`. Follow `next_from` on the list until it is done.
+2. When `private_left_out` is above 0, tell the user that private notes were
+   left out. Do not say that a note does not exist.
 
 ## Read emails
 

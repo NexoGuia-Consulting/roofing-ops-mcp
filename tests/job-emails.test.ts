@@ -49,12 +49,12 @@ describe("notes without type", () => {
     expect(paths(fetchMock)).toEqual(["/api1/jobs/job-1", "/api1/activities"]);
     expect(query(fetchMock, 0).get("fields")).toBe("jnid,number,name");
     const activities = query(fetchMock, 1);
-    expect(activities.get("fields")).toBe("jnid,note,primary,related,record_type_name,is_active,date_created,date_updated,created_by,created_by_name");
+    expect(activities.get("fields")).toBe("jnid,note,primary,related,record_type_name,is_active,is_private,date_created,date_updated,created_by,created_by_name");
     expect(JSON.parse(activities.get("filter")!)).toEqual({
       must: [{ term: { record_type_name: "Note" } }, { term: { is_active: true } }],
       should: [{ term: { "primary.id": "job-1" } }, { term: { "related.id": "job-1" } }], minimum_should_match: 1,
     });
-    expect(Object.keys(result)).toEqual(["job", "order", "limit", "from", "returned", "total_notes", "has_more", "next_from", "incomplete", "incomplete_reasons", "notes"]);
+    expect(Object.keys(result)).toEqual(["job", "order", "limit", "from", "returned", "total_notes", "private_left_out", "has_more", "next_from", "incomplete", "incomplete_reasons", "notes"]);
     expect(result.notes).toEqual([{ jnid: "n1", note: "Roof done", text_truncated: false, date_created: 1_700_000_000, date_updated: null, author: { id: "u1", name: "Ana" } }]);
     // type=notes is the same call.
     const again = clientWith({ page: { count: 1, activity: [note] } });

@@ -89,9 +89,9 @@ The open types are a list in the business profile, compared by exact name. A
 new type is closed until someone adds it there.
 
 Only `false`, `null` or a missing privacy mark counts as not private. The same
-rule governs emails: `jobnimbus_list_job_notes` with `type=emails` and the
-received-emails section of recent activity leave out and count every other
-mark.
+rule governs emails and notes: `jobnimbus_list_job_notes`, the notes section of
+`jobnimbus_get_job_context` and the new-notes section of recent activity leave
+out and count every other mark.
 
 `jobnimbus_get_job_file` looks up a file only after JobNimbus marks that job
 active.
@@ -101,6 +101,9 @@ included, and counts them in `private_left_out`. The files section of
 `jobnimbus_get_job_context` counts only private documents among the newest
 ones read. A private photo is only part of `photos_count`. `photos_count` and
 `documents_total` stay JobNimbus totals and include private files.
+
+`jobnimbus_update_note` still changes a private note when given its jnid. Its
+answer carries that note's author and linked records.
 
 ## Amounts and custom fields
 
@@ -164,10 +167,10 @@ change may take that long to appear. Schedule changes before reusing an
 ID. Reusing the exact same ID, label and type for different data cannot
 be detected. A concurrent change between validation and PUT is possible.
 
-**Residual exposure.** The policy filters structured fields. Notes, non-private
-emails, descriptions, task text, permitted PDFs and even an approved field
-can contain copied codes or amounts. Readers may see that text. Private
-emails and private files stay excluded. Keep secrets out of free text,
+**Residual exposure.** The policy filters structured fields. Non-private notes,
+non-private emails, descriptions, task text, permitted PDFs and even an approved
+field can contain copied codes or amounts. Readers may see that text. Private
+notes, private emails and private files stay excluded. Keep secrets out of free text,
 limit upstream access and review the host's retention rules. Downgrading a
 role cannot erase prior answers in a client. Full operators can read newly
 defined visible fields. Review additions before putting sensitive data there.

@@ -60,6 +60,42 @@ describe("jobnimbus_list_job_notes", () => {
   });
 });
 
+describe("private notes on jobnimbus_list_job_notes", () => {
+  const hidden = (i: number, extra: Record<string, unknown> = {}) => note(i, {
+    note: `Hidden body ${i}`, created_by: `priv-author-${i}`, created_by_name: `Hidden Author ${i}`, ...extra,
+  });
+
+  it("leaves out a private note and a malformed mark, and shows false, null and missing", async () => {
+    const rows = [
+      hidden(1, { is_private: true }),
+      hidden(2, { is_private: "false" }),
+      note(3, { note: "Shown false body", is_private: false }),
+      note(4, { note: "Shown null body", is_private: null }),
+      note(5, { note: "Shown absent body" }),
+    ];
+    const { client } = clientWith((url) => url.pathname === "/api1/jobs/job-1"
+      ? { jnid: "job-1" } : { count: rows.length, activity: rows });
+    const result = await client.listJobNotes({ jnid: "job-1", limit: 20 });
+    expect(result.notes.map((item) => item.note)).toEqual(["Shown false body", "Shown null body", "Shown absent body"]);
+    expect(result).toMatchObject({ returned: 3, total_notes: 5, private_left_out: 2 });
+    expect(result.incomplete_reasons).toEqual(["2 private note(s) were left out."]);
+    expect(JSON.stringify(result)).not.toMatch(/Hidden body|Hidden Author|priv-author-|"n1"|"n2"/);
+  });
+
+  it("pages by the rows JobNimbus returned, so a page of only private notes still has next_from", async () => {
+    const { client } = clientWith((url) => {
+      if (url.pathname === "/api1/jobs/job-1") return { jnid: "job-1" };
+      return Number(url.searchParams.get("from")) === 0
+        ? { count: 3, activity: [hidden(1, { is_private: true }), hidden(2, { is_private: true })] }
+        : { count: 3, activity: [note(3, { note: "Later public note" })] };
+    });
+    const page = await client.listJobNotes({ jnid: "job-1", limit: 2 });
+    expect(page).toMatchObject({ returned: 0, private_left_out: 2, has_more: true, next_from: 2, notes: [] });
+    const next = await client.listJobNotes({ jnid: "job-1", limit: 2, from: page.next_from! });
+    expect(next.notes.map((item) => item.note)).toEqual(["Later public note"]);
+  });
+});
+
 describe("estimate full text", () => {
   const scope = "Remove and replace roof. ".repeat(100);
   const estimate = { jnid: "est1", type: "estimate", total: 100, items: [{ name: "Scope", description: scope }], internal_note: "private" };

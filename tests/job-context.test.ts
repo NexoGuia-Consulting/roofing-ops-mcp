@@ -550,3 +550,25 @@ describe("job context include: custom_fields", () => {
     expect(ops).toMatchObject({ financials: { status: "ok" }, files: { status: "ok" }, custom_fields: { status: "ok" } });
   });
 });
+
+describe("private notes in job context", () => {
+  it("leaves out a private note and a malformed mark, and shows false, null and missing", async () => {
+    const hidden = (id: string, extra: Record<string, unknown> = {}) => ({
+      ...note, jnid: id, note: `Hidden body ${id}`, created_by: `priv-${id}`, created_by_name: `Hidden Author ${id}`, ...extra,
+    });
+    const rows = [
+      hidden("priv-true", { is_private: true }),
+      hidden("priv-mark", { is_private: "false" }),
+      { ...note, jnid: "shown-false", note: "Shown false body", is_private: false },
+      { ...note, jnid: "shown-null", note: "Shown null body", is_private: null },
+      { ...note, jnid: "shown-absent", note: "Shown absent body" },
+    ];
+    const result = await new JobNimbusClient(config, fixture({ activities: { count: 5, activity: rows } })).getJobContext({ jnid: "job-1", notes_limit: 10 });
+    expect(result.notes).toMatchObject({ status: "ok", returned: 3, total: 5, private_left_out: 2, incomplete: true });
+    if (result.notes.status === "ok") expect(result.notes.results.map((item) => item.note)).toEqual(["Shown false body", "Shown null body", "Shown absent body"]);
+    expect(result.incomplete_reasons.join(" ")).toMatch(/2 private note/);
+    expect(result.incomplete_reasons.join(" ")).not.toMatch(/more notes exist or the API omitted the total/);
+    expect(result.partial).toBe(false);
+    expect(JSON.stringify(result)).not.toMatch(/Hidden body|Hidden Author|priv-true|priv-mark/);
+  });
+});
