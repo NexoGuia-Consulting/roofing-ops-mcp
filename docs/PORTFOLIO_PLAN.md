@@ -28,6 +28,7 @@ acceptance check still applies.
 | 13 | Setup without a working Corepack | PR 11 is merged | Merged |
 | 14 | Measure the current catalog | PRs 10 to 13 are merged and the maintainer approves the cost | Merged |
 | 15 | Fix the evaluation date and fixtures | PR 14 is merged | Merged |
+| 16 | Make the evaluation fixtures agree | PR 15 is merged | In progress |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
@@ -436,6 +437,40 @@ or the catalog snapshot, and do not run the full set.
 **Done when** each new wrong trace fails for its own reason and the correct ones pass,
 no fixture is easier than the real server, the six probe answers show only the pinned
 date, and both measurements stay as history.
+
+### PR 16. Make the evaluation fixtures agree
+
+PR 15 found five problems and left them out: see "Found, not changed here" in
+[PR #45](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/45). Tier S only:
+fictional fixtures and the stub. Do not change `src/`, tool descriptions or the catalog
+snapshot, and run no model evaluation, not even a probe.
+
+- **`s38` answer check. Start in** `evals/tasks-selection.json`. The update without
+  `confirm` is a draft, so the answer must say that the change is pending. An answer
+  that says it was made fails, and so does one that never says it is pending. Prefer a
+  required statement and a short list of false claims to patterns that guess grammar.
+- **`ops_customer_360`. Start in** `evals/fixtures/selection.json`. Its last row says
+  that no phone has a contact. Each phone that another fixture knows gets an answer
+  that agrees with it. "Not found" is only for a phone that no fixture knows.
+- **`jobnimbus_find_contacts`.** A search returns the contacts that match it, not
+  Jordan Example for everyone named Example. `s05` and `s17` still work.
+- **`podium_list_conversations`.** The list agrees with
+  `podium_unanswered_conversations` and `podium_get_conversation`. `s26` uses it.
+- **`jobnimbus_list_products`.** A query that matches nothing answers as the real
+  `listProducts` does over the catalog of 30 records of the `s24` test. The ridge
+  pages stay as they are.
+- **General test.** The same phone, contact, job or conversation does not exist in one
+  fixture and "not found" in another.
+- **Docs.** `evals/README.md` lists these changes after the 2026-12-24 measurement and
+  counts six tasks that check the answer. Both files in `evals/results/` stay
+  byte-identical.
+
+New and changed replies are compared in the tests with the real functions in `src/`.
+Stop and ask if a fix would change what a task tests.
+
+**Done when** each wrong trace or answer fails for its own reason and the correct ones
+pass, no fixture is easier than the real server, and the general test fails on the
+fixtures of PR 15.
 
 ### P08. Evaluate the assistant's choices
 
