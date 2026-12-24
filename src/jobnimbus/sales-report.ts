@@ -273,9 +273,13 @@ export async function salesReport(input: SalesReportInput, maxPageSize: number, 
     try {
       const query = new URLSearchParams({ size: String(size), from: "0", fields: JOB_FIELDS, filter: JSON.stringify({ must: [{ terms: { jnid: ids } }] }) });
       const page = readPage(await read(`jobs?${query}`), size, "job");
-      // A short page whose count is higher is unread, never "inactive or deleted".
-      if (cutLookup(ids.length, page.rows.length, page.total)) { ids.forEach((id) => unreadable.add(id)); continue; }
       for (const row of page.rows) if (ids.includes(row.jnid as string)) jobs.set(row.jnid as string, row);
+      // A short page whose count is higher is unread, never "inactive or deleted".
+      // Returned jobs stay; only the IDs that did not come back are unread.
+      if (cutLookup(ids.length, page.rows.length, page.total)) {
+        const returned = new Set(page.rows.map((row) => row.jnid as string));
+        for (const id of ids) if (!returned.has(id)) unreadable.add(id);
+      }
     } catch { ids.forEach((id) => unreadable.add(id)); }
   }
   if (missing.length > MAX_LOOKUP_CHUNKS * size) warnings.push(`More than ${MAX_LOOKUP_CHUNKS * size} jobs from the status history; only the first ${MAX_LOOKUP_CHUNKS * size} were read. Use a shorter period.`);

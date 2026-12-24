@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { findContacts, findContactsSchema } from "../src/jobnimbus/find-contacts.js";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
 
 const at = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d, 16) / 1000;
 const SETTINGS = {
@@ -345,7 +346,7 @@ describe("city and ZIP are sent to JobNimbus", () => {
     const result = await findContacts({ zip: "00110", limit: 0 }, 2, cutScan(kind));
     expect(result.complete).toBe(false);
     expect(result.warnings.join(" ")).not.toMatch(/More than/);
-    expect(result.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+    expect(result.warnings.join(" ")).toContain(cutPageWarning("contacts"));
   });
 
   it.each(["last", "empty_last"] as const)("a valid %s page stays complete", async (kind) => {

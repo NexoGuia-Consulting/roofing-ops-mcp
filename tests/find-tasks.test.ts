@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { findTasks } from "../src/jobnimbus/find-tasks.js";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
 import { MAX_SCAN_PAGES } from "../src/jobnimbus/jobs-by-status.js";
 
 const NOW = Date.UTC(2026, 10, 12, 15); // 2026-11-12 10:00 EST
@@ -233,7 +234,7 @@ describe("jobnimbus_find_tasks", () => {
     const result = await findTasks({ limit: 0 }, 2, cutScan(kind), () => NOW);
     expect(result.complete).toBe(false);
     expect(result.warnings.join(" ")).not.toMatch(/More than/);
-    expect(result.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+    expect(result.warnings.join(" ")).toContain(cutPageWarning("tasks"));
   });
 
   it.each(["last", "empty_last"] as const)("a valid %s page stays complete", async (kind) => {

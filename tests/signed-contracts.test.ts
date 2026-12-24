@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { resolvePermissions } from "../src/mcp/permissions.js";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
 import { signedContractsReport as reportWithTools } from "../src/jobnimbus/signed-contracts.js";
 
 function signedContractsReport(input: Parameters<typeof reportWithTools>[0], size: number, read: Parameters<typeof reportWithTools>[2]) {
@@ -394,14 +395,14 @@ describe("contract date identity", () => {
     expect(report.status_history.status).toBe("partial");
     expect(report.complete).toBe(false);
     expect(report.warnings.join(" ")).not.toMatch(/More than/);
-    expect(report.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+    expect(report.warnings.join(" ")).toContain(cutPageWarning("status changes"));
   });
 
   it.each(["short", "empty", "later"] as const)("a %s job page with a higher count is incomplete and does not say More than", async (kind) => {
     const report = await signedContractsReport({ month: "2026-10" }, 2, cutJobs(kind));
     expect(report.complete).toBe(false);
     expect(report.warnings.join(" ")).not.toMatch(/More than/);
-    expect(report.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+    expect(report.warnings.join(" ")).toContain(cutPageWarning("jobs"));
   });
 
   it.each(["last", "empty_last"] as const)("a valid %s job page stays complete", async (kind) => {
@@ -466,8 +467,50 @@ describe("contract date identity", () => {
     });
     const report = await signedContractsReport({ month: "2026-10" }, kind === "too_many" ? 2 : 100, read);
     expect(report.complete).toBe(false);
-    expect(report.warnings.join(" ")).toMatch(/could not be loaded|could not be read|shorter range|fewer/);
-    if (kind === "cut") expect(report.contracts.map((c) => c.jnid)).toContain("g");
+    if (kind === "failed") expect(report.warnings.join(" ")).toContain("Some signed jobs could not be loaded; totals may be missing them.");
+    if (kind === "too_many") expect(report.warnings.join(" ")).toContain("1 signed jobs could not be loaded; use a shorter range.");
+    if (kind === "cut") {
+      expect(report.warnings.join(" ")).toContain(cutPageWarning("signed jobs"));
+      expect(report.contracts.map((c) => c.jnid)).toContain("g");
+    }
+  });
+
+  it("marks e-signed estimates incomplete when one full page has no count", async () => {
+    const rows = Array.from({ length: 100 }, (_, i) => ({ jnid: `est${i}`, date_signed: OCT_20, is_active: true, total: 5000, related: [{ id: "a", type: "job" }] }));
+    const read = provider({ activities: [change("a", 104, OCT_15)] });
+    const wrapped = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname === "/v2/estimates") {
+        const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Record<string, unknown>[] };
+        if (filter.must?.some((m) => "range" in m)) return { results: rows };
+      }
+      return read(path);
+    });
+    const report = await signedContractsReport({ month: "2026-10" }, 100, wrapped);
+    expect(report.esigned_estimates_lookup).toBe("partial");
+    expect(report.complete).toBe(false);
+    expect(report.warnings.join(" ")).toMatch(/full/);
+    expect(report.warnings.join(" ")).toMatch(/no count/);
+    expect(report.warnings.join(" ")).toMatch(/some may be missing/);
+  });
+
+  it("marks contract values incomplete when one full estimate page has no count", async () => {
+    const OCT_12 = Date.UTC(2026, 9, 12, 16) / 1000;
+    const rows = Array.from({ length: 100 }, (_, i) => ({ jnid: `est${i}`, number: "9202", status_name: "Invoiced", total: 10500, is_active: true, date_updated: OCT_15, related: [{ id: "a", type: "job" }] }));
+    const read = provider({ activities: [change("c", 104, OCT_12), change("a", 206, OCT_15)] });
+    const wrapped = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname === "/v2/estimates") {
+        const filter = JSON.parse(url.searchParams.get("filter") ?? "{}") as { must?: Record<string, unknown>[] };
+        if (filter.must?.some((m) => "terms" in m)) return { results: rows };
+      }
+      return read(path);
+    });
+    const report = await signedContractsReport({ month: "2026-10" }, 100, wrapped);
+    expect(report.complete).toBe(false);
+    expect(report.warnings.join(" ")).toMatch(/full/);
+    expect(report.warnings.join(" ")).toMatch(/no count/);
+    expect(report.warnings.join(" ")).toMatch(/some may be missing/);
   });
 
   it("marks contract values incomplete when the estimate page leaves some out", async () => {

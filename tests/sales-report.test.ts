@@ -4,6 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { loadConfig, type AppConfig } from "../src/config.js";
 import { FINANCE_READ_TOOLS, OPS_WRITE_TOOLS, READONLY_TOOLS } from "../src/mcp/permissions.js";
 import { createServer } from "../src/server.js";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
 import { HOW_COUNTED_BY_LEAD_SOURCE, MAX_ACTIVITY_PAGES, salesReport } from "../src/jobnimbus/sales-report.js";
 import { countUpstreamRequest, REQUEST_WARNING_THRESHOLD, withRequestCounter } from "../src/request-count.js";
 
@@ -284,7 +285,7 @@ describe("jobnimbus_sales_report", () => {
     expect(report.sections.status_history).toMatchObject({ complete: false });
     expect(report.complete).toBe(false);
     expect(report.warnings.join(" ")).not.toMatch(/More than/);
-    expect(report.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+    expect(report.warnings.join(" ")).toContain(cutPageWarning("status changes"));
   });
 
   it.each(["short", "empty", "later"] as const)("a %s leads page with a higher count is incomplete and does not say More than", async (kind) => {
@@ -292,7 +293,7 @@ describe("jobnimbus_sales_report", () => {
     expect(report.sections.leads).toMatchObject({ complete: false });
     expect(report.complete).toBe(false);
     expect(report.warnings.join(" ")).not.toMatch(/More than/);
-    expect(report.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+    expect(report.warnings.join(" ")).toContain(cutPageWarning("jobs"));
   });
 
   it.each(["last", "empty_last"] as const)("a valid %s status-history page stays complete", async (kind) => {
@@ -322,6 +323,37 @@ describe("jobnimbus_sales_report", () => {
     expect(report.complete).toBe(false);
     expect(report.warnings.join(" ")).not.toMatch(/inactive or deleted/);
     expect(report.warnings.join(" ")).toMatch(/could not be read/);
+  });
+
+  it("on a cut lookup page keeps returned jobs and marks only the IDs that did not come back", async () => {
+    const historyJob = job("f", "Retail", "u2", sep(3), { approved_estimate_total: 7000 });
+    const base = provider({
+      jobs: [...JOBS, historyJob],
+      activities: [...MOVES(), move("f", 104, oct(16))],
+    });
+    const read = vi.fn(async (path: string) => {
+      const url = new URL(`https://x/${path}`);
+      if (url.pathname !== "/jobs") return base(path);
+      const must = (JSON.parse(url.searchParams.get("filter")!) as { must: Clause[] }).must;
+      if (!must.some((c) => c.terms)) {
+        const page = await base(path) as { count: number; results: R[] };
+        return { count: page.count, results: page.results.filter((row) => row.jnid !== "f") };
+      }
+      return {
+        count: 5,
+        results: [
+          job("e", "Retail", "u2", sep(2), { approved_estimate_total: 8000 }),
+          { ...job("b", "Retail", "u1", sep(1), { last_estimate: 5000 }), is_active: false },
+        ],
+      };
+    });
+    const report = await salesReport({ month: "2026-10" }, 100, read, () => NOW);
+    expect(report.sections.jobs_lookup).toMatchObject({ requested: 3, found: 1, inactive_or_not_found: 1, not_read: 1 });
+    expect(rep(report, "Rep u2")).toMatchObject({ sales_rep_id: "u2", signed: 2, contract_value: 8000 });
+    expect(report.totals).toMatchObject({ signed: 4, contract_value: 18000 });
+    expect(report.complete).toBe(false);
+    expect(report.warnings.join(" ")).toMatch(/could not be read/);
+    expect(report.warnings.join(" ")).toMatch(/inactive or deleted/);
   });
 
   it("leaves out inactive or missing jobs and counts unreadable ones without a rep", async () => {

@@ -393,7 +393,12 @@ describe("jobnimbus_create_work_order blocks before any write", () => {
     ["v2/estimates", "later", pm],
   ] as const)("a %s %s cut page blocks the draft and sends no POST", async (resource, kind, input) => {
     const p = cutLinked(resource, kind);
-    await expect(clientFor(p).createWorkOrder({ ...input, acknowledge: ["same_day_work_order"] }, now)).rejects.toThrow(/Work order blocked/);
+    const message = resource === "v2/workorders"
+      ? "Work order blocked: the job's work orders could not be read, so a work order for today could not be ruled out. No write was sent; retry."
+      : resource === "v2/estimates"
+        ? "Work order blocked: the job's estimates could not be read, so the signed estimate was not checked. No write was sent; retry."
+        : "Work order blocked: the JobNimbus product catalog could not be read in full, so the lines could not be matched to products. No write was sent; retry.";
+    await expect(clientFor(p).createWorkOrder({ ...input, acknowledge: ["same_day_work_order"] }, now)).rejects.toThrow(message);
     expect(p.writes()).toHaveLength(0);
   });
 

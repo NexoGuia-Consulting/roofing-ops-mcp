@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { officeDateTime } from "../jobnimbus/office-time.js";
 import { PodiumApiError, safePodiumErrorMessage } from "./errors.js";
-import { isUsableUid, listCursor, requireListData, requireRows, type PodiumEnvelope } from "./sanitize.js";
+import { isUsableUid, listCursor, listMetadata, requireListData, requireRows, type PodiumEnvelope } from "./sanitize.js";
 
 /**
  * Podium conversations waiting on a reply from the team: open conversations with
@@ -138,7 +138,7 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
   // Failure here is the whole answer failing: never an empty list.
   const page = await get("/conversations", query);
   const rows = requireListData(page).slice(0, limit).map(obj);
-  const podiumNext = listCursor(page.metadata);
+  const podiumNext = listCursor(listMetadata(page));
 
   const assigneesReadable = (row: Json) => {
     const hasAssigned = "assignedUserUid" in row;
@@ -230,14 +230,19 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
     try {
       const envelope = await get(`/conversations/${encodeURIComponent(String(conversation.uid))}/messages`, { order: "desc" });
       messages = requireRows(envelope);
-      morePages = listCursor(envelope.metadata) !== null;
+      morePages = listCursor(listMetadata(envelope)) !== null;
     } catch (error) {
       return { kind: "could_not_check", row: uncheckedRow(conversation, "read_failed", safePodiumErrorMessage(error)), incomplete: true, readFailed: true };
     }
     // Newest first by date, whatever order the provider used.
     messages.sort((a, b) => (time(b.createdAt) ?? -Infinity) - (time(a.createdAt) ?? -Infinity));
     const newest = messages[0];
-    if (!newest) return { kind: "could_not_check", row: uncheckedRow(conversation, "no_messages"), incomplete: false, readFailed: false };
+    if (!newest) {
+      if (morePages) {
+        return { kind: "could_not_check", row: uncheckedRow(conversation, "read_failed", "Podium returned an empty messages page while more messages remain."), incomplete: true, readFailed: true };
+      }
+      return { kind: "could_not_check", row: uncheckedRow(conversation, "no_messages"), incomplete: false, readFailed: false };
+    }
     const newestAt = time(newest.createdAt);
     const dir = direction(newest);
     if (dir === "inbound") {

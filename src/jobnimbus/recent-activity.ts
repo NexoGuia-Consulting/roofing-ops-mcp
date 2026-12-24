@@ -525,7 +525,9 @@ export async function recentActivity(input: RecentActivityInput, maxPageSize: nu
   }
   if (results.every(([, r]) => r.status === "error")) {
     const first = results[0]?.[1] as { error?: string } | undefined;
-    throw new JobNimbusApiError(`No section could be read; nothing is known about this window. First error: ${first?.error ?? "unknown"}`);
+    const firstError = first?.error ?? "unknown";
+    const firstSentence = /[.!?]$/.test(firstError) ? firstError : `${firstError}.`;
+    throw new JobNimbusApiError(`No section could be read; nothing is known about this window. First error: ${firstSentence} ${continuationNote(w, results, ctx.stops)}`);
   }
 
   const summary: Partial<Record<RecentSection, number | null>> = {};

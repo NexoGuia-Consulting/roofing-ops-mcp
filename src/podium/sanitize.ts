@@ -13,6 +13,8 @@ export interface PodiumEnvelope {
   httpStatus: number;
   data: unknown;
   metadata: Record<string, unknown>;
+  /** Original metadata from the provider, before a non-record is replaced with {}. */
+  rawMetadata?: unknown;
 }
 
 /** Characters a view keeps in a uid: letters, digits, `_` and `-`, at most 64. */
@@ -33,7 +35,7 @@ export function requireListData(envelope: PodiumEnvelope): unknown[] {
   if (envelope.httpStatus !== 200 || !Array.isArray(envelope.data)) {
     throw new PodiumApiError("Podium returned an invalid list response.");
   }
-  listCursor(envelope.metadata);
+  listCursor(listMetadata(envelope));
   return envelope.data;
 }
 
@@ -44,6 +46,17 @@ export function requireRows(envelope: PodiumEnvelope): Json[] {
     throw new PodiumApiError("Podium returned an invalid list response.");
   }
   return data as Json[];
+}
+
+/**
+ * List metadata must be a record. Missing or null is a last page with no cursor.
+ * A string, number or array is a failed list read, never a complete page.
+ */
+export function listMetadata(envelope: PodiumEnvelope): Record<string, unknown> {
+  const raw = envelope.rawMetadata !== undefined ? envelope.rawMetadata : envelope.metadata;
+  if (raw === undefined || raw === null) return {};
+  if (isRecord(raw)) return raw;
+  throw new PodiumApiError("Podium returned an invalid list response.");
 }
 
 /** The next-page cursor of a list answer, or null on the last page. */

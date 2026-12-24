@@ -122,6 +122,47 @@ describe("podium_unanswered_conversations logic", () => {
     expect(result.warnings.join(" ")).toMatch(/3 conversation\(s\) returned by Podium were outside/);
   });
 
+  it("treats an empty messages page with a cursor as unread, not as no messages", async () => {
+    const { get } = fakeGet({
+      conversations: [conversation(1), conversation(2)],
+      messages: { [uid(1)]: [], [uid(2)]: [message("inbound", hoursAgo(2))] },
+      messageCursor: { [uid(1)]: "older" },
+    });
+    const result = await unansweredConversations({}, get, now);
+    expect(result.complete).toBe(false);
+    expect(result.could_not_check).toEqual([expect.objectContaining({ conversation_uid: uid(1), reason: "read_failed" })]);
+    expect(result.could_not_check[0]!.error).toEqual(expect.any(String));
+    expect(result.could_not_check[0]!.error!.length).toBeGreaterThan(0);
+    expect(result.waiting.map((row) => row.conversation_uid)).toEqual([uid(2)]);
+  });
+
+  it("does not call a single conversation complete when its empty messages page has a cursor", async () => {
+    const { get } = fakeGet({
+      conversations: [conversation(1)],
+      messages: { [uid(1)]: [] },
+      messageCursor: { [uid(1)]: "older" },
+    });
+    await expect(unansweredConversations({}, get, now)).rejects.toThrow("Podium messages could not be read for any of the 1 open conversations; nothing can be said about who is waiting.");
+  });
+
+  it("keeps an empty last messages page as no_messages and complete", async () => {
+    const { get } = fakeGet({
+      conversations: [conversation(1)],
+      messages: { [uid(1)]: [] },
+    });
+    const result = await unansweredConversations({}, get, now);
+    expect(result.complete).toBe(true);
+    expect(result.could_not_check).toEqual([expect.objectContaining({ conversation_uid: uid(1), reason: "no_messages" })]);
+  });
+
+  it.each(["page", 1, ["more"]])("fails the conversation list when metadata is %j", async (metadata) => {
+    const get: PodiumGet = async (path) => {
+      if (path === "/conversations") return { httpStatus: 200, data: [conversation(1)], metadata: metadata as never };
+      return { httpStatus: 200, data: [message("inbound", hoursAgo(1))], metadata: { nextCursor: null } };
+    };
+    await expect(unansweredConversations({}, get, now)).rejects.toThrow("Podium returned an invalid list response.");
+  });
+
   it("continues with its own cursor and refuses a cursor with different filters", async () => {
     const first = fakeGet({ conversations: [conversation(1)], nextCursor: "podium-next", messages: { [uid(1)]: [message("inbound", hoursAgo(1))] } });
     const page1 = await unansweredConversations({ days: 5, location_uid: LOCATION }, first.get, now);

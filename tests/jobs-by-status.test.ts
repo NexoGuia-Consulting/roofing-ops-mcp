@@ -5,6 +5,7 @@ import { loadConfig } from "../src/config.js";
 import { JobNimbusClient } from "../src/jobnimbus/client.js";
 import { createServer } from "../src/server.js";
 import { jobValue, jobsByStatus } from "../src/jobnimbus/jobs-by-status.js";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
 import { countUpstreamRequest, withRequestCounter } from "../src/request-count.js";
 
 const NOW = Date.UTC(2026, 10, 9, 15); // 2026-11-09 10:00 New York
@@ -168,7 +169,7 @@ describe("jobs by workflow and status", () => {
     const result = await jobsByStatus({ workflow: "Service Plan", statuses: ["1st Visit Complete"], limit: 0 }, 2, cutScan(kind, 2), () => NOW);
     expect(result.complete).toBe(false);
     expect(result.warnings.join(" ")).not.toMatch(/More than/);
-    expect(result.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+    expect(result.warnings.join(" ")).toContain(cutPageWarning("jobs"));
   });
 
   it.each(["last", "empty_last"] as const)("a valid %s page stays complete", async (kind) => {

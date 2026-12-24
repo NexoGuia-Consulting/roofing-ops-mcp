@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { estimateFollowups } from "../src/jobnimbus/estimate-followups.js";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
 
 const NOW = Date.UTC(2026, 10, 9, 15) * 1; // 2026-11-09 10:00 New York
 const at = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d, 16) / 1000;
@@ -179,7 +180,7 @@ describe("estimate follow-ups", () => {
     const result = await estimateFollowups({}, 2, cutJobs(kind), () => NOW);
     expect(result.complete).toBe(false);
     expect(result.warnings.join(" ")).not.toMatch(/More than/);
-    expect(result.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+    expect(result.warnings.join(" ")).toContain(cutPageWarning("jobs"));
   });
 
   it.each(["short", "empty", "later"] as const)("a %s sent-estimate page with a higher count is incomplete and does not say More than", async (kind) => {

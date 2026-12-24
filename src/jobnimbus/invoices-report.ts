@@ -220,7 +220,6 @@ export async function invoicesReport(input: InvoicesReportInput, read: Read, now
     // 2. Earlier sends of those invoices: a first send before the period means a re-send, not counted.
     let earlierStopped: ScanStop | null = null;
     let earlierFailed = false;
-    let earlierUnchecked = false;
     for (const chunk of chunks([...sendsInPeriod.keys()], ID_CHUNK)) {
       try {
         const ids = new Set(chunk);
@@ -229,7 +228,7 @@ export async function invoicesReport(input: InvoicesReportInput, read: Read, now
         if (earlier !== null) {
           historyStatus = "partial";
           earlierStopped = earlierStopped ?? earlier;
-          for (const id of chunk) if (!earlierSends.has(id)) { uncheckedEarlier.add(id); earlierUnchecked = true; }
+          for (const id of chunk) if (!earlierSends.has(id)) uncheckedEarlier.add(id);
         }
       } catch {
         if (historyStatus !== "error") historyStatus = "partial";
@@ -237,11 +236,11 @@ export async function invoicesReport(input: InvoicesReportInput, read: Read, now
         for (const id of chunk) uncheckedEarlier.add(id);
       }
     }
-    if (earlierStopped !== null) {
-      const warning = scanStopWarning(earlierStopped, `More than ${MAX_ACTIVITY_PAGES * ACTIVITY_PAGE} earlier send records for some invoices; only part was read. Use a shorter range.`, "earlier invoice send records");
-      if (warning) warnings.push(warning);
+    if (earlierStopped === "cut_page") {
+      warnings.push("Earlier send records were not read in full. Invoices may be counted as first sent in the period although they were sent before, so the count may be too high. Repeat the same call.");
+    } else if (earlierStopped === "page_limit") {
+      warnings.push(`More than ${MAX_ACTIVITY_PAGES * ACTIVITY_PAGE} earlier send records for some invoices; only part was read. Invoices may be counted as first sent in the period although they were sent before, so the count may be too high. Use a shorter range.`);
     }
-    if (earlierUnchecked) warnings.push("Earlier send records were not read in full for some invoices; a first send may be missing, so they are listed in needs_review.");
     if (earlierFailed) warnings.push("Earlier send records could not be read for some invoices; they are counted as first sent in the period and listed in needs_review.");
 
     // 3. Invoices still Sent that entered Sent in the period, and invoices created in the period.
@@ -339,7 +338,10 @@ export async function invoicesReport(input: InvoicesReportInput, read: Read, now
             : "The send history could not be read; dated by its created date.";
         } else continue;
       }
-      if (uncheckedEarlier.has(id)) review = "Earlier send records could not be checked; it may have been first sent before the period.";
+      if (uncheckedEarlier.has(id)) {
+        review = "Earlier send records could not be checked; it may have been first sent before the period.";
+        dated = { ...dated, confidence: "approximate" };
+      }
       basisAt = dated.at;
     } else {
       basisAt = unixSeconds(row[options.date_basis === "created" ? "date_created" : "date_invoice"]);

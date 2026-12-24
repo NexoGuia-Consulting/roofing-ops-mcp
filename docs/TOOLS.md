@@ -405,8 +405,11 @@ each row names its source:
   blocks an explicit selection. Invalid or conflicting values are ignored
   with a warning and `complete: false`. Check the source before using totals.
 - **Invoices sent**, in order: the send record; a status change into Sent; the
-  status date, while the invoice is still Sent; the creation date. Only the
-  last is `approximate`, and it is also listed in `needs_review`.
+  status date, while the invoice is still Sent; the creation date. The
+  creation date is `approximate`, and it is also listed in `needs_review`.
+  An invoice whose earlier sends could not be checked is also `approximate`,
+  so `by_confidence.exact` does not include it; it stays counted and in
+  `needs_review`.
 - **Sales report**: each job counts once per metric, when it entered that
   status in the period, even if it moved on later. Close rate is signed divided
   by signed plus lost.

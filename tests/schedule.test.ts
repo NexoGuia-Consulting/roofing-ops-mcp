@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { allDayDate, MAX_JOB_REP_READS, schedule } from "../src/jobnimbus/schedule.js";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
 import { MAX_SCAN_PAGES } from "../src/jobnimbus/jobs-by-status.js";
 
 const NOW = Date.UTC(2026, 10, 12, 15); // Thursday 2026-11-12 10:00 EST
@@ -246,7 +247,7 @@ describe("jobnimbus_schedule", () => {
     expect(result.complete).toBe(false);
     expect(result.sections[section]).toMatchObject({ status: "ok", complete: false });
     expect(result.warnings.join(" ")).not.toMatch(/More than/);
-    expect(result.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+    expect(result.warnings.join(" ")).toContain(cutPageWarning(section === "work_orders" ? "work orders" : "tasks"));
   });
 
   it.each([

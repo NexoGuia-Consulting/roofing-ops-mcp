@@ -361,11 +361,14 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
   let estimatesStatus: "ok" | "partial" | "error" = "ok";
   try {
     const page = readPage(await read(estimatePath(ESTIMATE_PAGE, { must: [{ range: { date_signed: { gte: start, lt: end } } }, { term: { is_active: true } }] })), ESTIMATE_PAGE, "estimate");
-    if (page.total !== null && page.total > page.rows.length) {
+    const estimateEnd = scanEnd(ESTIMATE_PAGE)(0, page.rows.length, page.total);
+    if (estimateEnd !== "complete") {
       estimatesStatus = "partial";
-      warnings.push(page.rows.length < ESTIMATE_PAGE
+      warnings.push(estimateEnd === "cut_page"
         ? cutPageWarning("e-signed estimates")
-        : "More e-signed estimates exist than one page; some may be missing.");
+        : page.total !== null
+          ? "More e-signed estimates exist than one page; some may be missing."
+          : "One page of e-signed estimates was full and JobNimbus gave no count, so some may be missing.");
     }
     for (const estimate of page.rows) {
       if (!inRange(unixSeconds(estimate.date_signed)) || estimate.is_active === false) continue;
@@ -442,13 +445,16 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
   let valueLookupFailed = false;
   let valueLookupCut = false;
   let valueLookupFull = false;
+  let valueLookupNoCount = false;
   for (let i = 0; i < valueIds.length; i += 50) {
     const ids = valueIds.slice(i, i + 50);
     try {
       const page = readPage(await read(estimatePath(ESTIMATE_PAGE, { must: [{ terms: { "related.id": ids } }, { term: { is_active: true } }] })), ESTIMATE_PAGE, "estimate");
-      if (page.total !== null && page.total > page.rows.length) {
-        if (page.rows.length < ESTIMATE_PAGE) valueLookupCut = true;
-        else valueLookupFull = true;
+      const estimateEnd = scanEnd(ESTIMATE_PAGE)(0, page.rows.length, page.total);
+      if (estimateEnd === "cut_page") valueLookupCut = true;
+      else if (estimateEnd !== "complete") {
+        if (page.total !== null) valueLookupFull = true;
+        else valueLookupNoCount = true;
       }
       for (const estimate of page.rows) {
         if (estimate.is_active === false) continue;
@@ -469,6 +475,7 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
   if (valueLookupFailed) warnings.push("Some estimates could not be read; those contract values come from job totals.");
   if (valueLookupCut) warnings.push(cutPageWarning("estimates"));
   if (valueLookupFull) warnings.push("Some jobs have more estimates than one page; their contract value may come from job totals instead.");
+  if (valueLookupNoCount) warnings.push("One page of estimates was full and JobNimbus gave no count, so some may be missing.");
 
   const valueOf = (job: Row): { value: number | null; source: string | null; estimate_number: string | null } => {
     const estimate = accepted.get(job.jnid as string);
@@ -529,7 +536,7 @@ export async function signedContractsReport(input: SignedContractsInput, maxPage
     jobs_checked: jobs.size,
     jobs_updated_since_start: scanTotal,
     esigned_estimates_lookup: estimatesStatus,
-    complete: datesKnown && !dateConflict && scanStopped === null && estimatesStatus === "ok" && missingComplete && !valueLookupFailed && !valueLookupCut && !valueLookupFull && review.length === 0 && (historyComplete || signedIds.size === 0),
+    complete: datesKnown && !dateConflict && scanStopped === null && estimatesStatus === "ok" && missingComplete && !valueLookupFailed && !valueLookupCut && !valueLookupFull && !valueLookupNoCount && review.length === 0 && (historyComplete || signedIds.size === 0),
     warnings,
   };
 }

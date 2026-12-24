@@ -24,7 +24,14 @@ describe("scanEnd", () => {
 
   it("keeps a later empty page complete when the last count is already reached", () => {
     const ends = scanEnd(10);
-    expect(ends(0, 10, 10)).toBe("complete");
+    expect(ends(0, 10, null)).toBe("more");
+    expect(ends(10, 0, 10)).toBe("complete");
+  });
+
+  it("keeps a later empty page with no count complete", () => {
+    const ends = scanEnd(10);
+    expect(ends(0, 10, null)).toBe("more");
+    expect(ends(10, 0, null)).toBe("complete");
   });
 });
 

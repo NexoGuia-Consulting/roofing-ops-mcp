@@ -340,6 +340,15 @@ describe("incomplete Podium reads", () => {
     expect(result).toMatchObject({ count: 0, incomplete: true, next_cursor: "more", results: [] });
   });
 
+  it.each(["page", 1, ["more"]])("fails conversation messages whose metadata is %j", async (metadata) => {
+    const podium = await client(fetchByPath({
+      [`/v4/conversations/${CONVERSATION}/messages`]: () => json({ data: [message], metadata }),
+      [`/v4/conversations/${CONVERSATION}`]: () => json(recordBody(conversation)),
+    }));
+    const result = await podium.getConversation({ uid: CONVERSATION });
+    expect(result.messages).toMatchObject({ status: "error", error: "Podium returned an invalid list response." });
+  });
+
   it("reads a valid record of each kind", async () => {
     const locations = await (await client(fetchAlways(() => json(listBody(location))))).listLocations({});
     expect(locations).toMatchObject({ count: 1, results: [{ uid: LOCATION }] });

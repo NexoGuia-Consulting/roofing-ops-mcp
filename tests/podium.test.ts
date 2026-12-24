@@ -204,6 +204,25 @@ describe("Podium token storage", () => {
     expect(call(fetchMock, 2).headers.Authorization).toBe("Bearer access-2");
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
+
+  it.each(["page", 1, ["more"]])("fails a location list whose metadata is %j", async (metadata) => {
+    const { store } = await connected();
+    await expect(podiumWith(vi.fn<typeof fetch>().mockResolvedValue(json({ data: [{ uid: LOCATION, name: "Summit office" }], metadata })), store).listLocations({}))
+      .rejects.toThrow("Podium returned an invalid list response.");
+  });
+
+  it.each([undefined, null])("keeps a location list whose metadata is %j", async (metadata) => {
+    const { store } = await connected();
+    const body = metadata === undefined ? { data: [{ uid: LOCATION, name: "Summit office" }] } : { data: [{ uid: LOCATION, name: "Summit office" }], metadata };
+    const result = await podiumWith(vi.fn<typeof fetch>().mockResolvedValue(json(body)), store).listLocations({});
+    expect(result).toMatchObject({ count: 1, incomplete: false, next_cursor: null });
+  });
+
+  it("still reads a contact when metadata is a string", async () => {
+    const { store } = await connected();
+    const result = await podiumWith(vi.fn<typeof fetch>().mockResolvedValue(json({ data: { uid: "c1", name: "Ana" }, metadata: "page" })), store).getContact("+15555550100");
+    expect(result.contact.uid).toBe("c1");
+  });
 });
 
 describe("Podium token kept for one client (one MCP request)", () => {
@@ -676,6 +695,49 @@ describe("Podium reads", () => {
     const result = await podiumWith(fetchMock, store).getContact("(555) 555-0100");
     expect(call(fetchMock, 0).url.pathname).toBe("/v4/contacts/%2B15555550100");
     expect(result.contact.channels[0]).toMatchObject({ identifier: "+15555550100" });
+  });
+
+  it("returns only the contact view, with at most 20 attributes", async () => {
+    const { store } = await connected();
+    const attributes = [...Array.from({ length: 20 }, (_, i) => ({ label: `Tag ${i}`, value: `v${i}` })), { label: "Hidden JNID", value: "abc123def456" }];
+    const result = await podiumWith(vi.fn<typeof fetch>().mockResolvedValue(json({ data: { uid: "c1", name: "Ana", attributes }, metadata: {} })), store).getContact("+15555550100");
+    expect(Object.keys(result)).toEqual(["contact"]);
+    expect(result.contact.attributes).toHaveLength(20);
+    expect(JSON.stringify(result)).not.toContain("Hidden JNID");
+    expect(JSON.stringify(result)).not.toContain("linkAttributes");
+  });
+
+  it("fails a contact read whose attributes are not an array of records", async () => {
+    const { store } = await connected();
+    for (const attributes of ["JNID", 1, [{ label: "JNID", value: "abc123" }, "x"], [null]]) {
+      await expect(podiumWith(vi.fn<typeof fetch>().mockResolvedValue(json({ data: { uid: "c1", name: "Ana", attributes }, metadata: {} })), store).getContact("+15555550100"))
+        .rejects.toThrow(/contact/);
+    }
+  });
+
+  it("keeps a contact read whose attributes are missing or null", async () => {
+    const { store } = await connected();
+    for (const data of [{ uid: "c1", name: "Ana" }, { uid: "c1", name: "Ana", attributes: null }]) {
+      const result = await podiumWith(vi.fn<typeof fetch>().mockResolvedValue(json({ data, metadata: {} })), store).getContact("+15555550100");
+      expect(result.contact.attributes).toEqual([]);
+    }
+  });
+
+  it("fails a call read whose hasVoicemail is not a boolean", async () => {
+    const { store } = await connected();
+    await expect(podiumWith(vi.fn<typeof fetch>().mockResolvedValue(json({ data: { uid: "call-1", status: "missed_call", hasVoicemail: "yes" }, metadata: {} })), store).getCall("call-1"))
+      .rejects.toThrow(/call/);
+  });
+
+  it("keeps a call read whose hasVoicemail is missing or null", async () => {
+    const { store } = await connected();
+    for (const data of [{ uid: "call-1", status: "missed_call" }, { uid: "call-1", status: "missed_call", hasVoicemail: null }]) {
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(json({ data, metadata: {} }));
+      const result = await podiumWith(fetchMock, store).getCall("call-1");
+      expect(result.call.has_voicemail).toBeNull();
+      expect(result.voicemail).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("maps 403 and 429 to clear messages without leaking the token", async () => {
@@ -1151,6 +1213,27 @@ describe("Podium writes", () => {
     if (typeof message === "string") expect(safePodiumErrorMessage(result)).toBe(message);
     else expect(safePodiumErrorMessage(result)).toMatch(message);
     expect(fetchMock.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
+    expect(db.rows.size).toBe(0);
+  });
+
+  it("refuses a conversation whose phone is only valid after the identifier is cut, and stores no draft", async () => {
+    const padded = `${" ".repeat(241)}55555550100000099`;
+    expect(padded.length).toBeGreaterThan(256);
+    const { result, db } = await draftWith(
+      { conversation_uid: CONVERSATION, body: "Hello" },
+      [async () => conversationRead({ type: "phone", identifier: padded }), async () => json({ code: "resource_not_found" }, 404)],
+    );
+    expect(result).toBeInstanceOf(PodiumApiError);
+    expect(safePodiumErrorMessage(result)).toBe("This Podium conversation has no usable phone number. Nothing was saved or sent.");
+    expect(db.rows.size).toBe(0);
+  });
+
+  it("refuses a conversation whose channel is not a record, and stores no draft", async () => {
+    const { result, db } = await draftWith(
+      { conversation_uid: CONVERSATION, body: "Hello" },
+      [async () => json({ data: { uid: CONVERSATION, contactName: "Ana B", channel: "phone", locationUid: LOCATION, closed: false }, metadata: {} })],
+    );
+    expect(result).toBeInstanceOf(PodiumApiError);
     expect(db.rows.size).toBe(0);
   });
 
@@ -2226,6 +2309,20 @@ describe("Podium MCP tools", () => {
     const denied = await client.callTool({ name: "podium_list_calls", arguments: {} });
     expect(denied.isError).toBe(true);
     expect((denied.content as Array<{ text: string }>)[0]!.text).toMatch(/403/);
+  });
+
+  it("podium_get_contact never returns the uncut attributes of a 21-attribute contact", async () => {
+    const { store } = await connected();
+    const attributes = [...Array.from({ length: 20 }, (_, i) => ({ label: `Tag ${i}`, value: `v${i}` })), { label: "Hidden JNID", value: "abc123def456" }];
+    const podium = podiumWith(vi.fn<typeof fetch>().mockResolvedValue(json({ data: { uid: "c1", name: "Ana", attributes }, metadata: {} })), store);
+    const mcp = await connect(config("ops", OPS), podium);
+    const result = await mcp.callTool({ name: "podium_get_contact", arguments: { identifier: "+15555550100" } });
+    expect(result.isError).toBeFalsy();
+    const body = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as { contact: { attributes: unknown[] } };
+    expect(Object.keys(body)).toEqual(["contact"]);
+    expect(body.contact.attributes).toHaveLength(20);
+    expect(JSON.stringify(body)).not.toContain("Hidden JNID");
+    expect(JSON.stringify(body)).not.toContain("linkAttributes");
   });
 
   it("does not store tokens under a key that the OAuth library uses", () => {

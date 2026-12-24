@@ -7,6 +7,7 @@ import { JobNimbusClient } from "../src/jobnimbus/client.js";
 import { resolvePermissions } from "../src/mcp/permissions.js";
 import { createServer } from "../src/server.js";
 import { MAX_SCAN_PAGES, SCAN_PAGE, scanAll } from "../src/jobnimbus/jobs-by-status.js";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
 import { JobIndexCache, searchJobs, searchJobsSchema } from "../src/jobnimbus/search-jobs.js";
 import { SETTINGS } from "./support/settings-fixture.js";
 
@@ -585,7 +586,7 @@ describe("approximate street match", () => {
     const first = await searchJobs({ query: "27 Stamford", field: "address" }, 2, async () => ({ count: 0, results: [] }), scanRead, index);
     expect(first.incomplete).toBe(true);
     expect(first.incomplete_reasons.join(" ")).not.toMatch(/Only the|More than/);
-    expect(first.incomplete_reasons.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+    expect(first.incomplete_reasons.join(" ")).toContain(cutPageWarning("active jobs"));
     const afterFirst = scanRead.mock.calls.length;
     const second = await searchJobs({ query: "27 Stamford", field: "address" }, 2, async () => ({ count: 0, results: [] }), scanRead, index);
     expect(scanRead.mock.calls.length).toBeGreaterThan(afterFirst);

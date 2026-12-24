@@ -29,7 +29,7 @@ export const NOT_CONNECTED = "JobNimbus is not connected on this server";
 /** The one JobNimbus read lead signals need (a JobNimbusClient in production). */
 export interface JobNimbusContactReader { getContactLink(jnid: string): Promise<unknown> }
 /** The one Podium read lead signals need (a PodiumClient in production). */
-export interface PodiumContactReader { getContact(identifier: string): Promise<{ contact: { attributes: Array<{ label: string | null; value: unknown }> } }> }
+export interface PodiumContactReader { getContactForLink(identifier: string): Promise<{ contact: { attributes: Array<{ label: string | null; value: unknown }> }; linkAttributes: unknown }> }
 
 export type JobNimbusLinkStatus = "linked" | "not_linked" | "not_found" | "error";
 export interface JobNimbusContactLink {
@@ -135,7 +135,7 @@ export async function readLeadSignals(
 ): Promise<LeadSignals> {
   let attributes: unknown;
   try {
-    attributes = (await podium.getContact(conversationUid)).contact.attributes;
+    attributes = (await podium.getContactForLink(conversationUid)).linkAttributes;
   } catch (error) {
     return leadSignals(conversation, { ok: false, error: safePodiumErrorMessage(error) }, null);
   }

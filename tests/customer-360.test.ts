@@ -323,6 +323,21 @@ describe("ops_customer_360 lead source", () => {
       expect(failingResult.podium.jobnimbus_link!.note).toMatch(/unknown, not none/);
     });
 
+    it("finds a JNID past the 20 attributes the contact view keeps, and never returns the uncut attributes", async () => {
+      const attributes = [...Array.from({ length: 20 }, (_, i) => ({ label: `Tag ${i}`, value: `v${i}` })), { label: "JNID", value: "c9wxyz" }];
+      const jnFetch = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(json(contactsWith("c1abcd")))
+        .mockResolvedValueOnce(json(noJobs))
+        .mockResolvedValueOnce(json({ jnid: "c9wxyz", is_active: true, source: 4, source_name: "Referral" }));
+      const { jobnimbus, podium } = await clients(jnFetch, podiumWith(attributes));
+      const result = await customer360({ phone: "5555550146" }, jobnimbus, podium);
+      expect(result.podium.contact).toMatchObject({ status: "ok" });
+      expect(result.podium.contact.status === "ok" ? result.podium.contact.data.attributes : []).toHaveLength(20);
+      expect(result.podium.jobnimbus_link).toMatchObject({ jnid: "c9wxyz", in_this_answer: false, status: "linked" });
+      expect(JSON.stringify(result)).not.toContain("linkAttributes");
+      expect(JSON.stringify(result.podium.contact)).not.toContain("c9wxyz");
+    });
+
     it("is null without a JNID attribute or without a Podium contact", async () => {
       const jnFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(json(contactsWith("c1abcd"))).mockResolvedValueOnce(json(noJobs));
       const { jobnimbus, podium } = await clients(jnFetch, podiumWith([{ label: "Customer type", value: "Retail" }]));

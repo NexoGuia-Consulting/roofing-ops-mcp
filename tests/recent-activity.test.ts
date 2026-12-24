@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { cutPageWarning } from "../src/jobnimbus/paging.js";
+import { JobNimbusApiError, safeJobNimbusErrorMessage } from "../src/jobnimbus/errors.js";
 import { recentActivity, type RecentActivityInput } from "../src/jobnimbus/recent-activity.js";
 
 const NOW = Date.UTC(2026, 10, 12, 15); // 2026-11-12 10:00 EST
@@ -158,6 +160,32 @@ describe("ops_recent_activity", () => {
     await expect(run({ hours_back: 24 }, read)).rejects.toThrow(/No section could be read/);
   });
 
+  it("when every section fails, the error keeps the first error and names the unix window", async () => {
+    const read = provider({}, { fail: ["jobs", "activities", "invoices", "payments"] });
+    const error = await run({ hours_back: 24 }, read).catch((caught: unknown) => caught) as Error;
+    expect(error.message).toContain("No section could be read; nothing is known about this window. First error:");
+    expect(error.message).toContain(`since=${NOW_S - 24 * H}`);
+    expect(error.message).toContain(`until=${NOW_S}`);
+    expect(error.message).toContain("Do not use hours_back");
+    expect(error.message).toContain("Read the same window again before moving on");
+    expect(error.message).toMatch(/First error: Unexpected JobNimbus request failure\. Read the same window again/);
+    const safe = safeJobNimbusErrorMessage(error);
+    expect(safe).toContain(`since=${NOW_S - 24 * H}`);
+    expect(safe).toContain(`until=${NOW_S}`);
+    expect(safe).toContain("Do not use hours_back");
+  });
+
+  it("keeps the all-failed error as separate sentences when the first error has no period", async () => {
+    const read = vi.fn(async (path: string) => {
+      if (path === "account/settings") return SETTINGS;
+      throw new JobNimbusApiError("jobs unread");
+    });
+    const error = await run({ hours_back: 24 }, read).catch((caught: unknown) => caught) as Error;
+    expect(error.message).toContain("First error: jobs unread. Read the same window again before moving on:");
+    expect(safeJobNimbusErrorMessage(error)).toContain(`since=${NOW_S - 24 * H}`);
+    expect(safeJobNimbusErrorMessage(error)).toContain(`until=${NOW_S}`);
+  });
+
   it("marks a scan that hits its page cap as incomplete with a lower-bound count", async () => {
     const jobs = Array.from({ length: 40 }, (_, n) => job(`j${n}`, NOW_S - (n + 1) * 60));
     const read = provider({ jobs });
@@ -223,13 +251,14 @@ describe("ops_recent_activity", () => {
         expect(sec.complete).toBe(false);
         expect(sec.has_more).toBe(true);
         expect(sec.warnings.join(" ")).not.toMatch(/More than/);
-        expect(sec.warnings.join(" ")).toMatch(/fewer .* than its own count|Repeat the same call/);
+        const records = { new_jobs: "new jobs", status_changes: "status changes", new_notes: "notes", received_emails: "emails (received and sent)", completed_tasks: "task completion events", new_invoices: "new invoices", new_payments: "new payments" }[name];
+        expect(sec.warnings.join(" ")).toContain(cutPageWarning(records));
         expect(result.complete).toBe(false);
         expect(result.next_since_note).toMatch(/same window/);
         expect(result.next_since_note).toContain(`since=${result.window.since_unix}`);
         expect(result.next_since_note).toContain(`until=${result.window.until_unix}`);
         expect(result.next_since_note).toContain(name);
-        expect(result.next_since_note).toMatch(/hours_back/);
+        expect(result.next_since_note).toContain("Do not use hours_back");
       }
     },
   );
