@@ -2,6 +2,8 @@ import { z } from "zod";
 import { JOBNIMBUS_DRAFT_ID_PATTERN } from "../draft-id.js";
 import { JobNimbusApiError } from "./errors.js";
 import { usableId } from "./customer-lookup.js";
+import { scanEnd } from "./paging.js";
+import { duplicateAddressWildcards, sameWords, words } from "./text-match.js";
 import { parseUserDirectory } from "./user-directory.js";
 
 /**
@@ -73,12 +75,26 @@ function jobWorkflows(settings: unknown) {
     }));
 }
 
-function jobsPath(size: number, filter: Row): string {
+function jobsPath(size: number, from: number, filter: Row, sortField: string, sortDirection: string): string {
   return `jobs?${new URLSearchParams({
-    size: String(size), from: "0", sort_field: "date_updated", sort_direction: "desc",
+    size: String(size), from: String(from), sort_field: sortField, sort_direction: sortDirection,
     fields: "jnid,number,name,status_name,record_type_name,address_line1,city,zip,primary,is_active,date_created",
     filter: JSON.stringify(filter),
   })}`;
+}
+
+function jobCount(page: Row): number | null {
+  return typeof page.count === "number" && Number.isSafeInteger(page.count) && page.count >= 0 ? page.count : null;
+}
+
+function duplicateOf(row: Row, contactId: string, sameName: boolean): Row {
+  return {
+    jnid: row.jnid, number: str(row.number, 32), name: str(row.name), workflow: str(row.record_type_name, 128), status: str(row.status_name, 128),
+    address: [str(row.address_line1), str(row.city, 128), str(row.zip, 16)].filter(Boolean).join(", ") || null,
+    client: isRow(row.primary) ? str(row.primary.name) : null,
+    same_contact: isRow(row.primary) && row.primary.id === contactId,
+    matched_on: ["address", ...(sameName ? ["name"] : [])],
+  };
 }
 
 export async function prepareJob(input: CreateJobInput, maxPageSize: number, read: Read, readLarge: Read): Promise<{ parsed: Parsed; prepared: PreparedJob }> {
@@ -156,37 +172,71 @@ export async function prepareJob(input: CreateJobInput, maxPageSize: number, rea
   // Duplicates: active jobs at the same street address, or with the same name.
   const duplicates = new Map<string, Row>();
   let complete = true;
-  const size = Math.min(20, maxPageSize);
-  const clauses: Row[] = [];
-  if (address.address_line1) clauses.push({ match_phrase: { address_line1: address.address_line1 } });
+  let lookupFailed = false;
   const wantedName = parsed.name ?? address.address_line1 as string;
-  clauses.push({ match_phrase: { name: wantedName } });
   let nameTaken = false;
-  try {
-    const page = await read(jobsPath(size, { must: [{ term: { is_active: true } }], should: clauses, minimum_should_match: 1 }));
-    if (!isRow(page) || !Array.isArray(page.results) || page.results.length > size) throw new Error("invalid page");
-    if (typeof page.count !== "number" || page.count > page.results.length) complete = false;
-    for (const row of page.results) {
-      if (!isRow(row) || !usableId(row.jnid)) {
-        complete = false;
-        continue;
+  const givenAddress = address.address_line1;
+  const addressHasWords = typeof givenAddress === "string" && words(givenAddress).length > 0;
+  const sameAddress = (row: Row) => typeof givenAddress === "string" && typeof row.address_line1 === "string" && sameWords(row.address_line1, givenAddress);
+
+  if (typeof givenAddress === "string") {
+    const size = Math.min(100, maxPageSize);
+    const must: Row[] = [{ term: { is_active: true } }];
+    if (addressHasWords) must.push(...duplicateAddressWildcards(givenAddress).map((value) => ({ wildcard: { address_line1: value } })));
+    else must.push({ match_phrase: { address_line1: givenAddress } });
+    const ends = scanEnd(size);
+    try {
+      let finished = false;
+      for (let index = 0; index < 10; index++) {
+        const from = index * size;
+        const page = await read(jobsPath(size, from, { must }, "date_created", "asc"));
+        if (!isRow(page) || !Array.isArray(page.results) || page.results.length > size) throw new Error("invalid page");
+        const total = jobCount(page);
+        if (total === null) complete = false;
+        for (const row of page.results) {
+          if (!isRow(row)) { complete = false; continue; }
+          if (!usableId(row.jnid)) {
+            // An unrelated readable address is not a candidate; an unreadable one may hide a duplicate.
+            if (row.is_active !== false && (typeof row.address_line1 !== "string" || sameAddress(row))) complete = false;
+            continue;
+          }
+          if (row.is_active === false) continue;
+          const named = same(row.name, wantedName);
+          if (named) nameTaken = true;
+          if (!sameAddress(row)) continue;
+          duplicates.set(row.jnid, duplicateOf(row, parsed.contact_id, named));
+        }
+        const end = ends(from, page.results.length, total);
+        if (end === "complete") { finished = true; break; }
+        if (end === "cut_page") { complete = false; finished = true; break; }
       }
-      if (row.is_active === false) continue;
-      const sameAddress = address.address_line1 !== undefined && address.address_line1 !== null && same(row.address_line1, address.address_line1);
-      const sameName = same(row.name, wantedName);
-      if (sameName) nameTaken = true;
-      // A job with the same name elsewhere only changes the default name; the same street address is a possible duplicate.
-      if (!sameAddress) continue;
-      duplicates.set(row.jnid, {
-        jnid: row.jnid, number: str(row.number, 32), name: str(row.name), workflow: str(row.record_type_name, 128), status: str(row.status_name, 128),
-        address: [str(row.address_line1), str(row.city, 128), str(row.zip, 16)].filter(Boolean).join(", ") || null,
-        client: isRow(row.primary) ? str(row.primary.name) : null,
-        same_contact: isRow(row.primary) && row.primary.id === parsed.contact_id,
-        matched_on: ["address", ...(sameName ? ["name"] : [])],
-      });
+      if (!finished) complete = false;
+    } catch {
+      complete = false;
+      lookupFailed = true;
     }
-  } catch {
-    complete = false;
+  }
+
+  if (!lookupFailed) {
+    const size = Math.min(20, maxPageSize);
+    try {
+      const page = await read(jobsPath(size, 0, { must: [{ term: { is_active: true } }, { match_phrase: { name: wantedName } }] }, "date_updated", "desc"));
+      if (!isRow(page) || !Array.isArray(page.results) || page.results.length > size) throw new Error("invalid page");
+      if (typeof page.count !== "number" || page.count > page.results.length) complete = false;
+      for (const row of page.results) {
+        if (!isRow(row) || !usableId(row.jnid)) {
+          complete = false;
+          continue;
+        }
+        if (row.is_active === false) continue;
+        const named = same(row.name, wantedName);
+        if (named) nameTaken = true;
+        if (!sameAddress(row) || typeof row.jnid !== "string") continue;
+        duplicates.set(row.jnid, duplicateOf(row, parsed.contact_id, named));
+      }
+    } catch {
+      complete = false;
+    }
   }
   if (!complete) warnings.push("The duplicate check could not read every possible match; search JobNimbus before creating if unsure.");
 

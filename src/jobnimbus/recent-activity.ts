@@ -199,7 +199,7 @@ function finish<T>(items: T[], total: number | null, complete: boolean, limit: n
 
 const JOB_FIELDS = "jnid,number,name,date_created,record_type_name,status_name,sales_rep_name,source_name,is_active,created_by_name";
 const ACTIVITY_FIELDS = "jnid,primary,related,record_type_name,is_status_change,is_active,date_created,created_by,created_by_name";
-const NOTE_FIELDS = `${ACTIVITY_FIELDS},note`;
+const NOTE_FIELDS = `${ACTIVITY_FIELDS},note,is_private`;
 const INVOICE_FIELDS = "jnid,number,status_name,total,due,total_paid,is_active,date_created,created_by_name,sales_rep_name,related";
 const PAYMENT_FIELDS = "jnid,total,refunded_amount,date_payment,is_active,date_created,created_by_name,invoices,related";
 
@@ -305,7 +305,9 @@ async function newNotes(ctx: Ctx) {
     accept: (row) => inWindow(ctx.w)(row) && row.record_type_name === "Note" && row.is_active === true && typeof row.note === "string",
   }), ctx.maxPageSize, ctx.read);
   noteStop(ctx, "new_notes", result.stopped);
-  const rows = result.rows.sort(newestFirst);
+  const scanned = result.rows.sort(newestFirst);
+  const privateCount = scanned.filter((row) => isMarkedPrivate(row.is_private)).length;
+  const rows = scanned.filter((row) => !isMarkedPrivate(row.is_private));
   const items = rows.map((row) => {
     const note = (row.note as string).trim();
     const job = linked(row, "job");
@@ -319,8 +321,11 @@ async function newNotes(ctx: Ctx) {
       text_truncated: note.length > NOTE_EXCERPT_MAX,
     };
   });
-  return finish(items, result.complete ? items.length : result.total, result.complete, ctx.limit,
-    scanWarnings(result, "notes", limitOf("new_notes", ctx)), { by_author: countTop(items.map((i) => i.author)) });
+  const warnings = scanWarnings(result, "notes", limitOf("new_notes", ctx));
+  if (privateCount > 0) warnings.push(`${privateCount} private note(s) were left out.`);
+  // JobNimbus's count includes hidden notes, so a partial scan cannot report it.
+  const total = result.complete ? items.length : privateCount > 0 ? null : result.total;
+  return finish(items, total, result.complete, ctx.limit, warnings, { by_author: countTop(items.map((i) => i.author)) });
 }
 
 async function receivedEmails(ctx: Ctx) {

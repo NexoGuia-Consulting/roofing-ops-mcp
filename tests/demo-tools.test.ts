@@ -226,6 +226,15 @@ describe("demo JobNimbus writes", () => {
     expect(names(draft.possible_duplicates, "jnid")).toEqual(["contact-hartley"]);
   });
 
+  it("lists the job at 5 Fox Run Rd when the draft writes the street as Road", async () => {
+    const draft = await demo.call("jobnimbus_create_job", {
+      contact_id: "contact-brennan", workflow: "Retail", name: "Second roof",
+      address_line1: "5 Fox Run Road", city: "Maple Hollow", state_text: "OH", zip: "00110",
+    });
+    expect(draft.possible_duplicates).toEqual([expect.objectContaining({ jnid: "job-brennan-fox-run" })]);
+    expect(draft.duplicate_check_complete).toBe(true);
+  });
+
   it("scene: move the job to Job Scheduled, add the install for Sam tomorrow at 8, and see it in recent activity", async () => {
     expect(await demo.call("jobnimbus_update_job_status", { jnid: "job-hartley-birch", status_name: "job scheduled" }))
       .toMatchObject({ previous_status: "Materials Ordered", new_status: "Job Scheduled" });

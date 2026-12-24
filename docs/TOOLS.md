@@ -205,7 +205,9 @@ parallel and fails on its own.
 ```
 
 Here `incomplete` is `true` because five more notes exist. The full history is
-in `jobnimbus_list_job_notes`.
+in `jobnimbus_list_job_notes`. Private notes on that page are left out and
+counted in `private_left_out`. `total` stays the JobNimbus total and includes
+private notes.
 
 - Notes and tasks are only those linked to that exact job, checked again
   locally. A row that does not match the filter makes the section an error.
@@ -268,6 +270,11 @@ read, the ids stay and the answer says `owner_name_lookup: "unavailable"`.
 | `jobnimbus_list_job_notes` | Page through the full notes of a job, or with `type=emails` the emails logged on a job or a contact. |
 | `jobnimbus_list_job_files` | List file names, types, sizes and dates. Metadata only. |
 | `jobnimbus_get_job_file` | Read one PDF of a job. |
+
+**Notes.** Private notes are left out and counted in `private_left_out`. Only
+`false`, `null` or a missing privacy mark counts as not private. `total_notes`
+stays the JobNimbus total and includes private notes. Follow `next_from`: it
+advances by the rows JobNimbus returned, not by the notes shown.
 
 **Emails.** JobNimbus gives only the first 500 characters of an email. `cut:
 true` says that the rest exists only there, and `app_url` is the link to it.
@@ -447,7 +454,7 @@ On the `ops` and `admin` profiles. "Draft" marks the writes that need a
 | `jobnimbus_update_note` | | Replaces the text of a note that JobNimbus marks as editable, then reads it back. |
 | `jobnimbus_update_job_status` | | Moves a job to an active status of its own workflow. |
 | `jobnimbus_create_contact` | yes | Creates a contact, after a duplicate check by phone, email and name. See [names](#how-to-read-an-answer) when the settings cannot be read. |
-| `jobnimbus_create_job` | yes | Creates a job for an existing contact, after a check for active jobs at the same address. See [names](#how-to-read-an-answer) when the settings cannot be read. |
+| `jobnimbus_create_job` | yes | Creates a job for an existing contact, after a check for active jobs at the same address. Rd and Road, or N and North, count as the same street. See [names](#how-to-read-an-answer) when the settings cannot be read. |
 | `jobnimbus_update_job` | yes | Changes a job's name, sales rep, lead source, description or custom fields, or renames a contact. One record per call. |
 | `jobnimbus_create_work_order` | yes | Creates a work order dated today, with nobody assigned. |
 

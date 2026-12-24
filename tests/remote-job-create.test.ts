@@ -67,7 +67,7 @@ describe("jobnimbus create job", () => {
   });
 
   it("adds the last name when a job with that name exists elsewhere, without blocking", async () => {
-    const fetchMock = provider({ jobs: [{ jnid: "j9", name: "7 Juniper Place", address_line1: "7 Juniper Pl", is_active: true, primary: { id: "other" } }] });
+    const fetchMock = provider({ jobs: [{ jnid: "j9", name: "7 Juniper Place", address_line1: "9 Maple Street", is_active: true, primary: { id: "other" } }] });
     const result = await draftThenConfirm(fetchMock, { contact_id: "c1", workflow: "Retail" });
     expect(result.status).toBe("created");
     expect(POSTS(fetchMock)).toHaveLength(1);
@@ -264,6 +264,120 @@ describe("jobnimbus create job", () => {
     expect(blocked.status).toBe("blocked_duplicate_check_incomplete");
     expect(blocked.duplicate_check_complete).toBe(false);
     expect(POSTS(oversized)).toHaveLength(0);
+  });
+});
+
+describe("job create duplicate addresses written another way", () => {
+  type JobRow = Record<string, unknown>;
+  const jobAt = (jnid: string, address: string, extra: JobRow = {}): JobRow => ({
+    jnid, name: extra.name ?? address, address_line1: address, city: "Cedar Ridge",
+    record_type_name: "Retail", status_name: "Lead", is_active: true, date_created: extra.date_created ?? 1,
+    primary: { id: "other", name: "Other Client" }, ...extra,
+  });
+
+  function wildcardMatch(pattern: string, value: string): boolean {
+    const source = [...pattern].map((char) => (char === "*" ? "[\\s\\S]*" : char.replace(/[\\^$.|+()[\]{}]/g, "\\$&"))).join("");
+    return new RegExp(`^${source}$`, "i").test(value);
+  }
+  function phrase(value: string) { return value.trim().toLowerCase().replace(/\s+/g, " "); }
+
+  /** Applies is_active, wildcards, match_phrase, sort and paging the way JobNimbus does. */
+  function filteringProvider(jobs: JobRow[], options: { count?: number | null; cut?: boolean; maxPageSize?: number } = {}) {
+    return vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      if (init?.method === "POST") return json({ jnid: "new-job", type: "job", ...JSON.parse(String(init.body)) });
+      if (url.pathname.endsWith("/contacts/c1")) return json(CONTACT);
+      if (url.pathname.endsWith("/account/settings")) return json(SETTINGS);
+      if (url.pathname.endsWith("/account/users")) return json(USERS);
+      if (!url.pathname.endsWith("/jobs")) return json({}, 404);
+      const filter = JSON.parse(url.searchParams.get("filter")!) as { must?: Record<string, Record<string, string>>[] };
+      const must = filter.must ?? [];
+      let rows = jobs.filter((row) => must.every((clause) => {
+        if (clause.term && "is_active" in clause.term) return row.is_active === clause.term.is_active;
+        if (clause.wildcard) {
+          const [field, pattern] = Object.entries(clause.wildcard)[0]!;
+          return typeof row[field] === "string" && wildcardMatch(pattern, row[field] as string);
+        }
+        if (clause.match_phrase) {
+          const [field, text] = Object.entries(clause.match_phrase)[0]!;
+          return typeof row[field] === "string" && phrase(row[field] as string) === phrase(text);
+        }
+        return true;
+      }));
+      const sortField = url.searchParams.get("sort_field") ?? "date_updated";
+      const direction = url.searchParams.get("sort_direction") === "desc" ? -1 : 1;
+      rows = [...rows].sort((a, b) => direction * (Number(a[sortField] ?? 0) - Number(b[sortField] ?? 0)));
+      const from = Number(url.searchParams.get("from") ?? 0);
+      const size = Number(url.searchParams.get("size"));
+      let page = rows.slice(from, from + size);
+      if (options.cut && page.length > 0) page = page.slice(0, Math.max(0, page.length - 1));
+      const count = options.count === undefined ? rows.length : options.count;
+      return json(count === null ? { results: page } : { count, results: page });
+    });
+  }
+
+  const createSized = (fetchMock: typeof fetch, input: Record<string, unknown>, maxPageSize = 100) =>
+    new JobNimbusClient({ ...config, maxPageSize }, fetchMock, { sleep: async () => undefined }, confirmations).createJob(input as never) as Promise<Outcome>;
+
+  it.each([
+    ["5 Fox Run Road", "5 Fox Run Rd"],
+    ["5 Fox Run Rd.", "5 Fox Run Road"],
+    ["5 FOX RUN ROAD", "5 Fox Run Rd"],
+  ])("lists a job at %s when the draft address is %s", async (existing, draftAddress) => {
+    const fetchMock = filteringProvider([jobAt("j-spell", existing)]);
+    const draft = await createSized(fetchMock, { contact_id: "c1", workflow: "Retail", name: "Main roof", address_line1: draftAddress, city: "Cedar Ridge", state_text: "OH", zip: "00128" });
+    expect(draft.possible_duplicates).toEqual([expect.objectContaining({ jnid: "j-spell", matched_on: ["address"] })]);
+    expect(draft.duplicate_check_complete).toBe(true);
+  });
+
+  it.each([["6 Fox Run Rd"], ["5 Wolf Run Rd"]])("does not treat %s as a duplicate of 5 Fox Run Rd", async (existing) => {
+    const fetchMock = filteringProvider([jobAt("j-other", existing)]);
+    const draft = await createSized(fetchMock, { contact_id: "c1", workflow: "Retail", name: "Main roof", address_line1: "5 Fox Run Rd", city: "Cedar Ridge", state_text: "OH", zip: "00128" });
+    expect(draft.possible_duplicates).toEqual([]);
+    expect(draft.duplicate_check_complete).toBe(true);
+  });
+
+  it("finds 12 N Rd when the draft is 12 North Road, against a provider that applies the wildcard filter", async () => {
+    const fetchMock = filteringProvider([jobAt("j-north", "12 N Rd"), jobAt("j-far", "99 Other Street")]);
+    const draft = await createSized(fetchMock, { contact_id: "c1", workflow: "Retail", name: "Main roof", address_line1: "12 North Road", city: "Cedar Ridge", state_text: "OH", zip: "00128" });
+    expect(draft.possible_duplicates).toEqual([expect.objectContaining({ jnid: "j-north" })]);
+    const addressCall = fetchMock.mock.calls.find((call) => {
+      const url = new URL(String(call[0]));
+      return url.pathname.endsWith("/jobs") && (call[1] as RequestInit | undefined)?.method !== "POST" && url.searchParams.get("filter")!.includes("wildcard");
+    });
+    expect(addressCall).toBeDefined();
+    const values = (JSON.parse(new URL(String(addressCall![0])).searchParams.get("filter")!).must as { wildcard?: { address_line1: string } }[])
+      .flatMap((clause) => clause.wildcard ? [clause.wildcard.address_line1] : []);
+    expect(values).toEqual(expect.arrayContaining(["*12*", "*n*", "*r*"]));
+    expect(values.every((pattern) => wildcardMatch(pattern, "12 N Rd"))).toBe(true);
+  });
+
+  it("does not block when unrelated rows span more than one page, and finds a duplicate on the second page", async () => {
+    const others = Array.from({ length: 10 }, (_, i) => jobAt(`j-other-${i}`, `15 Fox Run Rd Unit ${i + 1}`, { date_created: i + 1 }));
+    const input = { contact_id: "c1", workflow: "Retail", name: "Main roof", address_line1: "5 Fox Run Rd", city: "Cedar Ridge", state_text: "OH", zip: "00128" };
+    const unrelated = filteringProvider(others);
+    const draft = await createSized(unrelated, input, 10);
+    expect(draft.possible_duplicates).toEqual([]);
+    expect(draft.duplicate_check_complete).toBe(true);
+    const created = await createSized(unrelated, { ...input, confirm: true, draft_id: draft.draft_id }, 10);
+    expect(created.status).toBe("created");
+
+    const withDuplicate = filteringProvider([...others, jobAt("j-dup", "5 Fox Run Road", { date_created: 20 })]);
+    const found = await createSized(withDuplicate, input, 10);
+    expect(found.possible_duplicates).toEqual([expect.objectContaining({ jnid: "j-dup" })]);
+    expect(found.duplicate_check_complete).toBe(true);
+  });
+
+  it.each([
+    ["a cut page", { cut: true }, 100, [jobAt("j-dup", "5 Fox Run Road")]],
+    ["the page limit", {}, 2, Array.from({ length: 21 }, (_, i) => jobAt(`j-other-${i}`, `15 Fox Run Rd Unit ${i + 1}`, { date_created: i + 1 }))],
+  ] as const)("blocks a confirm after %s, even with allow_duplicate, and sends no POST", async (_label, options, maxPageSize, jobs) => {
+    const input = { contact_id: "c1", workflow: "Retail", name: "Main roof", address_line1: "5 Fox Run Rd", city: "Cedar Ridge", state_text: "OH", zip: "00128" };
+    const draft = await createSized(filteringProvider([]), input, maxPageSize);
+    const failing = filteringProvider([...jobs], options);
+    const blocked = await createSized(failing, { ...input, confirm: true, draft_id: draft.draft_id, allow_duplicate: true }, maxPageSize);
+    expect(blocked.status).toBe("blocked_duplicate_check_incomplete");
+    expect(POSTS(failing)).toHaveLength(0);
   });
 });
 

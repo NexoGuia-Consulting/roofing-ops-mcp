@@ -17,7 +17,7 @@ export type Read = (path: string) => Promise<unknown>;
 const JOB_FIELDS = "jnid,number,name,record_type_name,status_name,address_line1,address_line2,city,state_text,zip,primary,date_updated,is_active";
 const TASK_FIELDS = "jnid,title,related,is_active,is_completed,date_start,date_end,priority,owners";
 export function record(value: unknown): value is Row { return value !== null && typeof value === "object" && !Array.isArray(value); }
-/** Only false, null or a missing mark is not private; any other value is private. Used for files and emails. */
+/** Only false, null or a missing mark is not private; any other value is private. Used for files, emails and notes. */
 export function isMarkedPrivate(value: unknown): boolean { return value !== false && value !== null && value !== undefined; }
 function validId(value: unknown): value is string { return typeof value === "string" && ID.test(value); }
 function related(row: Row, id: string) { return (record(row.primary) && row.primary.id === id) || (Array.isArray(row.related) && row.related.some((ref) => record(ref) && ref.id === id)); }

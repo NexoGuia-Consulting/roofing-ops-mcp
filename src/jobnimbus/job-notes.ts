@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { JobNimbusApiError } from "./errors.js";
 import { listRecordEmails } from "./job-emails.js";
+import { isMarkedPrivate } from "./operational-reads.js";
 
 /**
  * Read-only, paged list of the active notes linked to one job (its full note
@@ -11,7 +12,7 @@ import { listRecordEmails } from "./job-emails.js";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const NOTE_TEXT_MAX = 20_000;
-const NOTE_FIELDS = "jnid,note,primary,related,record_type_name,is_active,date_created,date_updated,created_by,created_by_name";
+const NOTE_FIELDS = "jnid,note,primary,related,record_type_name,is_active,is_private,date_created,date_updated,created_by,created_by_name";
 const JOB_FIELDS = "jnid,number,name";
 
 export const jobNotesSchema = z.object({
@@ -72,8 +73,10 @@ async function notesPage(input: { jnid: string; from: number; order: "newest" | 
   }
   if (new Set(raw.map((row) => row.jnid)).size !== raw.length) throw new JobNimbusApiError("JobNimbus returned duplicate notes.");
   // Never trust the provider filter alone.
-  const rows = raw.filter((row) => relatedTo(row, jnid) && row.record_type_name === "Note" && row.is_active === true && typeof row.note === "string");
-  const dropped = raw.length - rows.length;
+  const active = raw.filter((row) => relatedTo(row, jnid) && row.record_type_name === "Note" && row.is_active === true && typeof row.note === "string");
+  const dropped = raw.length - active.length;
+  const rows = active.filter((row) => !isMarkedPrivate(row.is_private));
+  const privateLeftOut = active.length - rows.length;
   let total: number | null = null;
   if (page.count !== undefined) {
     if (typeof page.count !== "number" || !Number.isSafeInteger(page.count) || page.count < 0) throw new JobNimbusApiError("JobNimbus returned an invalid notes count.");
@@ -100,12 +103,14 @@ async function notesPage(input: { jnid: string; from: number; order: "newest" | 
     : `More notes exist; call again with from=${nextFrom}.`);
   if (total === null) reasons.push("The API omitted the total; completeness cannot be confirmed.");
   if (dropped > 0) reasons.push(`${dropped} record(s) returned by the API were not active notes of this job and were left out.`);
+  if (privateLeftOut > 0) reasons.push(`${privateLeftOut} private note(s) were left out.`);
   if (notes.some((n) => n.text_truncated)) reasons.push(`Some notes are longer than ${NOTE_TEXT_MAX} characters and were shortened.`);
   return {
     job: { jnid, number: text(job.number), name: text(job.name) },
     order, limit, from,
     returned: notes.length,
     total_notes: total,
+    private_left_out: privateLeftOut,
     has_more: hasMore,
     next_from: nextFrom,
     incomplete: reasons.length > 0,
