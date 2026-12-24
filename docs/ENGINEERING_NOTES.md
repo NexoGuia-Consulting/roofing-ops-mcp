@@ -56,8 +56,8 @@ cannot tell us whether the other side applied it. Only reads can be retried.
 An unknown outcome is reported as unconfirmed, with the advice to read the
 record first. For texts, an attempt with an unknown result counts as sent for 15
 minutes, because a customer who gets the same message twice is worse than one
-who waits. The block covers the same message (same recipient, text, subject
-and names).
+who waits. The block covers the same message (location, channel, recipient,
+text, subject, contact name and sender name).
 
 For Podium, losing a success body can leave the outcome unknown. Losing
 the diagnostic text after an explicit rejection such as HTTP 401 still
@@ -110,7 +110,7 @@ The current `pnpm eval:size` estimates are below. The historical
 |---|---|---|
 | `readonly` | 16 | 6,707 |
 | `ops` | 34 | 16,324 |
-| `ops` with Podium | 49 | 22,497 |
+| `ops` with Podium | 49 | 22,496 |
 
 Three more tools belong to the message card and are hidden from the model, which
 is why the demo lists 52. Answers follow the same idea: small default pages,

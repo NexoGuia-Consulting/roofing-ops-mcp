@@ -268,9 +268,9 @@ cannot make the change.
   the client, or restart the client.
 - **Restart after midnight.** The dates are anchored to the day the process
   started, in the office time zone.
-- Drafts expire after 15 minutes here too, and the same message (same
-  recipient, text, subject and names) cannot be sent twice within 15 minutes.
-  See [rules for sending](PODIUM.md#rules-for-sending).
+- Drafts expire after 15 minutes here too, and the same message (location,
+  channel, recipient, text, subject, contact name and sender name) cannot be
+  sent twice within 15 minutes. See [rules for sending](PODIUM.md#rules-for-sending).
 
 ## What the demo does not prove
 

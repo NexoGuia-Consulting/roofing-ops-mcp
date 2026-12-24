@@ -211,7 +211,7 @@ export function registerPodiumTools(tools: ToolRegistrar, podium: PodiumClient, 
   // ---------- writes ----------
 
   tool("podium_send_message", "Send a Podium message to a customer",
-    `Sends an SMS (channel_type=phone) or email to a customer; not for marketing blasts. It cannot be recalled. In apps that show cards it sends nothing; podium_preview_message shows one. Without confirm=true it only saves a draft (draft_id), to read to the user, who says yes or no in a later message; confirm=true with that id sends it. The draft expires in 15 minutes and sends once. Refuses recipients not on record (unless new_recipient=true) or opted out, and the same message (recipient, text, subject and names) sent or attempted within 15 minutes. If unconfirmed, check Podium before any retry.`,
+    `Sends an SMS (channel_type=phone) or email; not for marketing blasts. It cannot be recalled. In apps with cards it sends nothing; use podium_preview_message. Without confirm=true it only saves a draft (draft_id), to read to the user, who says yes or no in a later message; confirm=true with that id sends it. The draft expires in 15 minutes and sends once. Refuses recipients not on record (unless new_recipient=true) or opted out, and the same message (location, channel, recipient, text, subject and names) sent or attempted within 15 minutes. If unconfirmed, check Podium before any retry.`,
     {
       ...messageFields,
       confirm: z.boolean().optional().describe("true sends the draft named by draft_id"),

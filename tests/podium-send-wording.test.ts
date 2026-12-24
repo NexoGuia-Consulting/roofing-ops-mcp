@@ -78,7 +78,7 @@ describe("Podium send wording", () => {
     const description = tools.find((entry) => entry.name === "podium_send_message")?.description ?? "";
     expect(description).toContain("to read to the user, who says yes or no in a later message");
     expect(description).toContain("expires in 15 minutes and sends once");
-    expect(description).toContain("the same message (recipient, text, subject and names) sent or attempted within 15 minutes");
+    expect(description).toContain("the same message (location, channel, recipient, text, subject and names) sent or attempted within 15 minutes");
     expect(description).not.toContain("the same text sent or attempted within 15 minutes");
   });
 
