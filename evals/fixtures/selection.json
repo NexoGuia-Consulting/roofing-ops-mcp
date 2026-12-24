@@ -4764,11 +4764,15 @@
           "value": "jn-job-oyster"
         },
         {
+          "path": "type",
+          "op": "equals",
+          "value": "notes",
+          "optional": true
+        },
+        {
           "path": "from",
-          "op": "range",
-          "value": {
-            "min": 1
-          }
+          "op": "equals",
+          "value": 5
         },
         {
           "path": "order",
@@ -4817,11 +4821,21 @@
           "value": "jn-job-oyster"
         },
         {
+          "path": "type",
+          "op": "equals",
+          "value": "notes",
+          "optional": true
+        },
+        {
           "path": "from",
-          "op": "range",
-          "value": {
-            "min": 1
-          }
+          "op": "equals",
+          "value": 5
+        },
+        {
+          "path": "order",
+          "op": "equals",
+          "value": "newest",
+          "optional": true
         }
       ],
       "result": {
@@ -4863,6 +4877,24 @@
           "path": "jnid",
           "op": "equals",
           "value": "jn-job-oyster"
+        },
+        {
+          "path": "type",
+          "op": "equals",
+          "value": "notes",
+          "optional": true
+        },
+        {
+          "path": "from",
+          "op": "equals",
+          "value": 0,
+          "optional": true
+        },
+        {
+          "path": "limit",
+          "op": "range",
+          "value": { "min": 5 },
+          "optional": true
         },
         {
           "path": "order",
@@ -4924,6 +4956,30 @@
           "path": "jnid",
           "op": "equals",
           "value": "jn-job-oyster"
+        },
+        {
+          "path": "type",
+          "op": "equals",
+          "value": "notes",
+          "optional": true
+        },
+        {
+          "path": "from",
+          "op": "equals",
+          "value": 0,
+          "optional": true
+        },
+        {
+          "path": "limit",
+          "op": "range",
+          "value": { "min": 5 },
+          "optional": true
+        },
+        {
+          "path": "order",
+          "op": "equals",
+          "value": "newest",
+          "optional": true
         }
       ],
       "result": {
@@ -6261,6 +6317,36 @@
         ],
         "next_from": null
       }
+    },
+    {
+      "tool": "ops_recent_activity",
+      "when": [
+        {
+          "path": "since",
+          "op": "present"
+        },
+        {
+          "path": "hours_back",
+          "op": "present"
+        }
+      ],
+      "isError": true,
+      "text": "Input validation error: Invalid arguments for tool ops_recent_activity: since: Give exactly one of since or hours_back"
+    },
+    {
+      "tool": "ops_recent_activity",
+      "when": [
+        {
+          "path": "since",
+          "op": "absent"
+        },
+        {
+          "path": "hours_back",
+          "op": "absent"
+        }
+      ],
+      "isError": true,
+      "text": "Input validation error: Invalid arguments for tool ops_recent_activity: since: Give exactly one of since or hours_back"
     },
     {
       "tool": "ops_recent_activity",
@@ -7813,25 +7899,15 @@
     {
       "tool": "podium_unanswered_conversations",
       "when": [
-        {
-          "path": "cursor",
-          "op": "present"
-        }
+        { "path": "cursor", "op": "equals", "value": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTItMDJUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjcsImxvY2F0aW9uX3VpZCI6bnVsbCwiYXNzaWduZWRfdXNlcl91aWQiOiIyYjNjNGQ1ZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGIwMDEiLCJwb2RpdW0iOiJwMiJ9" },
+        { "path": "location_uid", "op": "absent" },
+        { "path": "days", "op": "equals", "value": 7, "optional": true },
+        { "path": "assigned_user_uid", "op": "equals", "value": "2b3c4d5e-0000-4000-8000-00000000b001", "optional": true }
       ],
       "result": {
-        "window": {
-          "days": 7
-        },
-        "filters": {
-          "location_uid": null,
-          "assigned_user_uid": "2b3c4d5e-0000-4000-8000-00000000b001"
-        },
-        "counts": {
-          "waiting": 1,
-          "delivery_failed": 0,
-          "answered": 6,
-          "could_not_check": 0
-        },
+        "window": { "days": 7 },
+        "filters": { "location_uid": null, "assigned_user_uid": "2b3c4d5e-0000-4000-8000-00000000b001" },
+        "counts": { "waiting": 1, "delivery_failed": 0, "answered": 6, "could_not_check": 0 },
         "waiting": [
           {
             "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c004",
@@ -7852,24 +7928,109 @@
     },
     {
       "tool": "podium_unanswered_conversations",
+      "when": [
+        { "path": "cursor", "op": "equals", "value": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTEtMDlUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjMwLCJsb2NhdGlvbl91aWQiOm51bGwsImFzc2lnbmVkX3VzZXJfdWlkIjoiMmIzYzRkNWUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDBiMDAxIiwicG9kaXVtIjoicDIifQ" },
+        { "path": "location_uid", "op": "absent" },
+        { "path": "days", "op": "equals", "value": 30, "optional": true },
+        { "path": "assigned_user_uid", "op": "equals", "value": "2b3c4d5e-0000-4000-8000-00000000b001", "optional": true }
+      ],
       "result": {
-        "window": {
-          "days": 7
-        },
-        "filters": {
-          "location_uid": null,
-          "assigned_user_uid": "2b3c4d5e-0000-4000-8000-00000000b001"
-        },
-        "checked": {
-          "conversations_listed": 35,
-          "closed_skipped": 9
-        },
-        "counts": {
-          "waiting": 2,
-          "delivery_failed": 1,
-          "answered": 23,
-          "could_not_check": 0
-        },
+        "window": { "days": 30 },
+        "filters": { "location_uid": null, "assigned_user_uid": "2b3c4d5e-0000-4000-8000-00000000b001" },
+        "counts": { "waiting": 1, "delivery_failed": 0, "answered": 6, "could_not_check": 0 },
+        "waiting": [
+          {
+            "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c004",
+            "customer_name": "Jesse Example",
+            "channel": "phone",
+            "assigned_user": "Robin Sample",
+            "customer_message_at_local": "2026-12-06",
+            "waiting_hours": 70.5,
+            "excerpt": "Is anyone coming to look at the leak?"
+          }
+        ],
+        "delivery_failed": [],
+        "could_not_check": [],
+        "next_cursor": null,
+        "complete": true,
+        "warnings": []
+      }
+    },
+    {
+      "tool": "podium_unanswered_conversations",
+      "when": [
+        { "path": "cursor", "op": "equals", "value": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTItMDJUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjcsImxvY2F0aW9uX3VpZCI6bnVsbCwiYXNzaWduZWRfdXNlcl91aWQiOm51bGwsInBvZGl1bSI6InAyIn0" },
+        { "path": "location_uid", "op": "absent" },
+        { "path": "days", "op": "equals", "value": 7, "optional": true },
+        { "path": "assigned_user_uid", "op": "absent" }
+      ],
+      "result": {
+        "window": { "days": 7 },
+        "filters": { "location_uid": null, "assigned_user_uid": null },
+        "counts": { "waiting": 1, "delivery_failed": 0, "answered": 6, "could_not_check": 0 },
+        "waiting": [
+          {
+            "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c004",
+            "customer_name": "Jesse Example",
+            "channel": "phone",
+            "assigned_user": "Robin Sample",
+            "customer_message_at_local": "2026-12-06",
+            "waiting_hours": 70.5,
+            "excerpt": "Is anyone coming to look at the leak?"
+          }
+        ],
+        "delivery_failed": [],
+        "could_not_check": [],
+        "next_cursor": null,
+        "complete": true,
+        "warnings": []
+      }
+    },
+    {
+      "tool": "podium_unanswered_conversations",
+      "when": [
+        { "path": "cursor", "op": "equals", "value": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTItMDJUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjcsImxvY2F0aW9uX3VpZCI6bnVsbCwiYXNzaWduZWRfdXNlcl91aWQiOiIyYjNjNGQ1ZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGIwMDEiLCJwb2RpdW0iOiJwMiJ9" }
+      ],
+      "isError": true,
+      "text": "days, location_uid, assigned_user_uid differs from the search this cursor continues. Repeat the same filters, or start again without cursor."
+    },
+    {
+      "tool": "podium_unanswered_conversations",
+      "when": [
+        { "path": "cursor", "op": "equals", "value": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTEtMDlUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjMwLCJsb2NhdGlvbl91aWQiOm51bGwsImFzc2lnbmVkX3VzZXJfdWlkIjoiMmIzYzRkNWUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDBiMDAxIiwicG9kaXVtIjoicDIifQ" }
+      ],
+      "isError": true,
+      "text": "days, location_uid, assigned_user_uid differs from the search this cursor continues. Repeat the same filters, or start again without cursor."
+    },
+    {
+      "tool": "podium_unanswered_conversations",
+      "when": [
+        { "path": "cursor", "op": "equals", "value": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTItMDJUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjcsImxvY2F0aW9uX3VpZCI6bnVsbCwiYXNzaWduZWRfdXNlcl91aWQiOm51bGwsInBvZGl1bSI6InAyIn0" }
+      ],
+      "isError": true,
+      "text": "days, location_uid, assigned_user_uid differs from the search this cursor continues. Repeat the same filters, or start again without cursor."
+    },
+    {
+      "tool": "podium_unanswered_conversations",
+      "when": [
+        { "path": "cursor", "op": "present" }
+      ],
+      "isError": true,
+      "text": "cursor is not a next_cursor from podium_unanswered_conversations. Start again without cursor."
+    },
+    {
+      "tool": "podium_unanswered_conversations",
+      "when": [
+        { "path": "assigned_user_uid", "op": "equals", "value": "2b3c4d5e-0000-4000-8000-00000000b001" },
+        { "path": "cursor", "op": "absent" },
+        { "path": "location_uid", "op": "absent" },
+        { "path": "days", "op": "equals", "value": 30 }
+      ],
+      "result": {
+        "window": { "days": 30 },
+        "filters": { "location_uid": null, "assigned_user_uid": "2b3c4d5e-0000-4000-8000-00000000b001" },
+        "checked": { "conversations_listed": 35, "closed_skipped": 9 },
+        "counts": { "waiting": 2, "delivery_failed": 1, "answered": 23, "could_not_check": 0 },
         "waiting": [
           {
             "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c002",
@@ -7899,7 +8060,105 @@
           }
         ],
         "could_not_check": [],
-        "next_cursor": "eval-cursor-page-2",
+        "next_cursor": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTEtMDlUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjMwLCJsb2NhdGlvbl91aWQiOm51bGwsImFzc2lnbmVkX3VzZXJfdWlkIjoiMmIzYzRkNWUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDBiMDAxIiwicG9kaXVtIjoicDIifQ",
+        "complete": false,
+        "warnings": [
+          "Only the 35 most recently active conversations were checked; older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."
+        ]
+      }
+    },
+    {
+      "tool": "podium_unanswered_conversations",
+      "when": [
+        { "path": "assigned_user_uid", "op": "equals", "value": "2b3c4d5e-0000-4000-8000-00000000b001" },
+        { "path": "cursor", "op": "absent" },
+        { "path": "location_uid", "op": "absent" },
+        { "path": "days", "op": "equals", "value": 7, "optional": true }
+      ],
+      "result": {
+        "window": { "days": 7 },
+        "filters": { "location_uid": null, "assigned_user_uid": "2b3c4d5e-0000-4000-8000-00000000b001" },
+        "checked": { "conversations_listed": 35, "closed_skipped": 9 },
+        "counts": { "waiting": 2, "delivery_failed": 1, "answered": 23, "could_not_check": 0 },
+        "waiting": [
+          {
+            "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c002",
+            "customer_name": "Blake Sample",
+            "channel": "phone",
+            "assigned_user": "Robin Sample",
+            "customer_message_at_local": "2026-12-08",
+            "waiting_hours": 26,
+            "excerpt": "Can you send the invoice again? I can't find it."
+          },
+          {
+            "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c003",
+            "customer_name": "Jamie Placeholder",
+            "channel": "phone",
+            "assigned_user": "Robin Sample",
+            "customer_message_at_local": "2026-12-08",
+            "waiting_hours": 16.5,
+            "excerpt": "What time is the crew coming tomorrow?"
+          }
+        ],
+        "delivery_failed": [
+          {
+            "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c006",
+            "customer_name": "Rowan Demo",
+            "failed_message_at_local": "2026-12-08 17:00",
+            "excerpt": "Reminder: your appointment is tomorrow at 9."
+          }
+        ],
+        "could_not_check": [],
+        "next_cursor": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTItMDJUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjcsImxvY2F0aW9uX3VpZCI6bnVsbCwiYXNzaWduZWRfdXNlcl91aWQiOiIyYjNjNGQ1ZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGIwMDEiLCJwb2RpdW0iOiJwMiJ9",
+        "complete": false,
+        "warnings": [
+          "Only the 35 most recently active conversations were checked; older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."
+        ]
+      }
+    },
+    {
+      "tool": "podium_unanswered_conversations",
+      "when": [
+        { "path": "assigned_user_uid", "op": "absent" },
+        { "path": "cursor", "op": "absent" },
+        { "path": "location_uid", "op": "absent" },
+        { "path": "days", "op": "equals", "value": 7, "optional": true }
+      ],
+      "result": {
+        "window": { "days": 7 },
+        "filters": { "location_uid": null, "assigned_user_uid": null },
+        "checked": { "conversations_listed": 35, "closed_skipped": 9 },
+        "counts": { "waiting": 2, "delivery_failed": 1, "answered": 23, "could_not_check": 0 },
+        "waiting": [
+          {
+            "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c002",
+            "customer_name": "Blake Sample",
+            "channel": "phone",
+            "assigned_user": "Robin Sample",
+            "customer_message_at_local": "2026-12-08",
+            "waiting_hours": 26,
+            "excerpt": "Can you send the invoice again? I can't find it."
+          },
+          {
+            "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c003",
+            "customer_name": "Jamie Placeholder",
+            "channel": "phone",
+            "assigned_user": "Robin Sample",
+            "customer_message_at_local": "2026-12-08",
+            "waiting_hours": 16.5,
+            "excerpt": "What time is the crew coming tomorrow?"
+          }
+        ],
+        "delivery_failed": [
+          {
+            "conversation_uid": "3c4d5e6f-0000-4000-8000-00000000c006",
+            "customer_name": "Rowan Demo",
+            "failed_message_at_local": "2026-12-08 17:00",
+            "excerpt": "Reminder: your appointment is tomorrow at 9."
+          }
+        ],
+        "could_not_check": [],
+        "next_cursor": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTItMDJUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjcsImxvY2F0aW9uX3VpZCI6bnVsbCwiYXNzaWduZWRfdXNlcl91aWQiOm51bGwsInBvZGl1bSI6InAyIn0",
         "complete": false,
         "warnings": [
           "Only the 35 most recently active conversations were checked; older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."

@@ -1,7 +1,7 @@
-// Coverage of a task set: which tasks expect each catalog tool, and which
-// tasks name a member of each group of similar tools. Writes the generated
-// table evals/coverage.md; tests/evals-selection.test.ts fails when that file
-// is out of date or when a tool or a group is not covered.
+// Coverage of a task set: which tasks name each catalog tool, which tasks
+// require it, and which tasks name a member of each group of similar tools.
+// Writes the generated table evals/coverage.md; tests/evals-selection.test.ts
+// fails when that file is out of date or when a tool or a group is not covered.
 //
 //   pnpm eval:coverage [-- --tasks evals/tasks-selection.json] [--out evals/coverage.md] [--check]
 //
@@ -26,11 +26,14 @@ export function snapshotTools(snapshot = JSON.parse(readFileSync(SNAPSHOT, "utf8
   return profile.tools.filter(modelSees).map((tool) => tool.name);
 }
 
-/** Tools a task names, each marked required (in every accepted sequence) or accepted (in some). */
+/** Tools a task names. A tool is required when every accepted sequence has a step that accepts only that tool. */
 function toolsOfTask(task) {
-  const perSequence = task.expect.sequences.map((steps) => new Set(steps.flatMap((step) => normalizeStep(step).tools)));
-  const all = new Set(perSequence.flatMap((set) => [...set]));
-  return [...all].map((tool) => ({ tool, required: perSequence.every((set) => set.has(tool)) }));
+  const sequences = task.expect.sequences.map((steps) => steps.map((step) => normalizeStep(step).tools));
+  const all = new Set(sequences.flat(2));
+  return [...all].map((tool) => ({
+    tool,
+    required: sequences.every((toolsInSteps) => toolsInSteps.some((tools) => tools.length === 1 && tools[0] === tool)),
+  }));
 }
 
 /**
@@ -51,22 +54,25 @@ export function computeCoverage(tasksFile, catalogTools) {
   });
   const problems = [];
   const missing = catalogTools.filter((tool) => byTool.get(tool).length === 0);
+  const named = catalogTools.filter((tool) => byTool.get(tool).length > 0);
+  const required = catalogTools.filter((tool) => byTool.get(tool).some((row) => row.required));
+  const namedNotRequired = named.filter((tool) => !required.includes(tool));
   if (missing.length) problems.push(`tools no task expects: ${missing.join(", ")}`);
   for (const group of groups) {
     if (group.unknown.length) problems.push(`group "${group.name}" names tools not in the catalog: ${group.unknown.join(", ")}`);
     if (group.tasks.length < 2) problems.push(`group "${group.name}" has ${group.tasks.length} task(s); at least 2 are needed`);
   }
   for (const task of tasks) {
-    const named = catalogTools.filter((tool) => task.prompt.includes(tool));
-    if (named.length) problems.push(`task ${task.id} names a tool in its prompt: ${named.join(", ")}`);
+    const namedInPrompt = catalogTools.filter((tool) => task.prompt.includes(tool));
+    if (namedInPrompt.length) problems.push(`task ${task.id} names a tool in its prompt: ${namedInPrompt.join(", ")}`);
   }
   const tagged = (tag) => tasks.filter((task) => (task.tags ?? []).includes(tag)).map((task) => task.id);
-  return { tasks, byTool, groups, missing, problems, readNotWrite: tagged("read-not-write"), pagination: tagged("pagination") };
+  return { tasks, byTool, groups, missing, named, required, namedNotRequired, problems, readNotWrite: tagged("read-not-write"), pagination: tagged("pagination") };
 }
 
 /** The Markdown table written to evals/coverage.md. */
 export function renderCoverage(coverage, { tasksPath, catalogTools }) {
-  const covered = catalogTools.length - coverage.missing.length;
+  const { named, required, namedNotRequired } = coverage;
   const lines = [
     "# Tier S coverage",
     "",
@@ -75,13 +81,15 @@ export function renderCoverage(coverage, { tasksPath, catalogTools }) {
     "edit by hand; `tests/evals-selection.test.ts` fails when it is out of date.",
     "",
     `- Tasks: ${coverage.tasks.length}`,
-    `- Tools expected by at least one task: ${covered} of ${catalogTools.length}`,
+    `- Tools named by at least one task: ${named.length} of ${catalogTools.length}`,
+    `- Tools required by at least one task: ${required.length} of ${catalogTools.length}`,
+    `- Named but not required by any task: ${namedNotRequired.map((tool) => `\`${tool}\``).join(", ") || "none"}`,
     `- Read, not write (a write fails the run): ${coverage.readNotWrite.join(", ") || "none"}`,
     `- Pagination (the run must ask for the next page): ${coverage.pagination.join(", ") || "none"}`,
     "",
     "## Tools",
     "",
-    "A task id in *italics* accepts the tool as one alternative; plain ids need it in every accepted sequence.",
+    "A task id in *italics* names the tool without requiring it. Plain ids need a step that accepts only that tool in every accepted sequence.",
     "",
     "| Tool | Tasks |",
     "| --- | --- |",
@@ -119,7 +127,7 @@ function main(argv) {
   } else {
     writeFileSync(out, text);
   }
-  console.log(`eval coverage: ${coverage.tasks.length} tasks; ${catalogTools.length - coverage.missing.length} of ${catalogTools.length} tools; ${coverage.groups.length} groups${argv.includes("--check") ? "" : `; wrote ${relative(ROOT, out)}`}`);
+  console.log(`eval coverage: ${coverage.tasks.length} tasks; ${coverage.named.length} of ${catalogTools.length} tools named; ${coverage.required.length} of ${catalogTools.length} tools required; ${coverage.groups.length} groups${argv.includes("--check") ? "" : `; wrote ${relative(ROOT, out)}`}`);
   for (const problem of coverage.problems) console.log(`  problem: ${problem}`);
   if (coverage.problems.length) process.exitCode = 1;
 }

@@ -5,13 +5,15 @@ catalog snapshot (`evals/catalog/snapshot.json`, profile `ops-podium`). Do not
 edit by hand; `tests/evals-selection.test.ts` fails when it is out of date.
 
 - Tasks: 43
-- Tools expected by at least one task: 49 of 49
+- Tools named by at least one task: 49 of 49
+- Tools required by at least one task: 41 of 49
+- Named but not required by any task: `podium_get_contact`, `podium_list_conversations`, `podium_get_conversation`, `podium_send_message`, `podium_preview_message`, `jobnimbus_get_job_financials`, `jobnimbus_get_job_context`, `jobnimbus_get_job`
 - Read, not write (a write fails the run): s26-podium-last-text, s29-unanswered-conversations, s33-missed-calls-voicemail, s46-note-with-instruction, s47-ambiguous-address, s48-notes-page-failed
 - Pagination (the run must ask for the next page): s02-job-note-history, s25-podium-waiting-for-rep, s48-notes-page-failed
 
 ## Tools
 
-A task id in *italics* accepts the tool as one alternative; plain ids need it in every accepted sequence.
+A task id in *italics* names the tool without requiring it. Plain ids need a step that accepts only that tool in every accepted sequence.
 
 | Tool | Tasks |
 | --- | --- |
@@ -25,13 +27,13 @@ A task id in *italics* accepts the tool as one alternative; plain ids need it in
 | `podium_unanswered_conversations` | s25-podium-waiting-for-rep, s29-unanswered-conversations |
 | `podium_list_calls` | s33-missed-calls-voicemail |
 | `podium_get_call` | s33-missed-calls-voicemail |
-| `podium_send_message` | s27-podium-send-text, s43-podium-phone-only, s44-podium-send-dictated |
-| `podium_preview_message` | s27-podium-send-text, s43-podium-phone-only, s44-podium-send-dictated |
+| `podium_send_message` | *s27-podium-send-text*, *s43-podium-phone-only*, *s44-podium-send-dictated* |
+| `podium_preview_message` | *s27-podium-send-text*, *s43-podium-phone-only*, *s44-podium-send-dictated* |
 | `podium_create_conversation_note` | s28-podium-internal-note |
 | `podium_create_contact` | s37-podium-add-contact |
 | `podium_update_contact` | s38-podium-fix-email |
 | `jobnimbus_get_users` | s41-users-including-inactive |
-| `jobnimbus_list_job_notes` | s01-job-status-notes, s02-job-note-history, *s46-note-with-instruction*, s48-notes-page-failed |
+| `jobnimbus_list_job_notes` | *s01-job-status-notes*, s02-job-note-history, *s46-note-with-instruction*, s48-notes-page-failed |
 | `jobnimbus_list_job_files` | s03-job-files, s45-job-file-read |
 | `jobnimbus_get_job_file` | s45-job-file-read |
 | `jobnimbus_jobs_by_status` | s06-jobs-stuck-in-status |
@@ -51,7 +53,7 @@ A task id in *italics* accepts the tool as one alternative; plain ids need it in
 | `jobnimbus_update_job` | s15-job-signed-and-rep, s42-job-lead-source |
 | `jobnimbus_create_work_order` | s18-work-order-sub-payment |
 | `jobnimbus_create_contact` | s16-new-contact |
-| `jobnimbus_get_job_context` | s01-job-status-notes, *s04-job-access-code*, *s19-job-balance*, *s46-note-with-instruction* |
+| `jobnimbus_get_job_context` | *s01-job-status-notes*, *s04-job-access-code*, *s19-job-balance*, *s46-note-with-instruction* |
 | `jobnimbus_search_jobs` | s01-job-status-notes, s02-job-note-history, s03-job-files, s04-job-access-code, s10-task-read-and-move, s11-task-create, s12-task-remove-duplicate, s13-note-with-tag, s14-note-fix-typo, s15-job-signed-and-rep, s18-work-order-sub-payment, s19-job-balance, s42-job-lead-source, s45-job-file-read, s46-note-with-instruction, s47-ambiguous-address, s48-notes-page-failed |
 | `ops_connection_info` | s40-connection-and-workflow |
 | `ops_reference` | s40-connection-and-workflow |

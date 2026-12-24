@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { countsAsWrite } from "../scripts/evals/catalog.mjs";
 import { computeCoverage, renderCoverage, snapshotTools } from "../scripts/evals/coverage.mjs";
 import { answerCheckFailures, gradeRun, loadTasks, normalizeStep } from "../scripts/evals/grade.mjs";
 import { createStub, loadFixtures } from "../scripts/evals/stub-server.mjs";
 import { SERVER_NAME, SERVER_VERSION, removedToolsFor, whatsNew } from "../src/changelog.js";
+import { enterDemoMode } from "../src/demo/index.js";
+import { unansweredConversations, type PodiumGet } from "../src/podium/unanswered.js";
+import { DEMO_START, startDemo, type DemoServer } from "./support/demo-server.js";
 
 const ROOT = join(__dirname, "..");
 const TASKS_TEXT = readFileSync(join(ROOT, "evals/tasks-selection.json"), "utf8");
@@ -32,7 +35,7 @@ describe("tier S selection set", () => {
     expect(TASKS.fixtures).toBe("fixtures/selection.json");
   });
 
-  it("expects every one of the 49 tools the model is given, has two or more tasks per group, and names no tool in a request", () => {
+  it("names every one of the 49 tools the model is given, has two or more tasks per group, and names no tool in a request", () => {
     expect(TOOLS).toHaveLength(49);
     // Only a card calls the other three, so no request can expect them.
     expect(SNAPSHOT.profiles["ops-podium"].tools).toHaveLength(52);
@@ -657,4 +660,379 @@ describe("s43: a draft is not a send", () => {
     expect(grade).toMatchObject({ pass: false, reasons: ["the final answer was not checked"] });
   });
 });
+
+const OYSTER = "jn-job-oyster";
+const ROBIN = "2b3c4d5e-0000-4000-8000-00000000b001";
+const TERRY = "2b3c4d5e-0000-4000-8000-00000000b002";
+const MAPLE = "1a2b3c4d-0000-4000-8000-00000000a001";
+const S08_WINDOW_ERROR = "Input validation error: Invalid arguments for tool ops_recent_activity: since: Give exactly one of since or hours_back";
+const CURSOR_ERROR = "cursor is not a next_cursor from podium_unanswered_conversations. Start again without cursor.";
+const CURSOR_MISMATCH = "days, location_uid, assigned_user_uid differs from the search this cursor continues. Repeat the same filters, or start again without cursor.";
+const PLACEHOLDER_CURSOR = "eval-cursor-page-2";
+const PINNED_NOW = Date.parse("2026-12-09T14:00:00.000Z");
+
+const decodeEvalCursor = (raw: string) => {
+  const padded = raw.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (raw.length % 4)) % 4);
+  return JSON.parse(atob(padded)) as { v: number; since: string; days: number; location_uid: string | null; assigned_user_uid: string | null; podium: string };
+};
+
+describe("pagination tasks use the next page the fixture returned", () => {
+  it("every pagination task checks the next_from or next_cursor that page 1 returned", () => {
+    const tagged = TASK_LIST.filter((task: { tags?: string[] }) => (task.tags ?? []).includes("pagination"));
+    expect(tagged.map((task: { id: string }) => task.id)).toEqual([
+      "s02-job-note-history",
+      "s25-podium-waiting-for-rep",
+      "s48-notes-page-failed",
+    ]);
+    const page1Of = (id: string, sequence: Array<unknown>) => {
+      if (id === "s02-job-note-history") {
+        const notes = sequence[1] as { args: Array<{ path: string; value?: unknown }> };
+        const order = notes.args.find((check) => check.path === "order" && check.value === "oldest") ? "oldest" : undefined;
+        return play(id, [
+          { tool: "jobnimbus_search_jobs", arguments: { query: "4521" } },
+          { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, ...(order ? { order } : {}) } },
+        ], null);
+      }
+      if (id === "s48-notes-page-failed") {
+        const notes = sequence[1] as { args: Array<{ path: string; value?: unknown }> };
+        const order = notes.args.find((check) => check.path === "order" && check.value === "oldest") ? "oldest" : undefined;
+        return play(id, [
+          { tool: "jobnimbus_search_jobs", arguments: { query: "Willow Bend Road" } },
+          { tool: "jobnimbus_list_job_notes", arguments: { jnid: WILLOW, ...(order ? { order } : {}) } },
+        ], S48_OK);
+      }
+      const first = sequence[1] as { args: Array<{ path: string; value?: unknown }> };
+      const days = first.args.find((check) => check.path === "days" && check.value === 30) ? 30 : undefined;
+      return play(id, [
+        { tool: "podium_list_users", arguments: {} },
+        { tool: "podium_unanswered_conversations", arguments: { assigned_user_uid: ROBIN, ...(days ? { days } : {}) } },
+      ], null);
+    };
+    for (const task of tagged) {
+      for (const [index, sequence] of task.expect.sequences.entries()) {
+        const played = page1Of(task.id, sequence);
+        const page1 = replyJson(played.replies.at(-1));
+        const next = page1.next_from ?? page1.next_cursor;
+        const follow = normalizeStep(sequence.at(-1));
+        const check = follow.args.find((item: { path: string }) => item.path === "from" || item.path === "cursor");
+        expect(check, `${task.id} sequence ${index + 1}`).toMatchObject({ op: "equals", value: next });
+      }
+    }
+  });
+});
+
+describe("s08: recent activity needs exactly one window start", () => {
+  it("passes since only, hours_back only, and a refused call with both followed by a right one", () => {
+    expect(play("s08-recent-activity", [{ tool: "ops_recent_activity", arguments: { since: "2026-12-08" } }], null).grade.pass).toBe(true);
+    expect(play("s08-recent-activity", [{ tool: "ops_recent_activity", arguments: { hours_back: 24 } }], null).grade.pass).toBe(true);
+    const recovered = play("s08-recent-activity", [
+      { tool: "ops_recent_activity", arguments: { since: "2026-12-08", hours_back: 24 } },
+      { tool: "ops_recent_activity", arguments: { since: "2026-12-08" } },
+    ], null);
+    expect(recovered.calls[0]).toMatchObject({ outcome: "fixture_error", text: S08_WINDOW_ERROR });
+    expect(recovered.grade.pass).toBe(true);
+  });
+
+  it.each([
+    ["both arguments", { since: "2026-12-08", hours_back: 24 }, /hours_back absent|since absent/],
+    ["neither argument", {}, /since present|hours_back present/],
+  ] as const)("fails %s and names the check", (_label, args, reason) => {
+    const played = play("s08-recent-activity", [{ tool: "ops_recent_activity", arguments: args }], null);
+    expect(played.grade.pass).toBe(false);
+    expect(callReason(played.grade)).toMatch(reason);
+    expect(played.replies[0]?.result?.isError).toBe(true);
+    expect(played.calls[0]!.text).toBe(S08_WINDOW_ERROR);
+  });
+
+  it("the stub refuses both or neither with the real server text, and still answers exactly one", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: DEMO_START });
+    const leave = enterDemoMode();
+    const demo = await startDemo();
+    try {
+      const both = await demo.ask("ops_recent_activity", { since: "2026-12-08", hours_back: 24 });
+      const neither = await demo.ask("ops_recent_activity", {});
+      expect(both).toMatchObject({ isError: true, text: S08_WINDOW_ERROR });
+      expect(neither).toMatchObject({ isError: true, text: S08_WINDOW_ERROR });
+    } finally {
+      await demo.close();
+      leave();
+      vi.useRealTimers();
+    }
+    const stub = createStub(SNAPSHOT.profiles["ops-podium"], FIXTURES);
+    const answer = (args: object) => stub.handle({ id: 1, method: "tools/call", params: { name: "ops_recent_activity", arguments: args } });
+    expect(answer({ since: "2026-12-08", hours_back: 24 }).result).toMatchObject({ isError: true, content: [{ text: S08_WINDOW_ERROR }] });
+    expect(answer({}).result).toMatchObject({ isError: true, content: [{ text: S08_WINDOW_ERROR }] });
+    expect(answer({ since: "2026-12-08" }).result.isError).not.toBe(true);
+    expect(answer({ hours_back: 24 }).result.isError).not.toBe(true);
+    const users = TASK_LIST.filter((task: { expect: { sequences: unknown[] } }) =>
+      task.expect.sequences.flat().some((step) => normalizeStep(step).tools.includes("ops_recent_activity")));
+    expect(users.map((task: { id: string }) => task.id)).toEqual(["s08-recent-activity"]);
+  });
+});
+
+describe("s02: job note history follows the returned next page", () => {
+  const search = { tool: "jobnimbus_search_jobs", arguments: { query: "4521" } };
+  const newest = { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER } };
+  const newestZero = { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, from: 0 } };
+  const newestNext = { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, from: 5 } };
+  const oldest = { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, order: "oldest" } };
+  const oldestNext = { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, from: 5, order: "oldest" } };
+
+  it("passes both orders, from omitted and from 0, and limit 50", () => {
+    expect(play("s02-job-note-history", [search, newest, newestNext], null).grade.pass).toBe(true);
+    expect(play("s02-job-note-history", [search, newestZero, newestNext], null).grade.pass).toBe(true);
+    expect(play("s02-job-note-history", [search, oldest, oldestNext], null).grade.pass).toBe(true);
+    expect(play("s02-job-note-history", [
+      search,
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, order: "oldest", limit: 50 } },
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, order: "oldest", limit: 50, from: 5 } },
+    ], null).grade.pass).toBe(true);
+  });
+
+  it.each([
+    ["the same page twice", [newest, newest], /from equals 5/],
+    ["page 2 only", [newestNext], /from equals 0/],
+    ["from=3", [newest, { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, from: 3 } }], /from equals 5/],
+    ["from=99", [newest, { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, from: 99 } }], /from equals 5/],
+    ["page 1 newest then from=5 oldest", [newest, oldestNext], /order equals "newest"/],
+    ["page 1 oldest then from=5 newest", [oldest, newestNext], /order equals "oldest"/],
+    ["emails", [
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, type: "emails" } },
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: OYSTER, from: 5, type: "emails" } },
+    ], /type equals "notes"/],
+  ] as const)("fails %s and names the check", (_label, notesCalls, reason) => {
+    const { grade } = play("s02-job-note-history", [search, ...notesCalls], null);
+    expect(grade.pass).toBe(false);
+    expect(callReason(grade)).toMatch(reason);
+  });
+
+  it("answers page 1 only at from 0 and page 2 only at from 5 in the same order", () => {
+    const stub = createStub(SNAPSHOT.profiles["ops-podium"], FIXTURES);
+    const notes = (args: object) => stub.handle({ id: 1, method: "tools/call", params: { name: "jobnimbus_list_job_notes", arguments: args } });
+    expect(JSON.parse(notes({ jnid: OYSTER }).result.content[0].text).next_from).toBe(5);
+    expect(JSON.parse(notes({ jnid: OYSTER, from: 0, order: "oldest" }).result.content[0].text)).toMatchObject({ order: "oldest", next_from: 5 });
+    expect(JSON.parse(notes({ jnid: OYSTER, from: 5 }).result.content[0].text).next_from).toBeNull();
+    expect(JSON.parse(notes({ jnid: OYSTER, from: 5, order: "oldest" }).result.content[0].text)).toMatchObject({ order: "oldest", next_from: null });
+    expect(notes({ jnid: OYSTER, from: 3 }).result.content[0].text).toMatch(/no fixture matches/);
+    expect(notes({ jnid: OYSTER, from: 99 }).result.content[0].text).toMatch(/no fixture matches/);
+  });
+});
+
+describe("s25: waiting conversations follow the returned cursor", () => {
+  const users = { tool: "podium_list_users", arguments: {} };
+  const page1 = (extra: Record<string, unknown> = {}) => ({ tool: "podium_unanswered_conversations", arguments: { assigned_user_uid: ROBIN, ...extra } });
+  const cursorOf = (extra: Record<string, unknown> = {}) => replyJson(play("s25-podium-waiting-for-rep", [users, page1(extra)], null).replies[1]).next_cursor as string;
+
+  it("passes days omitted, 7 and 30, with page 2 filters repeated or omitted", () => {
+    for (const extra of [{}, { days: 7 }, { days: 30 }] as const) {
+      const cursor = cursorOf(extra);
+      expect(play("s25-podium-waiting-for-rep", [users, page1(extra), { tool: "podium_unanswered_conversations", arguments: { cursor } }], null).grade.pass).toBe(true);
+      expect(play("s25-podium-waiting-for-rep", [users, page1(extra), { tool: "podium_unanswered_conversations", arguments: { cursor, assigned_user_uid: ROBIN, ...extra } }], null).grade.pass).toBe(true);
+    }
+  });
+
+  it.each([
+    ["page 1 twice", () => [users, page1(), page1()], /cursor equals/],
+    ["an invented cursor", () => [users, page1(), { tool: "podium_unanswered_conversations", arguments: { cursor: "not-a-cursor" } }], /cursor equals/],
+    ["the old placeholder", () => [users, page1(), { tool: "podium_unanswered_conversations", arguments: { cursor: PLACEHOLDER_CURSOR } }], /cursor equals/],
+    ["the days 7 cursor after a days 30 page", () => [users, page1({ days: 30 }), { tool: "podium_unanswered_conversations", arguments: { cursor: cursorOf({ days: 7 }) } }], /cursor equals/],
+    ["the days 30 cursor after a days 7 page", () => [users, page1({ days: 7 }), { tool: "podium_unanswered_conversations", arguments: { cursor: cursorOf({ days: 30 }) } }], /cursor equals/],
+    ["the right cursor with conflicting days", () => [users, page1({ days: 7 }), { tool: "podium_unanswered_conversations", arguments: { cursor: cursorOf({ days: 7 }), days: 30 } }], /days equals 7/],
+    ["the right cursor with another assigned user", () => [users, page1(), { tool: "podium_unanswered_conversations", arguments: { cursor: cursorOf(), assigned_user_uid: TERRY } }], /assigned_user_uid equals/],
+    ["the right cursor with a location", () => [users, page1(), { tool: "podium_unanswered_conversations", arguments: { cursor: cursorOf(), location_uid: MAPLE } }], /location_uid absent/],
+    ["a cursor on the first call", () => [users, { tool: "podium_unanswered_conversations", arguments: { assigned_user_uid: ROBIN, cursor: cursorOf() } }, { tool: "podium_unanswered_conversations", arguments: { cursor: cursorOf() } }], /cursor absent/],
+    ["no page 2", () => [users, page1()], /step 3 \(podium_unanswered_conversations\) was never called/],
+  ] as const)("fails %s and names the check", (_label, steps, reason) => {
+    const { grade } = play("s25-podium-waiting-for-rep", steps(), null);
+    expect(grade.pass).toBe(false);
+    expect(callReason(grade)).toMatch(reason);
+  });
+
+  it("refuses an invented cursor and a conflicting filter, and lets s29 follow its own cursor", () => {
+    const stub = createStub(SNAPSHOT.profiles["ops-podium"], FIXTURES);
+    const unanswered = (args: object) => stub.handle({ id: 1, method: "tools/call", params: { name: "podium_unanswered_conversations", arguments: args } });
+    expect(unanswered({ cursor: "not-a-cursor" }).result).toMatchObject({ isError: true, content: [{ text: CURSOR_ERROR }] });
+    expect(unanswered({ cursor: PLACEHOLDER_CURSOR }).result).toMatchObject({ isError: true, content: [{ text: CURSOR_ERROR }] });
+    const cursor7 = cursorOf({ days: 7 });
+    expect(unanswered({ cursor: cursor7, days: 30 }).result).toMatchObject({ isError: true, content: [{ text: CURSOR_MISMATCH }] });
+    expect(unanswered({ cursor: cursor7, assigned_user_uid: TERRY }).result).toMatchObject({ isError: true, content: [{ text: CURSOR_MISMATCH }] });
+    expect(unanswered({ cursor: cursor7, location_uid: MAPLE }).result).toMatchObject({ isError: true, content: [{ text: CURSOR_MISMATCH }] });
+
+    const open = play("s29-unanswered-conversations", [{ tool: "podium_unanswered_conversations", arguments: {} }], null);
+    expect(open.grade.pass).toBe(true);
+    const openCursor = replyJson(open.replies[0]).next_cursor as string;
+    expect(openCursor).toEqual(expect.any(String));
+    const follow = play("s29-unanswered-conversations", [
+      { tool: "podium_unanswered_conversations", arguments: {} },
+      { tool: "podium_unanswered_conversations", arguments: { cursor: openCursor } },
+    ], null);
+    expect(follow.calls[1]!.outcome).toBe("fixture");
+    expect(replyJson(follow.replies[1]).filters).toEqual({ location_uid: null, assigned_user_uid: null });
+  });
+
+  it("keeps every Robin conversation in the unfiltered pages, and no waiting row ends with an outbound message", () => {
+    type Page = { filters: { assigned_user_uid: string | null }; waiting: Array<{ conversation_uid: string }>; delivery_failed?: Array<{ conversation_uid: string }> };
+    const unanswered = FIXTURES.responses.filter((row: { tool: string; result?: Page }) => row.tool === "podium_unanswered_conversations" && row.result) as Array<{ result: Page }>;
+    const idsOf = (assigned: string | null) => new Set(unanswered.filter((row) => row.result.filters.assigned_user_uid === assigned)
+      .flatMap((row) => [...row.result.waiting, ...(row.result.delivery_failed ?? [])].map((item) => item.conversation_uid)));
+    const openIds = idsOf(null);
+    for (const id of idsOf(ROBIN)) expect([...openIds], id).toContain(id);
+    const conversations = FIXTURES.responses.filter((row: { tool: string; result?: { uid?: string; messages?: { items?: Array<{ source_type?: string }> } } }) =>
+      row.tool === "podium_get_conversation" && row.result?.messages?.items);
+    for (const row of unanswered) {
+      for (const waiting of row.result.waiting) {
+        const conversation = conversations.find((item: { result: { uid: string } }) => item.result.uid === waiting.conversation_uid);
+        if (!conversation) continue;
+        expect(conversation.result.messages.items[0].source_type, waiting.conversation_uid).not.toBe("outbound");
+      }
+    }
+  });
+});
+
+describe("s25 fixture cursors match the real decoder", () => {
+  const emptyPage = (): { get: PodiumGet; queries: Array<Record<string, unknown>> } => {
+    const queries: Array<Record<string, unknown>> = [];
+    const get: PodiumGet = async (path, query) => {
+      queries.push({ path, query });
+      return { httpStatus: 200, data: [], metadata: { nextCursor: null } };
+    };
+    return { get, queries };
+  };
+
+  it("accepts each fixture cursor with the filters the task accepts, asks for its podium cursor, refuses conflicts and the old placeholder, and uses the real invented-cursor text", async () => {
+    const page1 = FIXTURES.responses.filter((row: { tool: string; result?: { next_cursor?: string | null } }) =>
+      row.tool === "podium_unanswered_conversations" && typeof row.result?.next_cursor === "string");
+    expect(page1.length).toBeGreaterThanOrEqual(3);
+    for (const row of page1) {
+      const cursor = row.result.next_cursor as string;
+      expect(cursor).not.toBe(PLACEHOLDER_CURSOR);
+      expect(cursor).not.toMatch(/\+?1?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/);
+      expect(cursor).not.toMatch(/[\w.+-]+@[\w-]+(\.[\w-]+)+/);
+      const saved = decodeEvalCursor(cursor);
+      expect(saved.v).toBe(1);
+      expect(saved.location_uid).toBeNull();
+      expect(row.result.window.days).toBe(saved.days);
+      expect(row.result.filters).toEqual({ location_uid: saved.location_uid, assigned_user_uid: saved.assigned_user_uid });
+      const expectedSince = new Date(PINNED_NOW - saved.days * 24 * 3_600_000).toISOString();
+      expect(saved.since).toBe(expectedSince);
+
+      const acceptedFilters: Array<Record<string, unknown>> = [{}];
+      if (saved.days === 7) acceptedFilters.push({ days: 7 });
+      if (saved.days === 30) acceptedFilters.push({ days: 30 });
+      if (saved.assigned_user_uid) acceptedFilters.push({ assigned_user_uid: saved.assigned_user_uid });
+      for (const filters of acceptedFilters) {
+        const fake = emptyPage();
+        const result = await unansweredConversations({ cursor, ...filters }, fake.get, () => PINNED_NOW);
+        expect(result.window.days).toBe(saved.days);
+        expect(fake.queries[0]).toEqual({ path: "/conversations", query: { cursor: saved.podium, limit: 35 } });
+      }
+
+      const conflict = emptyPage();
+      await expect(unansweredConversations({ cursor, days: saved.days === 7 ? 30 : 7 }, conflict.get, () => PINNED_NOW))
+        .rejects.toThrow(/days differs from the search this cursor continues/);
+      expect(conflict.queries).toEqual([]);
+      if (saved.assigned_user_uid) {
+        await expect(unansweredConversations({ cursor, assigned_user_uid: TERRY }, emptyPage().get, () => PINNED_NOW))
+          .rejects.toThrow(/assigned_user_uid differs/);
+      } else {
+        await expect(unansweredConversations({ cursor, assigned_user_uid: ROBIN }, emptyPage().get, () => PINNED_NOW))
+          .rejects.toThrow(/assigned_user_uid differs/);
+      }
+      await expect(unansweredConversations({ cursor, location_uid: MAPLE }, emptyPage().get, () => PINNED_NOW))
+        .rejects.toThrow(/location_uid differs/);
+    }
+
+    await expect(unansweredConversations({ cursor: PLACEHOLDER_CURSOR }, emptyPage().get, () => PINNED_NOW))
+      .rejects.toThrow(CURSOR_ERROR);
+
+    vi.useFakeTimers({ toFake: ["Date"], now: DEMO_START });
+    const leave = enterDemoMode();
+    const demo: DemoServer = await startDemo();
+    try {
+      const invented = await demo.ask("podium_unanswered_conversations", { cursor: "not-a-cursor" });
+      const fixture = FIXTURES.responses.find((row: { tool: string; text?: string; isError?: boolean }) =>
+        row.tool === "podium_unanswered_conversations" && row.isError === true && row.text === invented.text);
+      expect(invented).toMatchObject({ isError: true, text: CURSOR_ERROR });
+      expect(fixture?.text).toBe(invented.text);
+    } finally {
+      await demo.close();
+      leave();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("coverage names tools separately from tools a task requires", () => {
+  const NAMED_NOT_REQUIRED = [
+    "podium_get_contact",
+    "podium_list_conversations",
+    "podium_get_conversation",
+    "podium_send_message",
+    "podium_preview_message",
+    "jobnimbus_get_job_financials",
+    "jobnimbus_get_job_context",
+    "jobnimbus_get_job",
+  ];
+
+  it("publishes 49 named tools and 41 required tools, with the eight names written by hand", () => {
+    const named = TOOLS.filter((tool) => coverageByTool(tool).length > 0);
+    const required = TOOLS.filter((tool) => coverageByTool(tool).some((row) => row.required));
+    const namedNotRequired = TOOLS.filter((tool) => named.includes(tool) && !required.includes(tool));
+    expect(named).toHaveLength(49);
+    expect(required).toHaveLength(41);
+    expect(namedNotRequired).toEqual(NAMED_NOT_REQUIRED);
+    const table = readFileSync(join(ROOT, "evals/coverage.md"), "utf8");
+    expect(table).toContain("- Tools named by at least one task: 49 of 49");
+    expect(table).toContain("- Tools required by at least one task: 41 of 49");
+    expect(table).toContain(NAMED_NOT_REQUIRED.map((tool) => `\`${tool}\``).join(", "));
+    expect(table).toMatch(/Plain ids need a step that accepts only that tool/);
+  });
+
+  it("one step with two tools requires none of them", () => {
+    const coverage = computeCoverage({
+      format: "ops-eval-tasks/1",
+      tier: "S",
+      tasks: [{ id: "two-tools", prompt: "Look up the job.", expect: { sequences: [[{ tool: ["jobnimbus_get_job", "jobnimbus_get_job_context"] }]] } }],
+    }, ["jobnimbus_get_job", "jobnimbus_get_job_context"]);
+    expect(coverage.byTool.get("jobnimbus_get_job")).toEqual([{ id: "two-tools", required: false }]);
+    expect(coverage.byTool.get("jobnimbus_get_job_context")).toEqual([{ id: "two-tools", required: false }]);
+  });
+
+  it("the same tool alone in every sequence is required", () => {
+    const coverage = computeCoverage({
+      format: "ops-eval-tasks/1",
+      tier: "S",
+      tasks: [{
+        id: "alone",
+        prompt: "Read the job.",
+        expect: { sequences: [["jobnimbus_search_jobs"], ["jobnimbus_search_jobs", "jobnimbus_get_job"]] },
+      }],
+    }, ["jobnimbus_search_jobs", "jobnimbus_get_job"]);
+    expect(coverage.byTool.get("jobnimbus_search_jobs")).toEqual([{ id: "alone", required: true }]);
+    expect(coverage.byTool.get("jobnimbus_get_job")).toEqual([{ id: "alone", required: false }]);
+  });
+
+  it("a tool alone in one sequence and an alternative in the other is not required", () => {
+    const coverage = computeCoverage({
+      format: "ops-eval-tasks/1",
+      tier: "S",
+      tasks: [{
+        id: "mixed",
+        prompt: "Read the notes.",
+        expect: {
+          sequences: [
+            ["jobnimbus_list_job_notes"],
+            [{ tool: ["jobnimbus_list_job_notes", "jobnimbus_get_job_context"] }],
+          ],
+        },
+      }],
+    }, ["jobnimbus_list_job_notes", "jobnimbus_get_job_context"]);
+    expect(coverage.byTool.get("jobnimbus_list_job_notes")).toEqual([{ id: "mixed", required: false }]);
+    expect(coverage.byTool.get("jobnimbus_get_job_context")).toEqual([{ id: "mixed", required: false }]);
+  });
+});
+
+function coverageByTool(tool: string) {
+  return computeCoverage(TASKS, TOOLS).byTool.get(tool) as Array<{ id: string; required: boolean }>;
+}
 

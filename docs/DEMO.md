@@ -97,7 +97,8 @@ the original lookup restored, all 10 of these tests fail.
 
 [evals/coverage.md](../evals/coverage.md) holds the coverage table.
 [evals/README.md](../evals/README.md#measured-baseline-tier-s) is the
-evaluation guide. 43 fictional tasks cover 49 of 49 model tools.
+evaluation guide. The tasks name all 49 tools; 41 are required by at
+least one task, and the other 8 appear only as accepted alternatives.
 `claude-sonnet-5-6` at effort low passed 129 of 129 runs. Those tasks
 are fictional and a stub answered the calls. That is not real-world
 accuracy. Most tasks grade calls, not the answer. The answer checks

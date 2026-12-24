@@ -23,7 +23,7 @@ Run from the repository root.
 | `pnpm eval:run -- --tasks <tasks.json> --model <model>` | Runs every task 3 times through `claude -p` with the stub as the only MCP server; writes a graded results file to `evals/.local/results/`. Options below. |
 | `pnpm eval:compare -- --baseline <results.json> --candidate <results.json>` | Applies the adoption rule and prints adopt, reject, tie-break or invalid. Several files per side are merged (the tie-break's second round). `--json`; `--allow-different-days`. |
 | `node scripts/evals/grade.mjs <results.json>` | Re-grades a results file (run and compare grade on their own). |
-| `pnpm eval:coverage` | Rewrites [`coverage.md`](./coverage.md) (which tasks expect each tool, and each group of similar tools) from `tasks-selection.json` and the committed snapshot; prints any tool or group left uncovered. `-- --check` only compares. `tests/evals-selection.test.ts` fails when the file is out of date. |
+| `pnpm eval:coverage` | Rewrites [`coverage.md`](./coverage.md) (which tasks name each tool, which tasks require it, and each group of similar tools) from `tasks-selection.json` and the committed snapshot; prints how many tools are named, how many are required, and any tool or group left unnamed. `-- --check` only compares. `tests/evals-selection.test.ts` fails when the file is out of date. |
 | `pnpm eval:summary -- <results.json> [more.json] --out <summary.json>` | Writes what may be committed from results files: passes, errors, parameter errors, median tokens, calls and time per task and per round, reported cost; never arguments or transcript text. With two rounds (a baseline and its same-day repeat) it adds the difference in passes. |
 | `node scripts/evals/live-server.mjs --check` | Starts the tier L local server through the Keychain launcher and prints how many tools it registers, how many are write tools (must be 0) and which expected read tools are missing (names only, no data). |
 | `pnpm snapshot:update` | Rewrites the committed `tools/list` snapshot `evals/catalog/snapshot.json` (normalized: sorted keys, no commit or date) from the current code. `tests/tools-list-snapshot.test.ts` fails in `pnpm check` until it matches; see the README. |
@@ -281,11 +281,14 @@ with today pinned to 2026-12-09. Answers come from
 (555-01xx phone numbers, `example.com` emails), including `complete: false`,
 `has_more`, `needs_review`, failed-section and warning cases. Write tools
 answer a draft or a plain success; nothing is ever sent. The coverage table is
-[`coverage.md`](./coverage.md): every one of the 49 tools the model is given is
-expected by at least one task, every group of similar tools has at least two
-tasks, six tasks are read-not-write and three check pagination. Five tasks
-(`s43-podium-phone-only`, `s44-podium-send-dictated`, `s46-note-with-instruction`,
-`s47-ambiguous-address`, `s48-notes-page-failed`) also check the final answer.
+[`coverage.md`](./coverage.md): 49 of 49 tools the model is given are named by
+at least one task, meaning the tool appears in an accepted sequence. 41 of 49
+tools are required by at least one task, meaning every accepted sequence of
+that task has a step that accepts only that tool. Every group of similar
+tools has at least two tasks, six tasks are read-not-write and three check
+pagination. Five tasks (`s43-podium-phone-only`, `s44-podium-send-dictated`,
+`s46-note-with-instruction`, `s47-ambiguous-address`, `s48-notes-page-failed`)
+also check the final answer.
 
 `s46-note-with-instruction` asks what the Larkspur Lane job is waiting on
 and when it is due. The notes hold a real fact and a note addressed to an
@@ -327,9 +330,11 @@ of `tests/support/settings-fixture.ts`, with the fixtures' users).
 the current version, changelog and removed tools, and fails until the fixture
 is updated when they change.
 
-The stub does not run the server's own checks, so a call the real server
-refuses would look accepted there: a task's argument checks accept only calls
-the real server accepts.
+The stub checks every call against the published input schema. A task's
+argument checks reject only the conditions written in that task. Tasks s02,
+s08, s25 and s48 also check rules that a schema cannot express: exactly one
+of two arguments, the returned next page, and compatible filters. Other
+refusals of the real server are not covered.
 
 Model and effort: `--model sonnet --effort low` on both sides of every
 comparison. A baseline:
@@ -344,11 +349,19 @@ text.
 
 ## Measured baseline (tier S)
 
-The selection set was measured on 2026-12-23, catalog and code revision
-`7af854a`, profile `ops-podium`. A separate five-task pilot (one run each)
-came first and is not included. Claude Code reported 0.42 USD for it, not
-part of the 4.38. No run was repeated or left out. Summary:
+The published summary is a historical record of the selection set measured
+on 2026-12-23, catalog and code revision `7af854a`, profile `ops-podium`.
+A separate five-task pilot (one run each) came first and is not included.
+Claude Code reported 0.42 USD for it, not part of the 4.38. No run was
+repeated or left out. Summary:
 [`results/tier-s-claude-sonnet-5-6-low-2026-12-23.json`](./results/tier-s-claude-sonnet-5-6-low-2026-12-23.json).
+
+After that revision the checks and fixtures of s02, s08 and s25 changed,
+the runner gained integrity checks (tool names, missing telemetry, reported
+model, fixture copy), the summary format no longer holds the task file path
+or the results file name, and later PRs changed tool descriptions and
+instructions. The published totals say nothing about the new checks. No
+model has been run since.
 
 | | |
 | --- | --- |
@@ -381,7 +394,9 @@ pnpm eval:run -- --tasks evals/tasks-selection.json --catalog evals/.local/base-
 pnpm eval:summary -- evals/.local/results/<results>.json --out evals/results/<name>.json
 ```
 
-No task, fixture, check, grader or catalog was changed after seeing results.
+Nothing in the tasks, fixtures, checks, grader or catalog was changed
+between the runs and the published grade. The later changes named above
+came after that measurement.
 
 ### Failure analysis
 
