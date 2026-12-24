@@ -508,8 +508,8 @@ Claude Code version changed between them, and so did the real date.
 
 ### Changes after this measurement
 
-After 2026-12-24 the runner sets `CLAUDE_CODE_DISABLE_CURRENT_DATE=1`, so
-the model is given one date. The fixtures of s07, s11, s24, s33, s36, s38,
+The runner now sets `CLAUDE_CODE_DISABLE_CURRENT_DATE=1`, so the model is
+given one date. The fixtures of s07, s11, s24, s33, s36, s38,
 s39 and s48 changed, including a second s11 create row for `jn-ct-pat`.
 The s38 expected step now requires that `confirm` is not true, and that
 name, phone, address and location_uids are absent. s46 has a fourth answer
