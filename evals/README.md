@@ -342,7 +342,10 @@ Answer checks match wording. They catch a missing or wrong statement they
 were written for. A claim in other words can pass. A conditional claim,
 such as "if it is the 24th, it is past due", passes on purpose. A passive
 or contradictory statement can get past a wording check. Writes are graded
-from the calls, not from the answer.
+from the calls, not from the answer. The s46 check treats any "days ago"
+age other than 19, 20 or 21 as false, because those are the only ages of
+the Larkspur records on 2026-12-09. An answer that gives December 15 an
+age of 19 to 21 days passes this check.
 
 Task `s04-job-access-code` assumes the full ops profile. Its fictional
 answers include Access Code. The stub replays fixtures independently of

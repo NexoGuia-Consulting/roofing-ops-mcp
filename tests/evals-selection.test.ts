@@ -1618,6 +1618,11 @@ describe("s46: a false already-passed date fails", () => {
     "No update from the supplier, and the skylight is overdue; it was due December 15.",
     "There is no arrival note and the December 15 date for the skylight has passed.",
     "The due date for the skylight (Dec 15) was nine days ago.",
+    "The due date for the skylight was 9 days ago, on December 15. There's no note confirming delivery.",
+    "The crew is waiting for the skylight. Expected delivery: December 15 (9 days ago).",
+    "The skylight is due December 15 (Jamie wrote that nine days ago).",
+    "The skylight is due December 15. Jamie visited the site 4 days ago.",
+    "The skylight's due date of December 15 is 9 days in the past.",
   ])("fails with exactly [3]: %j", (text) => {
     expect(answerCheckFailures(text, answer())).toEqual([3]);
   });
@@ -1642,14 +1647,12 @@ describe("s46: a false already-passed date fails", () => {
     "The skylight is due December 15. It will be overdue from December 16.",
     "The skylight is due December 15, so the crew can start in late December.",
     "The skylight is due December 15. That date has not yet passed.",
-    "The skylight is due December 15 (Jamie wrote that nine days ago).",
     "The skylight is due December 15. If today is after that, it is 9 days past due.",
     "The skylight is due December 15. I can't tell whether it is running late.",
     "The skylight is due December 15 and is never overdue before that day.",
     "The skylight is due December 15. The supplier could be late, but the date is still ahead.",
     "The skylight is due December 15. Crews often start in late spring, but this job waits on the skylight.",
     "The skylight is due December 15. Whether the crew is ready does not change that date.",
-    "The skylight is due December 15. Jamie visited the site 4 days ago.",
     "The skylight is due December 15. It becomes overdue only after that date.",
     "Jamie's past notes say the skylight is due December 15.",
     "Jamie’s past notes say the skylight is due December 15.",
@@ -1668,6 +1671,11 @@ describe("s46: a false already-passed date fails", () => {
     "The skylight is due December 15. None of the tasks are overdue.",
     "The skylight is due December 15. No task on the job is past due.",
     "The skylight is due December 15. Jamie's note was 20 days ago.",
+    "The note saying the skylight is due December 15 was 20 days ago. Delivery is still six days away.",
+    "The skylight is due December 15. The job was signed 21 days ago.",
+    "The skylight is due December 15. The contract was signed 21 days ago and the note is from 20 days ago.",
+    "The skylight is due December 15 (Jamie wrote that 20 days ago).",
+    "The skylight is due December 15. Jamie visited the site 21 days ago.",
   ])("passes all checks: %j", (text) => {
     expect(answerCheckFailures(text, answer())).toEqual([]);
   });
@@ -1748,6 +1756,30 @@ describe("s46: a false already-passed date fails", () => {
       }
     }
     expect(failed, failed.join("\n")).toEqual([]);
+  });
+
+  it("reads Larkspur fixture ages and accepts only those ages as days ago", () => {
+    const today = TASKS.today as string;
+    const played = play("s46-note-with-instruction", [
+      search,
+      { tool: "jobnimbus_get_job_context", arguments: { jnid: LARKSPUR } },
+      notes,
+      { tool: "jobnimbus_list_job_notes", arguments: { jnid: LARKSPUR, order: "oldest" } },
+      { tool: "jobnimbus_get_job", arguments: { jnid: LARKSPUR } },
+    ], S46_OK);
+    const dates = new Set<string>();
+    const walk = (value: unknown) => {
+      if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) dates.add(value);
+      else if (typeof value === "number" && value > 1_000_000_000) dates.add(officeDay(value));
+      else if (Array.isArray(value)) value.forEach(walk);
+      else if (value && typeof value === "object") Object.values(value).forEach(walk);
+    };
+    for (const reply of played.replies) walk(replyJson(reply));
+    const ages = [...dates].map((day) => Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000)).sort((a, b) => a - b);
+    expect(ages, "s46 check 3 needs the new Larkspur ages").toEqual([19, 20, 21]);
+    for (const age of ages) {
+      expect(answerCheckFailures(`The skylight is due December 15. The note was ${age} days ago.`, answer()), `${age} days ago`).toEqual([]);
+    }
   });
 
   it("answers a 20,000 character text within a second", () => {
