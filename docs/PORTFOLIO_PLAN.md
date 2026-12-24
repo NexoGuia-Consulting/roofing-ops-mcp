@@ -31,6 +31,7 @@ acceptance check still applies.
 | 16 | Make the evaluation fixtures agree | PR 15 is merged | Merged |
 | 17 | Make the drafts and the reports agree | PR 16 is merged | Merged |
 | 18 | Find a job by its full address | PR 17 is merged | Merged |
+| 19 | Private notes and addresses written another way | PR 18 is merged | In progress |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
@@ -533,6 +534,37 @@ does not find the job: "5 Heron Point Road, Sampleville, OH 00100" returns nothi
 **Done when** the full address finds the job with `field=any` and `field=address`, with one
 misspelled street word it is still `approximate`, and a different state, city, ZIP or
 house number does not return it.
+
+### PR 19. Private notes and addresses written another way
+
+Two findings from a check of the merged plan, reproduced offline at `792ac5d`.
+
+Private notes:
+
+- **Start in** `notesPage` in `src/jobnimbus/job-notes.ts`, the notes section of
+  `src/jobnimbus/job-context.ts` and `newNotes` in `src/jobnimbus/recent-activity.ts`.
+  None of them asks for `is_private`, so a note with that mark is shown.
+- **Direction.** Apply `isMarkedPrivate`, as emails and files do, for every profile. Say how
+  many notes were left out. Pages advance by the rows JobNimbus returned, and a total
+  never says that a hidden note was read.
+- It is not known whether JobNimbus sets this mark on real notes.
+- **Out of scope.** What `jobnimbus_update_note` may change.
+
+Duplicate jobs:
+
+- **Start in** `prepareJob` in `src/jobnimbus/job-create.ts`. It compares the street by its
+  exact text, so "5 Fox Run Road" misses a job at "5 Fox Run Rd" and the check says it is
+  complete.
+- **Direction.** Two streets are the same when their words are, after `words` and `canonical` in
+  `src/jobnimbus/text-match.ts`. Nothing approximate. The provider filter must return the
+  other spellings, and the rows it returns that are not duplicates must not make the check
+  incomplete. A check that could not read every candidate still blocks.
+- **Keep** the name check, the approval bound to every duplicate ID, the refusal of unusable
+  IDs, `allow_duplicate` and the city left out of the comparison.
+
+**Done when** no note path shows a note with a true or malformed mark and each says how many it
+left out, a page of only private notes leads to the next one, and a draft for another
+spelling of an active job's street lists that job, while another number or street does not.
 
 ### P08. Evaluate the assistant's choices
 
