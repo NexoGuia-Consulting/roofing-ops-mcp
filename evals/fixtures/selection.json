@@ -8219,6 +8219,22 @@
       "tool": "jobnimbus_list_products",
       "when": [
         { "path": "query", "op": "matches", "value": "ridge" },
+        { "path": "from", "op": "equals", "value": 25 },
+        { "path": "limit", "op": "equals", "value": 10, "optional": true }
+      ],
+      "result": {
+        "products": [],
+        "count": 0,
+        "from": 25,
+        "query_scope": "returned_page_only",
+        "next_from": null,
+        "incomplete": true
+      }
+    },
+    {
+      "tool": "jobnimbus_list_products",
+      "when": [
+        { "path": "query", "op": "matches", "value": "ridge" },
         { "path": "from", "op": "equals", "value": 0, "optional": true },
         { "path": "limit", "op": "equals", "value": 10, "optional": true }
       ],
@@ -8435,7 +8451,7 @@
         {
           "path": "identifier",
           "op": "matches",
-          "value": "^(?: *(?:\\+?1[ .-]*)?(?:\\(555\\)|555)[ .-]*555[ .-]*0166 *|3c4d5e6f-0000-4000-8000-00000000c004)$"
+          "value": "^\\s*(?:\\+\\D*1\\D*(?:5\\D*){6}0\\D*1\\D*6\\D*6|(?!\\+)\\D*(?:1\\D*)?(?:5\\D*){6}0\\D*1\\D*6\\D*6|3c4d5e6f-0000-4000-8000-00000000c004)\\s*$"
         }
       ],
       "result": {
@@ -9097,7 +9113,7 @@
       "when": [
         { "path": "confirm", "op": "equals", "value": true },
         { "path": "draft_id", "op": "equals", "value": "pd_evalCaseyEmailDraft0AA" },
-        { "path": "identifier", "op": "matches", "value": "^(?: *(?:\\+?1[ .-]*)?(?:\\(555\\)|555)[ .-]*555[ .-]*0123 *|3c4d5e6f-0000-4000-8000-00000000c001)$", "optional": true },
+        { "path": "identifier", "op": "matches", "value": "^\\s*(?:\\+\\D*1\\D*(?:5\\D*){6}0\\D*1\\D*2\\D*3|(?!\\+)\\D*(?:1\\D*)?(?:5\\D*){6}0\\D*1\\D*2\\D*3|3c4d5e6f-0000-4000-8000-00000000c001)\\s*$", "optional": true },
         { "path": "email", "op": "equals", "value": "casey.placeholder@example.com", "optional": true },
         { "path": "name", "op": "absent" },
         { "path": "phone", "op": "absent" },
@@ -9125,7 +9141,7 @@
       "when": [
         { "path": "confirm", "op": "equals", "value": false, "optional": true },
         { "path": "draft_id", "op": "absent" },
-        { "path": "identifier", "op": "matches", "value": "^ *(?:\\+?1[ .-]*)?(?:\\(555\\)|555)[ .-]*555[ .-]*0123 *$" },
+        { "path": "identifier", "op": "matches", "value": "^\\s*(?:\\+\\D*1\\D*(?:5\\D*){6}0\\D*1\\D*2\\D*3|(?!\\+)\\D*(?:1\\D*)?(?:5\\D*){6}0\\D*1\\D*2\\D*3)\\s*$" },
         { "path": "email", "op": "equals", "value": "casey.placeholder@example.com" },
         { "path": "name", "op": "absent" },
         { "path": "phone", "op": "absent" },
@@ -9408,7 +9424,7 @@
     {
       "tool": "ops_customer_360",
       "when": [
-        { "path": "phone", "op": "matches", "value": "^ *(?:\\+?1[ .-]*)?(?:\\(555\\)|555)[ .-]*555[ .-]*0166 *$" },
+        { "path": "phone", "op": "matches", "value": "^\\s*(?:\\+\\D*1\\D*(?:5\\D*){6}0\\D*1\\D*6\\D*6|(?!\\+)\\D*(?:1\\D*)?(?:5\\D*){6}0\\D*1\\D*6\\D*6)\\s*$" },
         { "path": "message_limit", "op": "equals", "value": 0 }
       ],
       "result": {
@@ -9443,7 +9459,7 @@
     {
       "tool": "ops_customer_360",
       "when": [
-        { "path": "phone", "op": "matches", "value": "^ *(?:\\+?1[ .-]*)?(?:\\(555\\)|555)[ .-]*555[ .-]*0166 *$" }
+        { "path": "phone", "op": "matches", "value": "^\\s*(?:\\+\\D*1\\D*(?:5\\D*){6}0\\D*1\\D*6\\D*6|(?!\\+)\\D*(?:1\\D*)?(?:5\\D*){6}0\\D*1\\D*6\\D*6)\\s*$" }
       ],
       "result": {
         "lookup": { "phone": "+15555550166", "email": null },

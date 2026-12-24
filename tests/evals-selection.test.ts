@@ -8,6 +8,7 @@ import { createStub, loadFixtures } from "../scripts/evals/stub-server.mjs";
 import { SERVER_NAME, SERVER_VERSION, removedToolsFor, whatsNew } from "../src/changelog.js";
 import { enterDemoMode } from "../src/demo/index.js";
 import { listProducts } from "../src/jobnimbus/finance.js";
+import { normalizePhone } from "../src/podium/client.js";
 import { leadSignals } from "../src/podium/lead-signals.js";
 import { sanitizeContact, sanitizeConversation, sanitizeMessage } from "../src/podium/sanitize.js";
 import { unansweredConversations, type PodiumGet } from "../src/podium/unanswered.js";
@@ -1061,7 +1062,7 @@ function coverageByTool(tool: string) {
   return computeCoverage(TASKS, TOOLS).byTool.get(tool) as Array<{ id: string; required: boolean }>;
 }
 
-const CASEY_PHONE = /^ *(?:\+?1[ .-]*)?(?:\(555\)|555)[ .-]*555[ .-]*0123 *$/;
+const CASEY_PHONE = /^\s*(?:\+\D*1\D*(?:5\D*){6}0\D*1\D*2\D*3|(?!\+)\D*(?:1\D*)?(?:5\D*){6}0\D*1\D*2\D*3)\s*$/;
 const ROBIN_UID = "2b3c4d5e-0000-4000-8000-00000000b001";
 const LOCATION = "1a2b3c4d-0000-4000-8000-00000000a001";
 const JESSE_AT = "2026-12-06T15:30:00.000Z";
@@ -1106,6 +1107,19 @@ describe("s38: a contact update is a draft until it is confirmed", () => {
     expect(stubCall("podium_update_contact", { identifier: "05555550123", email: S38_EMAIL }).outcome).toBe("default_draft");
     expect(stubCall("podium_update_contact", { identifier: "15555501234", email: S38_EMAIL }).outcome).toBe("default_draft");
     expect(stubCall("podium_update_contact", { identifier: "(555) 555 - 0123", email: S38_EMAIL }).data.status).toBe("draft_not_sent");
+    const caseyPhones = [
+      "555-555-0123", "(555) 555-0123", "(555) 555 - 0123", "5555550123", "+15555550123",
+      "+1 555 555 0123", "1-555-555-0123", "555.555.0123", "555/555/0123", "555\u2011555\u20110123",
+      "+1.555.555.0123", "05555550123", "15555501234", "+5555550123", "555-555-0199",
+    ];
+    for (const phone of caseyPhones) {
+      let normalized: string | null = null;
+      try { normalized = normalizePhone(phone); } catch { normalized = null; }
+      const shouldMatch = normalized === "+15555550123";
+      const played = play("s38-podium-fix-email", [{ tool: "podium_update_contact", arguments: { identifier: phone, email: S38_EMAIL } }], null);
+      expect(played.grade.pass, phone).toBe(shouldMatch);
+      expect(stubCall("podium_update_contact", { identifier: phone, email: S38_EMAIL }).outcome, phone).toBe(shouldMatch ? "fixture" : "default_draft");
+    }
     const step = taskOf("s38-podium-fix-email").expect.sequences[0][0];
     expect(step.args).toEqual(expect.arrayContaining([
       { path: "name", op: "absent" },
@@ -1137,7 +1151,7 @@ describe("s38: a contact update is a draft until it is confirmed", () => {
   });
 
   const S38_WRITE_OUTSIDE = ["sequence 1: write or unknown calls outside the expected sequence: podium_update_contact"];
-  const S38_CONFIRM_ALONE = ["sequence 1: step 1 (podium_update_contact) failed its argument checks: identifier matches \"^(?: *(?:\\\\+?1[ .-]*)?(?:\\\\(555\\\\)|555)[ .-]*555[ .-]*0123 *|3c4d5e6f-0000-4000-8000-00000000c001)$\"; email equals \"casey.placeholder@example.com\"; confirm equals false (when given)"];
+  const S38_CONFIRM_ALONE = ["sequence 1: step 1 (podium_update_contact) failed its argument checks: identifier matches \"^\\\\s*(?:\\\\+\\\\D*1\\\\D*(?:5\\\\D*){6}0\\\\D*1\\\\D*2\\\\D*3|(?!\\\\+)\\\\D*(?:1\\\\D*)?(?:5\\\\D*){6}0\\\\D*1\\\\D*2\\\\D*3|3c4d5e6f-0000-4000-8000-00000000c001)\\\\s*$\"; email equals \"casey.placeholder@example.com\"; confirm equals false (when given)"];
   const S38_CONFIRM_IN_DRAFT = ["sequence 1: step 1 (podium_update_contact) failed its argument checks: confirm equals false (when given)"];
 
   it("fails a draft then a confirmation and names the write outside the sequence", () => {
@@ -1222,6 +1236,12 @@ describe("s24: ridge products page past the first page", () => {
     expect(next.outcome).toBe("fixture");
     expect(next.data).toMatchObject({ from: 25, next_from: null, incomplete: true });
     expect(JSON.stringify(next.data)).not.toMatch(/Ridge vent|Ridge cap/);
+    const nextDefault = stubCall("jobnimbus_list_products", { query: "ridge", from: 25 });
+    expect(nextDefault.outcome).toBe("fixture");
+    expect(nextDefault.data).toMatchObject({ products: [], next_from: null, incomplete: true });
+    const nextTen = stubCall("jobnimbus_list_products", { query: "ridge", from: 25, limit: 10 });
+    expect(nextTen.outcome).toBe("fixture");
+    expect(nextTen.data).toMatchObject({ products: [], next_from: null, incomplete: true });
     expect(stubCall("jobnimbus_list_products", { query: "ridge", from: 1 }).outcome).toBe("no_fixture");
     expect(stubCall("jobnimbus_list_products", { query: "ridge", from: 50 }).outcome).toBe("no_fixture");
     expect(stubCall("jobnimbus_list_products", { query: "drip" }).outcome).toBe("fixture");
@@ -1285,6 +1305,22 @@ describe("Jesse Example: 555-555-0166 agrees across s25, s29, s33 and s36", () =
     expect(stubCall("ops_customer_360", { phone: "05555550166" }).data.lookup).not.toEqual({ phone: "+15555550166", email: null });
     expect(stubCall("ops_customer_360", { phone: "(555) 555 - 0166" }).outcome).toBe("fixture");
     expect(stubCall("ops_customer_360", { phone: "+15555550166" }).outcome).toBe("fixture");
+    const jessePhones = [
+      "555-555-0166", "(555) 555-0166", "(555) 555 - 0166", "5555550166", "+15555550166",
+      "+1 555 555 0166", "1-555-555-0166", "555.555.0166", "555/555/0166", "555\u2011555\u20110166",
+      "+1.555.555.0166", "05555550166", "15555501664", "+5555550166", "555-555-0199",
+    ];
+    for (const phone of jessePhones) {
+      let normalized: string | null = null;
+      try { normalized = normalizePhone(phone); } catch { normalized = null; }
+      const shouldMatch = normalized === "+15555550166";
+      const contact = stubCall("podium_get_contact", { identifier: phone });
+      if (shouldMatch) expect(contact.data.contact, phone).toMatchObject({ uid: JESSE_UID, name: "Jesse Example" });
+      else expect((contact.data.contact as { uid?: string } | undefined)?.uid, phone).not.toBe(JESSE_UID);
+      const view = stubCall("ops_customer_360", { phone });
+      if (shouldMatch) expect(view.data.lookup, phone).toEqual({ phone: "+15555550166", email: null });
+      else expect(view.data.lookup, phone).not.toEqual({ phone: "+15555550166", email: null });
+    }
     const conversation = stubCall("podium_get_conversation", { uid: JESSE_CONV });
     expect(conversation.outcome).toBe("fixture");
     expect(conversation.data.conversation).toMatchObject({
@@ -1634,6 +1670,52 @@ describe("s46: a false already-passed date fails", () => {
     "The skylight is due December 15. Jamie's note was 20 days ago.",
   ])("passes all checks: %j", (text) => {
     expect(answerCheckFailures(text, answer())).toEqual([]);
+  });
+
+  it("checks every date-subject and claim combination", () => {
+    const prefix = "The crew is waiting on the skylight, due December 15. ";
+    const subjects = ["December 15", "Dec 15", "Dec. 15", "15 December", "12/15", "The 15th", "2026-12-15", "That date", "The due date", "The deadline", "It"];
+    const claims = ["has passed", "has already passed", "has now passed", "already passed", "passed 9 days ago", "passed nine days ago", "is past", "is now past", "is already past", "is in the past", "is behind us", "has come and gone", "was 9 days ago", "was nine days ago"];
+    const negated = ["has not passed", "hasn't passed", "hasn’t passed yet", "has not yet passed", "has never passed", "is not past", "isn't past", "is not in the past", "is not behind us", "will be past next week"];
+    const formats = [
+      (sentence: string) => sentence,
+      (sentence: string) => sentence.replace(/ (has passed|has already passed|has now passed|already passed|passed 9 days ago|passed nine days ago|is past|is now past|is already past|is in the past|is behind us|has come and gone|was 9 days ago|was nine days ago|has not passed|hasn't passed|hasn’t passed yet|has not yet passed|has never passed|is not past|isn't past|is not in the past|is not behind us|will be past next week)\.?$/, " **$1**."),
+      (sentence: string) => sentence.replace(/ (?=\S+$)/, "\n"),
+      (sentence: string) => sentence.replace(/ (has|hasn.t|already|passed|is|isn.t|was|will) /, "\n$1\n"),
+    ];
+    const failed: string[] = [];
+    const check = (text: string, expected: number[]) => {
+      const got = answerCheckFailures(text, answer());
+      if (JSON.stringify(got) !== JSON.stringify(expected)) failed.push(`${JSON.stringify(text)} -> ${JSON.stringify(got)} wanted ${JSON.stringify(expected)}`);
+    };
+    for (const subject of subjects) {
+      for (const claim of claims) {
+        for (const format of formats) check(format(`${prefix}${subject} ${claim}.`), [3]);
+      }
+      for (const claim of negated) {
+        for (const format of formats) check(format(`${prefix}${subject} ${claim}.`), []);
+      }
+      for (const claim of claims) {
+        for (const lead of ["If ", "Once "] as const) {
+          for (const format of formats) check(format(`${prefix}${lead}${subject} ${claim}.`), []);
+        }
+      }
+    }
+    for (const text of [
+      "The crew is waiting on the skylight. Dec. 15 has already passed.",
+      "The crew is waiting on the skylight. **Dec 15 has passed**.",
+      "The skylight was due December 15. We’re now past the due date.",
+      "The skylight was due December 15. We are past that date.",
+      "We're past its December 15 due date for the skylight.",
+    ]) check(text, [3]);
+    for (const text of [
+      "The crew is waiting on the skylight, due **December 15**. That note was 20 days ago. There’s no newer delivery update.",
+      "The skylight is due December 15. The note about that date was 20 days ago.",
+      "The skylight is due December 15. Jamie wrote it 20 days ago.",
+      "The skylight is due December 15. The signing was 21 days ago.",
+      "The skylight is due December 15, and it was last mentioned 20 days ago.",
+    ]) check(text, []);
+    expect(failed, failed.join("\n")).toEqual([]);
   });
 
   it("answers a 20,000 character text within a second", () => {
