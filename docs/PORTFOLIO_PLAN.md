@@ -32,6 +32,7 @@ acceptance check still applies.
 | 17 | Make the drafts and the reports agree | PR 16 is merged | Merged |
 | 18 | Find a job by its full address | PR 17 is merged | Merged |
 | 19 | Private notes and addresses written another way | PR 18 is merged | Merged |
+| 20 | Start the remote Worker and protect the end of a long note | PR 19 is merged | In progress |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
@@ -565,6 +566,33 @@ Duplicate jobs:
 **Done when** no note path shows a note with a true or malformed mark and each says how many it
 left out, a page of only private notes leads to the next one, and a draft for another
 spelling of an active job's street lists that job, while another number or street does not.
+
+### PR 20. Start the remote Worker and protect the end of a long note
+
+Two findings from a check of the merged plan, reproduced offline at `46fb8d1`.
+
+Remote Worker:
+
+- **Start in** `src/remote/worker.ts`. It exports a number for a test, and the Workers
+  runtime accepts only handlers, functions and classes from the entry module, so
+  `pnpm worker:dev` fails. The Workers tests and `worker:check` never start it as the entry.
+- **Direction.** Move the number to its own module. Add a check to `verify` that starts the
+  Worker with `wrangler dev`, fictional bindings and temporary state, then makes two requests.
+
+Long notes:
+
+- **Start in** `updateNote` in `src/jobnimbus/client.ts`. Job context shows 2,000 characters
+  of a note and recent activity shows 200, but an update replaces the whole text, so an
+  edit made from the shown part deletes the rest.
+- **Direction.** When a note is longer than 200 characters and the new text lacks its
+  ending, refuse before writing, unless the caller also sends the current ending. The error
+  names `jobnimbus_list_job_notes` and shows no note text.
+- **Keep** the other checks, the read-back and the audit record. An edit that keeps the
+  ending needs no extra input.
+
+**Done when** the startup check fails on the old entry module and passes on the new one, an
+edit made from cut text sends nothing, and an edit that keeps the ending or proves that it
+was read is saved.
 
 ### P08. Evaluate the assistant's choices
 
