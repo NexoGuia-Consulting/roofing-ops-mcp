@@ -323,8 +323,8 @@ async function newNotes(ctx: Ctx) {
   });
   const warnings = scanWarnings(result, "notes", limitOf("new_notes", ctx));
   if (privateCount > 0) warnings.push(`${privateCount} private note(s) were left out.`);
-  // JobNimbus's count includes hidden notes, so a partial scan cannot report it.
-  const total = result.complete ? items.length : privateCount > 0 ? null : result.total;
+  // JobNimbus's count includes private notes, so a partial scan has no total.
+  const total = result.complete ? items.length : null;
   return finish(items, total, result.complete, ctx.limit, warnings, { by_author: countTop(items.map((i) => i.author)) });
 }
 
