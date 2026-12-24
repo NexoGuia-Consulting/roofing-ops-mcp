@@ -11,9 +11,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gradeResults } from "./grade.mjs";
+import { gradeResults, reportedModelsOf } from "./grade.mjs";
+import { SUMMARY_FORMAT, validateSummary } from "./summary-schema.mjs";
 
-export const SUMMARY_FORMAT = "ops-eval-summary/1";
+export { SUMMARY_FORMAT };
 
 /** Median of numbers (null values left out); null when none. */
 export function median(values) {
@@ -25,6 +26,19 @@ export function median(values) {
 
 const sum = (values) => values.reduce((total, value) => total + (typeof value === "number" ? value : 0), 0);
 const round = (value, digits = 2) => (value === null ? null : Math.round(value * 10 ** digits) / 10 ** digits);
+
+/** Refuses mixed or missing reported models. An errored run may lack one. */
+function assertReportedModels(files) {
+  const reported = [];
+  for (const { results, file } of files) {
+    const found = reportedModelsOf(results);
+    if (found.missing > 0) throw new Error(`${file}: a run without an error has no reported model`);
+    if (found.models.length > 1) throw new Error(`${file}: different reported models within one file`);
+    reported.push(...found.models);
+  }
+  if (new Set(reported).size > 1) throw new Error("the files have different reported models");
+  return reported[0] ?? null;
+}
 
 /** One results file (graded or not) as a round summary. */
 export function summarizeRound(raw, file) {
@@ -47,7 +61,6 @@ export function summarizeRound(raw, file) {
   });
   const runs = results.runs;
   return {
-    file,
     started_at: results.started_at,
     finished_at: results.finished_at,
     runs: runs.length,
@@ -73,16 +86,16 @@ export function summarize(files) {
       throw new Error(`${file} was not run with the same model, effort and catalog as the first file`);
     }
   }
+  const modelReported = assertReportedModels(files);
   const rounds = files.map(({ results, file }) => summarizeRound(results, file));
-  return {
+  const summary = {
     format: SUMMARY_FORMAT,
     model: first.model,
-    model_reported: first.runs.find((run) => run.checks?.model_reported)?.checks.model_reported ?? null,
+    model_reported: modelReported,
     effort: first.harness?.effort ?? null,
     claude_version: first.harness?.claude_version ?? null,
     system_prompt_sha256: first.harness?.system_prompt_sha256 ?? null,
     today: first.today,
-    task_file: first.task_file ? first.task_file.split(/[\\/]/).slice(-2).join("/") : null,
     runs_per_task: first.runs_per_task,
     catalog: {
       commit: first.catalog?.commit ?? null,
@@ -95,6 +108,8 @@ export function summarize(files) {
     rounds,
     ...(rounds.length >= 2 ? { repeat_difference_in_passes: rounds[1].passes - rounds[0].passes } : {}),
   };
+  validateSummary(summary);
+  return summary;
 }
 
 async function main(argv) {
@@ -104,9 +119,9 @@ async function main(argv) {
   const text = `${JSON.stringify(summary, null, 2)}\n`;
   if (outIndex >= 0) writeFileSync(resolve(argv[outIndex + 1]), text);
   else process.stdout.write(text);
-  for (const round of summary.rounds) {
-    console.error(`eval summary: ${round.file}: ${round.passes} of ${round.runs} runs pass, ${round.errors} errors, ${round.param_errors} parameter errors`);
-  }
+  summary.rounds.forEach((round, index) => {
+    console.error(`eval summary: round ${index + 1}: ${round.passes} of ${round.runs} runs pass, ${round.errors} errors, ${round.param_errors} parameter errors`);
+  });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

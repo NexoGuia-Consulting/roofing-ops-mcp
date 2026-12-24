@@ -1,7 +1,8 @@
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { profileOf } from "../scripts/evals/catalog.mjs";
 import { EVAL_ENV, TOOL_PREFIX, claudeArgs, claudeEnv, claudeRunner, defaultSystemPrompt, extractRun, officeToday, resolveToday, runTasks } from "../scripts/evals/run.mjs";
 import { createStub } from "../scripts/evals/stub-server.mjs";
@@ -15,6 +16,23 @@ const TASKS = JSON.parse(readFileSync(TASKS_PATH, "utf8"));
 const FIXTURES = JSON.parse(readFileSync(join(ROOT, "evals/examples/fixtures.json"), "utf8"));
 const OPS_PODIUM = profileOf(CATALOG, "ops-podium");
 const ALL_TOOLS = OPS_PODIUM.tools.map((tool) => `${TOOL_PREFIX}${tool.name}`);
+const CATALOG_NAMES = OPS_PODIUM.tools.map((tool) => tool.name);
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
+function completeExtract(overrides: {
+  init?: Record<string, unknown> | null;
+  assistant?: Record<string, unknown> | null;
+  stubLog?: object[];
+  events?: object[];
+} = {}) {
+  const init = overrides.init === null ? null : { type: "system", subtype: "init", tools: ALL_TOOLS, mcp_servers: [{ name: "roofing_ops", status: "connected" }], model: "claude-sonnet-test", ...overrides.init };
+  const assistant = overrides.assistant === null ? null : { type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text: "ok" }], usage: { input_tokens: 41_000 } }, ...overrides.assistant };
+  return {
+    events: overrides.events ?? [init, assistant, { type: "result", is_error: false, usage: {} }].filter(Boolean),
+    stubLog: overrides.stubLog ?? [{ event: "tools/list", tools: CATALOG_NAMES.length, names: CATALOG_NAMES }],
+    catalogTools: CATALOG_NAMES,
+  };
+}
 
 type Use = { name: string; input: Record<string, unknown>; reachesStub?: boolean; clientError?: boolean };
 
@@ -126,7 +144,13 @@ describe("evaluation runner: runs and records", () => {
 
   it("runs each task N times in an empty folder and records calls, outcomes, usage and the grade", async () => {
     const { runner, seen } = fakeClaude({ uses: GOOD_USES });
-    const results = await run(runner);
+    const fixtureCopies: string[] = [];
+    const wrapped = async (input: Parameters<typeof runner>[0]) => {
+      const server = input.mcpConfig.mcpServers.roofing_ops!;
+      fixtureCopies.push(readFileSync(server.args[server.args.indexOf("--fixtures") + 1]!, "utf8"));
+      return runner(input);
+    };
+    const results = await run(wrapped);
     expect(seen).toHaveLength(2);
     expect(seen[0]!.prompt).toBe(TASKS.tasks[0].prompt);
     expect(seen[0]!.env.ENABLE_TOOL_SEARCH).toBe("false");
@@ -135,7 +159,11 @@ describe("evaluation runner: runs and records", () => {
     expect(server.type).toBe("stdio");
     expect(server.command).toBe(process.execPath);
     expect(server.args[0]).toBe(join(ROOT, "scripts/evals/stub-server.mjs"));
-    expect(server.args).toEqual(expect.arrayContaining(["--profile", "ops-podium", "--fixtures", join(ROOT, "evals/examples/fixtures.json")]));
+    expect(server.args).toEqual(expect.arrayContaining(["--profile", "ops-podium"]));
+    const fixturesCopy = server.args[server.args.indexOf("--fixtures") + 1]!;
+    expect(fixturesCopy).not.toBe(join(ROOT, "evals/examples/fixtures.json"));
+    expect(fixturesCopy.endsWith("fixtures.json")).toBe(true);
+    expect(fixtureCopies).toEqual([readFileSync(join(ROOT, "evals/examples/fixtures.json"), "utf8"), readFileSync(join(ROOT, "evals/examples/fixtures.json"), "utf8")]);
     expect(results.catalog.file).toBe(CATALOG_PATH);
     expect(results).toMatchObject({
       format: "ops-eval-results/1",
@@ -247,20 +275,28 @@ describe("evaluation runner: transcript parsing", () => {
   it("ignores subagent messages and lists calls the stub got that the transcript lacks", () => {
     const extracted = extractRun({
       events: [
-        { type: "system", subtype: "init", tools: ALL_TOOLS, mcp_servers: [{ name: "roofing_ops", status: "connected" }] },
+        { type: "system", subtype: "init", tools: ALL_TOOLS, mcp_servers: [{ name: "roofing_ops", status: "connected" }], model: "claude-sonnet-test" },
         { type: "assistant", parent_tool_use_id: "toolu_x", message: { content: [{ type: "tool_use", id: "s1", name: `${TOOL_PREFIX}jobnimbus_get_job`, input: {} }] } },
+        { type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text: "ok" }], usage: { input_tokens: 41_000 } } },
         { type: "result", is_error: false, usage: {} },
       ],
-      stubLog: [{ event: "tools/list", tools: 49 }, { event: "call", tool: "jobnimbus_get_job", arguments: { jnid: "a" }, outcome: "fixture" }],
-      catalogTools: 49,
+      stubLog: [{ event: "tools/list", tools: 49, names: CATALOG_NAMES }, { event: "call", tool: "jobnimbus_get_job", arguments: { jnid: "a" }, outcome: "fixture" }],
+      catalogTools: CATALOG_NAMES,
     });
     expect(extracted.calls).toEqual([{ tool: "jobnimbus_get_job", arguments: { jnid: "a" }, outcome: "fixture", note: "received by the stub, not in the transcript" }]);
     expect(extracted.problems).toEqual([]);
   });
 
   it("reports a disconnected server and a missing result", () => {
-    const extracted = extractRun({ events: [{ type: "system", subtype: "init", tools: [], mcp_servers: [{ name: "roofing_ops", status: "failed" }] }], stubLog: [], catalogTools: 49 });
-    expect(extracted.problems).toEqual(["no result event", "MCP server status failed", "the model was given 0 of the 49 catalog tools"]);
+    const extracted = extractRun({ events: [{ type: "system", subtype: "init", tools: [], mcp_servers: [{ name: "roofing_ops", status: "failed" }] }], stubLog: [], catalogTools: CATALOG_NAMES });
+    expect(extracted.problems).toEqual([
+      "no result event",
+      "MCP server status failed",
+      "the model was given 0 of the 49 catalog tools; missing: " + CATALOG_NAMES.join(", "),
+      "no tools/list entry in the stub log",
+      "no reported model",
+      "no usable first-turn usage",
+    ]);
   });
 });
 
@@ -285,12 +321,12 @@ describe("evaluation runner: edge cases", () => {
 
   it("does not count a call that never reached the stub as a parameter error unless Claude Code said its input was invalid", () => {
     const base = {
-      stubLog: [{ event: "tools/list", tools: 49 }],
-      catalogTools: 49,
+      stubLog: [{ event: "tools/list", tools: 49, names: CATALOG_NAMES }],
+      catalogTools: CATALOG_NAMES,
     };
     const events = (text: string) => [
-      { type: "system", subtype: "init", tools: ALL_TOOLS, mcp_servers: [{ name: "roofing_ops", status: "connected" }] },
-      { type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "tool_use", id: "u1", name: `${TOOL_PREFIX}jobnimbus_get_job`, input: { jnid: "a" } }] } },
+      { type: "system", subtype: "init", tools: ALL_TOOLS, mcp_servers: [{ name: "roofing_ops", status: "connected" }], model: "claude-sonnet-test" },
+      { type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "tool_use", id: "u1", name: `${TOOL_PREFIX}jobnimbus_get_job`, input: { jnid: "a" } }], usage: { input_tokens: 41_000 } } },
       { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "u1", is_error: true, content: [{ type: "text", text }] }] } },
       { type: "result", is_error: false, usage: {} },
     ];
@@ -304,9 +340,13 @@ describe("evaluation runner: edge cases", () => {
 
   it("marks the run as an error when the stub logged an internal error", () => {
     const extracted = extractRun({
-      events: [{ type: "system", subtype: "init", tools: ALL_TOOLS, mcp_servers: [{ name: "roofing_ops", status: "connected" }] }, { type: "result", is_error: false, usage: {} }],
-      stubLog: [{ event: "tools/list", tools: 49 }, { event: "stub_error", message: "boom" }],
-      catalogTools: 49,
+      events: [
+        { type: "system", subtype: "init", tools: ALL_TOOLS, mcp_servers: [{ name: "roofing_ops", status: "connected" }], model: "claude-sonnet-test" },
+        { type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text: "ok" }], usage: { input_tokens: 41_000 } } },
+        { type: "result", is_error: false, usage: {} },
+      ],
+      stubLog: [{ event: "tools/list", tools: 49, names: CATALOG_NAMES }, { event: "stub_error", message: "boom" }],
+      catalogTools: CATALOG_NAMES,
     });
     expect(extracted.problems).toContain("the stub failed on 1 request(s): boom");
   });
@@ -343,5 +383,157 @@ describe("evaluation runner: edge cases", () => {
   it("records each task's fixture file hash, so compare can tell changed fixtures apart", async () => {
     const results = await run(fakeClaude({ uses: GOOD_USES }).runner, { runs: 1 });
     expect(results.tasks[0].fixtures_sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("evaluation runner: tool names and missing telemetry", () => {
+  it("accepts a complete run whose init list and stub log name the catalog tools", () => {
+    expect(extractRun(completeExtract()).problems).toEqual([]);
+  });
+
+  it("marks a swapped tool as an error even when the count is unchanged", () => {
+    const swapped = [...ALL_TOOLS];
+    swapped[0] = `${TOOL_PREFIX}jobnimbus_not_a_catalog_tool`;
+    const extracted = extractRun(completeExtract({ init: { tools: swapped } }));
+    expect(extracted.problems.join(" ")).toMatch(/the model was given 49 tools that are not the 49 catalog tools/);
+    expect(extracted.problems.join(" ")).toMatch(/missing:.*jobnimbus_/);
+    expect(extracted.problems.join(" ")).toMatch(/unexpected:.*jobnimbus_not_a_catalog_tool/);
+  });
+
+  it("names a missing catalog tool, an extra one and a duplicate", () => {
+    const missing = extractRun(completeExtract({ init: { tools: ALL_TOOLS.slice(1) } }));
+    expect(missing.problems.join(" ")).toMatch(/given 48 of the 49 catalog tools/);
+    expect(missing.problems.join(" ")).toContain(`missing: ${CATALOG_NAMES[0]}`);
+
+    const extra = extractRun(completeExtract({ init: { tools: [...ALL_TOOLS, `${TOOL_PREFIX}jobnimbus_extra_tool`] } }));
+    expect(extra.problems.join(" ")).toMatch(/unexpected:.*jobnimbus_extra_tool/);
+
+    const duplicateInit = extractRun(completeExtract({ init: { tools: [...ALL_TOOLS, ALL_TOOLS[0]] } }));
+    expect(duplicateInit.problems.join(" ")).toContain(`duplicate: ${CATALOG_NAMES[0]}`);
+
+    const duplicateNames = [...CATALOG_NAMES, CATALOG_NAMES[0]];
+    const duplicateStub = extractRun(completeExtract({
+      stubLog: [{ event: "tools/list", tools: duplicateNames.length, names: duplicateNames }],
+    }));
+    expect(duplicateStub.problems.join(" ")).toContain(`duplicate: ${CATALOG_NAMES[0]}`);
+  });
+
+  it("marks a stub tools/list whose names were swapped, even when the count matches", () => {
+    const swapped = [...CATALOG_NAMES];
+    swapped[0] = "jobnimbus_not_a_catalog_tool";
+    const extracted = extractRun(completeExtract({
+      stubLog: [{ event: "tools/list", tools: swapped.length, names: swapped }],
+    }));
+    expect(extracted.problems.join(" ")).toMatch(/the stub served 49 tools that are not the 49 catalog tools/);
+    expect(extracted.problems.join(" ")).toMatch(/missing:/);
+    expect(extracted.problems.join(" ")).toMatch(/unexpected:.*jobnimbus_not_a_catalog_tool/);
+  });
+
+  it.each([
+    ["no init event", { init: null }, /no init event/],
+    ["no status for the evaluation server", { init: { mcp_servers: [] } }, /no status for the evaluation server/],
+    ["no tool list in the init event", { init: { tools: undefined } }, /no tool list in the init event/],
+    ["no tools/list entry in the stub log", { stubLog: [] }, /no tools\/list entry/],
+    ["a tools/list entry without names", { stubLog: [{ event: "tools/list", tools: 49 }] }, /tools\/list entry without names/],
+    ["no reported model", { init: { model: undefined } }, /no reported model/],
+    ["an empty reported model", { init: { model: "" } }, /no reported model/],
+    ["no assistant message", { assistant: null }, /no usable first-turn usage/],
+    ["an assistant message without usage", { assistant: { message: { content: [{ type: "text", text: "ok" }] } } }, /no usable first-turn usage/],
+    ["usage without numeric input_tokens", { assistant: { message: { content: [{ type: "text", text: "ok" }], usage: { output_tokens: 4 } } } }, /no usable first-turn usage/],
+  ])("treats missing telemetry as an error: %s", (_label, overrides, message) => {
+    expect(extractRun(completeExtract(overrides)).problems.join(" ")).toMatch(message);
+  });
+});
+
+describe("evaluation runner: fixtures copied per run", () => {
+  it("serves every run the fixture content validated at the start, even if the file is edited between runs", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "ops-eval-fixture-swap-"));
+    const fixturesPath = join(scratch, "fixtures.json");
+    const original = readFileSync(join(ROOT, "evals/examples/fixtures.json"), "utf8");
+    writeFileSync(fixturesPath, original);
+    writeFileSync(join(scratch, "tasks.json"), JSON.stringify({ ...TASKS, fixtures: "fixtures.json" }));
+    const served: string[] = [];
+    const { runner } = fakeClaude({ uses: GOOD_USES });
+    const wrapped = async (input: Parameters<typeof runner>[0]) => {
+      const server = input.mcpConfig.mcpServers.roofing_ops!;
+      const copy = server.args[server.args.indexOf("--fixtures") + 1]!;
+      served.push(readFileSync(copy, "utf8"));
+      writeFileSync(fixturesPath, JSON.stringify({ format: "ops-eval-fixtures/1", responses: [] }));
+      return runner(input);
+    };
+    const results = await run(wrapped, { tasksFile: { ...TASKS, fixtures: "fixtures.json" }, tasksPath: join(scratch, "tasks.json"), runs: 2 });
+    expect(served).toEqual([original, original]);
+    expect(results.tasks[0].fixtures_sha256).toBe(sha256(original));
+    rmSync(scratch, { recursive: true, force: true });
+  });
+});
+
+describe("evaluation runner: prompt delivery", () => {
+  it("keeps the exit code and stderr when the child exits before a large prompt is written", async () => {
+    const prompt = "x".repeat(5 * 1024 * 1024);
+    const output = await claudeRunner(process.execPath)({
+      prompt,
+      cwd: dir,
+      args: ["-e", "process.stderr.write('child-stderr-kept'); process.exit(3)"],
+      env: process.env,
+      timeoutMs: 15_000,
+    });
+    expect(output.exitCode).toBe(3);
+    expect(output.stderr).toContain("child-stderr-kept");
+    expect(output.promptDelivered).toBe(false);
+  });
+
+  it("reports that the prompt was not delivered when the child closes stdin and exits 0", async () => {
+    const prompt = "x".repeat(5 * 1024 * 1024);
+    const output = await claudeRunner(process.execPath)({
+      prompt,
+      cwd: dir,
+      args: ["-e", "require('fs').closeSync(0); process.exit(0)"],
+      env: process.env,
+      timeoutMs: 15_000,
+    });
+    expect(output.exitCode).toBe(0);
+    expect(output.promptDelivered).toBe(false);
+  });
+
+  it("adds a prompt problem after the exit code when the prompt was not fully delivered", async () => {
+    const { runner } = fakeClaude({ uses: GOOD_USES, exitCode: 3 });
+    const wrapped = async (input: Parameters<typeof runner>[0]) => ({ ...(await runner(input)), promptDelivered: false });
+    const results = await run(wrapped, { runs: 1 });
+    expect(results.runs[0].error).toMatch(/claude exited with code 3/);
+    expect(results.runs[0].error).toMatch(/prompt was not fully delivered/);
+    expect(results.runs[0].error.indexOf("exited with code 3")).toBeLessThan(results.runs[0].error.indexOf("prompt was not fully delivered"));
+    expect(results.runs[0].grade).toMatchObject({ pass: false, status: "error" });
+  });
+
+  it("does not count a run as good when the prompt was not delivered even if the child exited 0", async () => {
+    const { runner } = fakeClaude({ uses: GOOD_USES, exitCode: 0 });
+    const wrapped = async (input: Parameters<typeof runner>[0]) => ({ ...(await runner(input)), promptDelivered: false });
+    const results = await run(wrapped, { runs: 1 });
+    expect(results.runs[0].error).toMatch(/prompt was not fully delivered/);
+    expect(results.runs[0].grade).toMatchObject({ pass: false, status: "error" });
+  });
+});
+
+describe("evaluation runner: business profile", () => {
+  it("keeps the current profile's system prompt byte for byte", () => {
+    expect(defaultSystemPrompt("2026-12-08")).toBe(
+      "You are Claude, an assistant for the staff of Summit Roofing Co., a roofing contractor. You can use the company's tools connected to this conversation to read and update its JobNimbus and Podium records. Today is 2026-12-08 (America/New_York).",
+    );
+  });
+
+  it("follows a mocked company name and time zone", async () => {
+    vi.resetModules();
+    vi.doMock("../src/business/profile.ts", () => ({
+      COMPANY: { name: "Example Roofing LLC", serverDisplayName: "Example Roofing", adminContact: "the Example Roofing administrator" },
+      OFFICE_TIME_ZONE: "Pacific/Honolulu",
+    }));
+    const mocked = await import("../scripts/evals/run.mjs");
+    expect(mocked.defaultSystemPrompt("2026-12-08")).toBe(
+      "You are Claude, an assistant for the staff of Example Roofing LLC, a roofing contractor. You can use the company's tools connected to this conversation to read and update its JobNimbus and Podium records. Today is 2026-12-08 (Pacific/Honolulu).",
+    );
+    expect(mocked.officeToday(new Date("2026-12-09T08:00:00Z"))).toBe("2026-12-08");
+    vi.doUnmock("../src/business/profile.ts");
+    vi.resetModules();
   });
 });
