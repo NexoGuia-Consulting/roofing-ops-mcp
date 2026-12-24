@@ -107,6 +107,48 @@ describe("verified note updates", () => {
     const sent = new Counting(config, vi.fn<typeof fetch>().mockResolvedValueOnce(res(note)).mockResolvedValueOnce(res({})).mockResolvedValueOnce(res({ ...note, note: "After" })));
     await sent.updateNote({ jnid: "note-1", note: "After" }); expect(sent.puts).toEqual([["note-1", "After"]]);
   });
+  it("refuses an edit made from the first 2,000 characters of a long note and sends no PUT", async () => {
+    const stored = `${"Ridge cap was checked on the north slope. ".repeat(60)}Call the office before the crew leaves the site.`;
+    expect(stored.length).toBeGreaterThan(2_000);
+    const cut = stored.slice(0, 2_000);
+    const mock = vi.fn<typeof fetch>().mockResolvedValue(res({ ...note, note: stored }));
+    const error = await new JobNimbusClient(config, mock).updateNote({ jnid: "note-1", note: cut }).catch((e: unknown) => e);
+    expect(mock.mock.calls.map((call) => call[1]?.method)).toEqual(["GET"]);
+    const message = safeJobNimbusErrorMessage(error);
+    expect(message).toContain("lacks the end of the current note");
+    expect(message).toContain("No write was sent");
+    expect(message).toContain("jobnimbus_list_job_notes");
+    expect(message).toContain("current_ending");
+    expect(message).not.toContain(stored);
+    expect(message).not.toContain(cut);
+    expect(message).not.toContain("Ridge cap");
+    expect(message).not.toContain("crew leaves");
+  });
+  it("saves an edit that keeps the ending of a long note", async () => {
+    const stored = `${"Ridge cap was checked on the north slope. ".repeat(60)}Call the office before the crew leaves the site.`;
+    const edited = `Corrected opening. ${stored.slice(40)}`;
+    expect(edited.endsWith(stored.slice(-40))).toBe(true);
+    const mock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(res({ ...note, note: stored }))
+      .mockResolvedValueOnce(res({}))
+      .mockResolvedValueOnce(res({ ...note, note: edited }));
+    expect(await new JobNimbusClient(config, mock).updateNote({ jnid: "note-1", note: edited })).toMatchObject({ note: edited });
+    expect(mock.mock.calls.map((call) => call[1]?.method)).toEqual(["GET", "PUT", "GET"]);
+    expect(JSON.parse(String(mock.mock.calls[1]?.[1]?.body))).toEqual({ note: edited });
+  });
+  it("saves a deliberate change of the ending when current_ending matches", async () => {
+    const stored = `${"Ridge cap was checked on the north slope. ".repeat(60)}Call the office before the crew leaves the site.`;
+    const edited = `${stored.slice(0, -40)}Leave the gate unlocked for the crew.`;
+    const mock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(res({ ...note, note: stored }))
+      .mockResolvedValueOnce(res({}))
+      .mockResolvedValueOnce(res({ ...note, note: edited }));
+    expect(await new JobNimbusClient(config, mock).updateNote({
+      jnid: "note-1", note: edited, currentEnding: stored.slice(-48),
+    })).toMatchObject({ note: edited });
+    expect(mock.mock.calls.map((call) => call[1]?.method)).toEqual(["GET", "PUT", "GET"]);
+    expect(JSON.parse(String(mock.mock.calls[1]?.[1]?.body))).toEqual({ note: edited });
+  });
 });
 it("marks a network-failed write unconfirmed without retry", async () => {
   const mock = vi.fn<typeof fetch>().mockRejectedValue(new Error("private transport data"));

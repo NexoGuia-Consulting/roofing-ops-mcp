@@ -451,7 +451,7 @@ On the `ops` and `admin` profiles. "Draft" marks the writes that need a
 | `jobnimbus_update_task` | | Changes only the fields given. `owner_ids` and `description` replace the old value. |
 | `jobnimbus_deactivate_task` | | Soft-deletes a task. The only tool that removes anything. |
 | `jobnimbus_create_note` | | Adds a note to a job or contact. `@FirstLast` in the text is how JobNimbus marks a mention. |
-| `jobnimbus_update_note` | | Replaces the text of a note that JobNimbus marks as editable, then reads it back. |
+| `jobnimbus_update_note` | | Replaces the text of a note that JobNimbus marks as editable, then reads it back. A note longer than 200 characters is refused unless the new text keeps its ending, or `current_ending` copies that ending from `jobnimbus_list_job_notes`. |
 | `jobnimbus_update_job_status` | | Moves a job to an active status of its own workflow. |
 | `jobnimbus_create_contact` | yes | Creates a contact, after a duplicate check by phone, email and name. See [names](#how-to-read-an-answer) when the settings cannot be read. |
 | `jobnimbus_create_job` | yes | Creates a job for an existing contact, after a check for active jobs at the same address. Rd and Road, or N and North, count as the same street. See [names](#how-to-read-an-answer) when the settings cannot be read. |
