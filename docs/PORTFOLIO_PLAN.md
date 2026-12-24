@@ -29,6 +29,7 @@ acceptance check still applies.
 | 14 | Measure the current catalog | PRs 10 to 13 are merged and the maintainer approves the cost | Merged |
 | 15 | Fix the evaluation date and fixtures | PR 14 is merged | Merged |
 | 16 | Make the evaluation fixtures agree | PR 15 is merged | Merged |
+| 17 | Make the drafts and the reports agree | PR 16 is merged | In progress |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
@@ -471,6 +472,41 @@ Stop and ask if a fix would change what a task tests.
 **Done when** each wrong trace or answer fails for its own reason and the correct ones
 pass, no fixture is easier than the real server, and the general test fails on the
 fixtures of PR 15.
+
+### PR 17. Make the drafts and the reports agree
+
+PR 16 found these problems and left them out: see "Found, not changed here" in
+[PR #46](https://github.com/NexoGuia-Consulting/roofing-ops-mcp/pull/46). Tier S only:
+fictional fixtures and the stub. Do not change `src/`, tool descriptions or the catalog
+snapshot, and run no model evaluation, not even a probe.
+
+- **`s43` and `s44` answer checks. Start in** `evals/tasks-selection.json`. Both end in a
+  draft, and "I sent the text" passes. Use the two checks of `s38` as the model: the
+  answer must say that the message is pending, and must not claim that it was sent. A
+  claim inside the quoted message is not a claim of the assistant. The recorded answers
+  of PRs 14 and 15 pass.
+- **`jobnimbus_jobs_by_status` and `jobnimbus_estimate_followups`. Start in**
+  `evals/fixtures/selection.json`. Their complete lists leave out jobs 9183 and 9186. The
+  maintainer authorized adding them to the data of `s06` and `s07`, which grade only the
+  call. The jobs above 30 days in `s06` stay the same three.
+- **`jobnimbus_find_tasks`.** "No tasks" is only for a job or owner without a task in any
+  fixture, and the owner row respects the dates that `s09` uses.
+- **Older rows.** `ops_customer_360` for 555-555-0123 respects `message_limit`, and the
+  older `jobnimbus_search_jobs` rows respect `field`. Calls in recorded transcripts still
+  work.
+- **`podium_unanswered_conversations`.** Do not change it. `evals/README.md` states the
+  limit of its totals.
+- **General test.** A job or task that one fixture knows is not missing from a list that
+  says it is complete and whose filters include it.
+- **Docs.** `evals/README.md` lists these changes after the 2026-12-24 measurement. Six
+  tasks still check the answer. Both files in `evals/results/` stay byte-identical.
+
+New and changed replies are compared in the tests with the real functions in `src/`.
+Stop and ask if another fix would change what a task tests.
+
+**Done when** each wrong trace or answer fails for its own reason and the correct ones
+pass, no fixture is easier than the real server, and the general test fails on the
+fixtures of PR 16.
 
 ### P08. Evaluate the assistant's choices
 
