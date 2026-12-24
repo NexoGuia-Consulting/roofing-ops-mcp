@@ -23,7 +23,8 @@ acceptance check still applies.
 | 8 | R03 F2 duplicate check | Now | Merged |
 | 9 | R03 F3 and F4 incomplete reads | PR 7 is merged | Merged |
 | 10 | R03 F9, F10, F11, F14, F16 and C1 evaluation evidence | Now | Ready |
-| 11 | R03 F6, F8, F12, F13, F15, F17 to F21 and C2 to C4 wording, setup and CI | PRs 7 to 10 are merged | Waiting |
+| 11 | R03 F6, F8, F12, F13, F15, F17 to F21 and C2 to C4 wording, setup and CI | PRs 7 to 10 and 12 are merged | Waiting |
+| 12 | Podium conversations above the limit | PR 9 is merged | Merged |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
@@ -40,7 +41,8 @@ PRs 7 to 11 are its fixes, in priority order. PRs 7, 8 and 10 can run at the
 same time in separate worktrees. PRs 7 and 9 both edit
 `src/jobnimbus/recent-activity.ts`, so they run in order. PRs 9 and 10 may both
 edit `ENGINEERING_NOTES.md`, and every PR edits its own row here: the later merge
-keeps both changes. PR 11 comes last because it describes the final behavior.
+keeps both changes. PR 12 is a later finding, outside R03, and can run at the
+same time as PR 10. PR 11 comes last because it describes the final behavior.
 
 **For the maintainer (R03 F7).** Turn on private vulnerability reporting in the
 repository settings and check it from another account. `SECURITY.md` already
@@ -337,6 +339,26 @@ its test in `tests/podium-send-wording.test.ts`, the snapshot and the current si
 **Done when** each sentence matches the code it describes, a clean install works on
 the lowest Node version the documents accept, and CI runs the build and the three
 smoke profiles.
+
+### PR 12. Podium conversations above the limit
+
+- **Start in** `unansweredConversations` in `src/podium/unanswered.ts`. It keeps the
+  first `limit` rows of the page. If Podium returns more than requested, the rest
+  disappear with no warning, and without a next cursor the answer says
+  `complete: true`. The next cursor does not bring them back. This comes from
+  reading the code at `be0b1f9`: nothing shows that Podium does it.
+- **Direction.** Sort every returned row with the present filters, which costs no
+  request. Read messages for at most `limit` open conversations. List the open ones
+  left over in `could_not_check` with their own reason, add a warning with their
+  number and set `complete` to false.
+- **Docs.** Name the reason in [TOOLS.md](TOOLS.md#podium-and-customer-360). Change
+  the tool description and the snapshot only if a sentence is no longer true.
+
+**Done when** a page longer than the limit is never complete if an open
+conversation was not read, with and without a next cursor, on a first page and on
+a page read with a cursor. Extra rows that are closed or outside the filters do
+not make it incomplete. A page within the limit gives the same answer as before,
+and message reads never exceed the limit.
 
 ### P08. Evaluate the assistant's choices
 

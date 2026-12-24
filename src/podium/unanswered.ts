@@ -137,7 +137,7 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
 
   // Failure here is the whole answer failing: never an empty list.
   const page = await get("/conversations", query);
-  const rows = requireListData(page).slice(0, limit).map(obj);
+  const rows = requireListData(page).map(obj);
   const podiumNext = listCursor(listMetadata(page));
 
   const assigneesReadable = (row: Json) => {
@@ -153,7 +153,7 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
 
   let closedSkipped = 0;
   let dropped = 0;
-  const toRead: Json[] = [];
+  const open: Json[] = [];
   const unreadable: ReturnType<typeof uncheckedRow>[] = [];
   for (const row of rows) {
     const activity = time(row.lastItemAt);
@@ -170,8 +170,12 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
       continue;
     }
     if (row.closed === true) { closedSkipped++; continue; }
-    toRead.push(row);
+    open.push(row);
   }
+
+  // The list page can be longer than limit: limit caps message reads; next_cursor starts after the whole page.
+  const toRead = open.slice(0, limit);
+  const overLimit = open.slice(limit);
 
   const current = now();
   type Outcome =
@@ -213,7 +217,7 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
     };
   }
 
-  function uncheckedRow(conversation: Json, reason: "no_messages" | "unknown_direction" | "read_failed" | "unreadable_row", error?: string) {
+  function uncheckedRow(conversation: Json, reason: "no_messages" | "unknown_direction" | "read_failed" | "unreadable_row" | "over_limit", error?: string) {
     const activity = time(conversation.lastItemAt);
     return {
       ...conversationView(conversation),
@@ -257,19 +261,32 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
 
   const failedReads = outcomes.filter((outcome) => outcome.kind === "could_not_check" && outcome.readFailed).length;
   if (toRead.length > 0 && failedReads === toRead.length) {
-    throw new PodiumApiError(`Podium messages could not be read for any of the ${toRead.length} open conversations; nothing can be said about who is waiting.`);
+    const message = overLimit.length
+      ? `Podium messages could not be read for any of the first ${toRead.length} open conversations, and ${overLimit.length} more were not read because of the limit; nothing can be said about who is waiting.`
+      : `Podium messages could not be read for any of the ${toRead.length} open conversations; nothing can be said about who is waiting.`;
+    throw new PodiumApiError(message);
   }
 
   const waiting = outcomes.flatMap((outcome) => (outcome.kind === "waiting" ? [outcome.row] : []))
     .sort((a, b) => (time(a.customer_message_at) ?? Infinity) - (time(b.customer_message_at) ?? Infinity));
   const deliveryFailed = outcomes.flatMap((outcome) => (outcome.kind === "delivery_failed" ? [outcome.row] : []))
     .sort((a, b) => (time(b.failed_message_at) ?? -Infinity) - (time(a.failed_message_at) ?? -Infinity));
-  const unchecked = [...outcomes.flatMap((outcome) => (outcome.kind === "could_not_check" ? [outcome.row] : [])), ...unreadable];
+  const overLimitRows = overLimit.map((conversation) => uncheckedRow(conversation, "over_limit"));
+  const unchecked = [
+    ...outcomes.flatMap((outcome) => (outcome.kind === "could_not_check" ? [outcome.row] : [])),
+    ...overLimitRows,
+    ...unreadable,
+  ];
   const answered = outcomes.filter((outcome) => outcome.kind === "answered").length;
-  const uncertain = unreadable.length > 0 || outcomes.some((outcome) => outcome.kind === "could_not_check" && outcome.incomplete);
+  const uncertain = overLimit.length > 0 || unreadable.length > 0 || outcomes.some((outcome) => outcome.kind === "could_not_check" && outcome.incomplete);
 
   const warnings: string[] = [];
-  if (podiumNext) warnings.push(`Only the ${rows.length} most recently active conversations were checked; older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting.`);
+  if (podiumNext) {
+    warnings.push(overLimit.length
+      ? "Older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."
+      : `Only the ${rows.length} most recently active conversations were checked; older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting.`);
+  }
+  if (overLimit.length) warnings.push(`${overLimit.length} open conversation(s) were not read because Podium returned more than the limit (reason over_limit); they may be waiting. next_cursor will not bring them back: read each one with podium_get_conversation, or in Podium if that tool refuses its uid.`);
   if (failedReads) warnings.push(`${failedReads} conversation(s) could not be read (reason read_failed); they may be waiting.`);
   if (unreadable.length) warnings.push(`${unreadable.length} conversation(s) could not be read (reason unreadable_row); they may be waiting.`);
   const unknown = unchecked.filter((row) => row.reason === "unknown_direction").length;
