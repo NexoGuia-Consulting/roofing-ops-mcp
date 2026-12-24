@@ -103,7 +103,8 @@ before a task, a note or a status change, which have no draft step.
 
 Steps two and three scan a compact list of active jobs, up to 30 pages, newest
 created first. It is kept in memory for five minutes, one list per JobNimbus
-account, so a second partial search costs one request instead of thirty. A
+account. With that cached list, a partial search costs two requests by default
+(clients, then jobs) and one with `field=address`, without counting retries. A
 failed load, and a load that ended on a cut page (JobNimbus returned fewer
 rows than its count), are never kept, so the next search reads again. A load
 that reached the page limit is kept with `complete: false`.

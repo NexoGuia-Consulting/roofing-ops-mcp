@@ -34,7 +34,7 @@ export const unansweredSchema = {
   days: z.number().int().min(1).max(UNANSWERED_MAX_DAYS).optional().describe(`Only conversations with activity in the last N days (default ${UNANSWERED_DEFAULT_DAYS}, max ${UNANSWERED_MAX_DAYS})`),
   location_uid: z.string().uuid().optional().describe("Only this Podium location (from podium_list_locations)"),
   assigned_user_uid: z.string().uuid().optional().describe("Only conversations assigned to this Podium user (from podium_list_users)"),
-  limit: z.number().int().min(1).max(UNANSWERED_MAX_LIMIT).optional().describe(`Most recently active conversations checked in this call (default and max ${UNANSWERED_MAX_LIMIT})`),
+  limit: z.number().int().min(1).max(UNANSWERED_MAX_LIMIT).optional().describe(`Conversations checked in this call, newest activity first (default and max ${UNANSWERED_MAX_LIMIT})`),
   cursor: z.string().min(1).max(4096).optional().describe("next_cursor from the previous call, to check the next, older conversations"),
 };
 
@@ -284,7 +284,7 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
   if (podiumNext) {
     warnings.push(overLimit.length
       ? "Older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."
-      : `Only the ${rows.length} most recently active conversations were checked; older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting.`);
+      : `Only this page was checked (${rows.length} conversations); older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting.`);
   }
   if (overLimit.length) warnings.push(`${overLimit.length} open conversation(s) were not read because Podium returned more than the limit (reason over_limit); they may be waiting. next_cursor will not bring them back: read each one with podium_get_conversation, or in Podium if that tool refuses its uid.`);
   if (failedReads) warnings.push(`${failedReads} conversation(s) could not be read (reason read_failed); they may be waiting.`);

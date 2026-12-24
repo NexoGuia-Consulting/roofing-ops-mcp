@@ -78,7 +78,7 @@ export interface MessageDraftStatus {
 /** A send whose audit row is still pending after this long is no longer "sending": its outcome is not known. */
 export const SENDING_WINDOW_MS = 60 * 1000;
 
-/** How long the same podium_send_message text cannot be sent again (15 minutes). */
+/** How long the same podium_send_message message cannot be sent again (15 minutes). */
 export const REPEAT_SEND_WINDOW_MS = 15 * 60 * 1000;
 
 /** The tool name podium_send_message drafts are stored under. */
@@ -494,8 +494,10 @@ function storedMessageDraft(value: unknown): MessageDraft {
  * The repeat-send key of a message: draftHash of its content (location,
  * channel, recipient, text, subject, names, open in inbox, in that order),
  * "d" + 8 hex digits. The same for every draft of the same message and never
- * the text. It is not a draft_id: it ends the audit target, so the 15-minute
- * block also holds for a new draft of the same message.
+ * the text. The 15-minute block matches either inbox setting. A different
+ * sender name, or any other of those fields except inbox, is a different
+ * message. It is not a draft_id: it ends the audit target, so the block also
+ * holds for a new draft of the same message.
  */
 function messageContentKey(draft: MessageDraft): string {
   return draftHash([
@@ -1328,9 +1330,9 @@ export class PodiumClient {
     }
     if (!sameMessageDraft(asked, stored)) return (await this.saveMessageDraft(drafts, asked, true, knownOptOut)).answer;
 
-    // The same text is sent once per window: the audit target carries a hash of the stored content (never the text),
-    // the same for every draft of that text, so a new draft_id does not reopen the window.
-    // Match both existing audit keys without changing what the operator approved.
+    // The same message is sent once per window: the audit target carries a hash of the stored content (never the text),
+    // the same for every draft of that message, so a new draft_id does not reopen the window.
+    // Match both inbox settings without changing what the operator approved.
     const prefix = `${stored.location_uid}:${mask(stored.channel.identifier)}:`;
     const target = prefix + messageContentKey(stored);
     const alternate = prefix + messageContentKey({ ...stored, open_in_inbox: !stored.open_in_inbox });

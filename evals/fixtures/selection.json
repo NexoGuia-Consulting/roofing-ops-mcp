@@ -8075,7 +8075,7 @@
         "next_cursor": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTEtMDlUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjMwLCJsb2NhdGlvbl91aWQiOm51bGwsImFzc2lnbmVkX3VzZXJfdWlkIjoiMmIzYzRkNWUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDBiMDAxIiwicG9kaXVtIjoicDIifQ",
         "complete": false,
         "warnings": [
-          "Only the 35 most recently active conversations were checked; older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."
+          "Only this page was checked (35 conversations); older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."
         ]
       }
     },
@@ -8124,7 +8124,7 @@
         "next_cursor": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTItMDJUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjcsImxvY2F0aW9uX3VpZCI6bnVsbCwiYXNzaWduZWRfdXNlcl91aWQiOiIyYjNjNGQ1ZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGIwMDEiLCJwb2RpdW0iOiJwMiJ9",
         "complete": false,
         "warnings": [
-          "Only the 35 most recently active conversations were checked; older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."
+          "Only this page was checked (35 conversations); older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."
         ]
       }
     },
@@ -8173,7 +8173,7 @@
         "next_cursor": "eyJ2IjoxLCJzaW5jZSI6IjIwMjYtMTItMDJUMTQ6MDA6MDAuMDAwWiIsImRheXMiOjcsImxvY2F0aW9uX3VpZCI6bnVsbCwiYXNzaWduZWRfdXNlcl91aWQiOm51bGwsInBvZGl1bSI6InAyIn0",
         "complete": false,
         "warnings": [
-          "Only the 35 most recently active conversations were checked; older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."
+          "Only this page was checked (35 conversations); older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."
         ]
       }
     },

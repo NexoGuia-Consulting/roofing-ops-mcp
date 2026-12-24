@@ -12,7 +12,7 @@ possible, and never include a real credential or customer data.
 Run `./scripts/session.sh verify` for the offline checks after installation.
 Then run `./scripts/session.sh security:check` with registry access. The
 required [check job](.github/workflows/check.yml) runs the full audit and
-`pnpm check` for pull requests and pushes to `main`. It also runs daily at
+`pnpm verify` for pull requests and pushes to `main`. It also runs daily at
 09:37 UTC on the default branch. Review failed runs in Actions, fix the
 dependency in a PR and recheck the current head before merging.
 [GitHub can delay scheduled runs or disable them after 60 days of inactivity](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
@@ -75,12 +75,17 @@ enough, because the history keeps it.
 
 Contacts, jobs, conversations and files are personal and confidential.
 
-- Answers carry only allow-listed fields, and amounts need a profile with
-  finance access.
+- Answers carry only allow-listed fields. The finance profile protects
+  structured amounts. Text and PDFs a profile may read can contain others.
 - Private files and photos are never returned. A PDF is returned as a file, and
   its temporary link never leaves the server.
-- Logs and the audit trail hold no message text, no tool arguments and no
-  customer data. Recipients are masked.
+- The audit log keeps who (email), what (action), when and the outcome; record
+  IDs (for a file, the job and file IDs); Podium draft IDs; masked recipients
+  (the last four digits of a phone, or the domain of an email); a short hash of
+  a message; and fixed error summaries. It keeps no message text and no full
+  arguments.
+- The usage log keeps the tool, email, time, duration and outcome, with no
+  arguments. Neither logs nor audit hold a credential.
 - The server keeps JobNimbus authorization digests in memory locally or with
   the verified email in D1. They expire after 15 minutes. The next draft
   clears expired rows. See [confirmation storage](docs/ARCHITECTURE.md#draft-and-confirm).

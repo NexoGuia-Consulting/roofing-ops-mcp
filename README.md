@@ -16,9 +16,9 @@ both services in memory. Two reads answer the question.
 
 ## Run the example
 
-Run these commands from the repository root with Node.js 22 (CI) or 24
-and pnpm 10.34.9 (pinned in `package.json`). No account, API key or model
-is needed.
+Run these commands from the repository root with Node.js 22.12 or later in
+the 22 line, or 24 or later, and pnpm 10.34.9 (pinned in `package.json`).
+No account, API key or model is needed.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -199,6 +199,7 @@ transitive dependencies. Use `pnpm security:prod` for a production-only view.
 | [REMOTE_DEPLOY](docs/REMOTE_DEPLOY.md) | Cloudflare Workers, step by step |
 | [PODIUM](docs/PODIUM.md) | Scopes, endpoints and the rules for sending |
 | [Evaluations](evals/README.md) | The harness and its adoption rule |
+| [CONTRIBUTING](CONTRIBUTING.md) | Setup, checks, fictional data and what a PR needs |
 | [SECURITY](SECURITY.md) | Credentials, private data, reporting |
 
 ## License

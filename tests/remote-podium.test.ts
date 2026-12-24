@@ -807,7 +807,7 @@ describe("Podium tools over the remote MCP handler", () => {
     });
     // No record text; the draft_id is there so that the card's later note can be matched to this message.
     expect(result.content).toHaveLength(1);
-    expect(result.content[0]!.text).toMatch(/^Draft ready \(draft_id pd_[\w-]{22}\); waiting for the user to press Send in the card \(until .*\)\. Nothing was sent, and only that button sends it\. The app may tell you what the user pressed; if it does not, read the Podium conversation before saying whether it was sent\.$/);
+    expect(result.content[0]!.text).toMatch(/^Draft ready \(draft_id pd_[\w-]{22}\); waiting for the user to press Send in the card \(until .*\)\. Nothing was sent: sending is left to the card's Send button\. The app may tell you what the user pressed; if it does not, read the Podium conversation before saying whether it was sent\.$/);
     expect([...env.AUDIT_DB.drafts.rows.values()]).toEqual([expect.objectContaining({ id: result.structuredContent.draft_id, email: "ops@summit-roofing.example", tool: "podium_send_message", used_at: null })]);
     expect(env.AUDIT_DB.rows.size).toBe(0);
     expect(env.AUDIT_DB.usage.map((row) => row[1])).toEqual([PREVIEW_TOOL]);
@@ -1190,7 +1190,7 @@ describe("Podium tools over the remote MCP handler", () => {
       const fetchMock = vi.fn<typeof fetch>();
       const result = await cardCall(env, "podium_send_message", args, fetchMock);
       expect(result.isError).toBe(true);
-      expect(result.content[0]!.text).toMatch(/^Nothing was saved or sent\. .*presses Send in the card that podium_preview_message shows.*needs a refresh/);
+      expect(result.content[0]!.text).toMatch(/^Nothing was saved or sent\. This app shows confirm cards, so a message to a customer goes out from the card that podium_preview_message shows, when the user presses Send; it takes the same fields as a draft here\. If podium_preview_message is not in the tool list, this connector needs a refresh in the app's settings\.$/);
       expect(fetchMock).not.toHaveBeenCalled();
     }
     expect(env.AUDIT_DB.drafts.rows.size).toBe(1);

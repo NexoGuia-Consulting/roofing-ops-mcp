@@ -191,7 +191,7 @@ const updateJobStatusInputSchema = z.strictObject({
     .describe("Status of the job's own workflow (case and punctuation ignored); an unknown one returns the valid names"),
 });
 
-/** Compact JSON; every Unix date also gets a readable office-time `<field>_local` sibling. */
+/** Compact JSON; Unix `date_*` fields also get a readable office-time `<field>_local` sibling. */
 function success(value: unknown) {
   return {
     content: [

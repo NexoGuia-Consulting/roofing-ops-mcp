@@ -210,7 +210,9 @@ ignores the setting. See [DEMO.md](./DEMO.md).
    reduced to fixed summaries, known Podium codes and allowed JobNimbus field
    names. Audit detail uses the same summaries, including for work orders.
 5. **Logs.** On stdio, standard output belongs to the protocol and messages go
-   to standard error. No log holds a credential, an argument or record text.
+   to standard error. No log holds a credential, record text or full arguments.
+   The audit keeps record IDs, Podium draft IDs and masked recipients: see
+   [SECURITY.md](../SECURITY.md#private-data).
 
 ## Failure behavior
 

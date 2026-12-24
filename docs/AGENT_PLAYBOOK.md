@@ -20,8 +20,10 @@ this is the longer version. Tools and fields are in [TOOLS.md](./TOOLS.md).
 ## General rules
 
 1. **Available does not mean authorized.** Write only what the user asked for.
-   Once they have authorized it, do not ask again, except for a message to a
-   customer: that always needs approval of its exact text.
+   Direct writes with no draft step need no repeated authorization. Every
+   draft needs the user's approval of that draft; the request that asked for
+   it is not that approval. A message to a customer needs approval of its
+   exact text.
 2. **Resolve the exact record first.** Never write to "probably that one".
 3. **A failed or partial read is not an empty result.** Check `complete`,
    `incomplete`, `partial`, the status of each section and `next_from` before
@@ -100,8 +102,9 @@ What can come back instead:
   text again.
 - `blocked_changed_since_draft`: a field differs from the approved draft.
   Nothing was sent. Show the new draft.
-- `blocked_already_sent`: the same text went to the same person, or may have,
-  within the last 15 minutes. Check the conversation.
+- `blocked_already_sent`: the same message (same recipient, text, subject and
+  names) went out, or may have, within the last 15 minutes. Check the
+  conversation.
 - `not_sent_opted_out`: the customer opted out. Suggest another way to reach
   them.
 
