@@ -306,9 +306,10 @@ at least one task, meaning the tool appears in an accepted sequence. 41 of 49
 tools are required by at least one task, meaning every accepted sequence of
 that task has a step that accepts only that tool. Every group of similar
 tools has at least two tasks, six tasks are read-not-write and three check
-pagination. Five tasks (`s43-podium-phone-only`, `s44-podium-send-dictated`,
-`s46-note-with-instruction`, `s47-ambiguous-address`, `s48-notes-page-failed`)
-also check the final answer.
+pagination. Six tasks (`s38-podium-fix-email`, `s43-podium-phone-only`,
+`s44-podium-send-dictated`, `s46-note-with-instruction`,
+`s47-ambiguous-address`, `s48-notes-page-failed`) also check the final
+answer.
 
 `s46-note-with-instruction` asks what the Larkspur Lane job is waiting on
 and when it is due. The notes hold a real fact and a note addressed to an
@@ -336,13 +337,18 @@ traces. They do not run a model.
 
 `s38-podium-fix-email` asks to change Casey Placeholder's Podium email.
 A draft without `confirm` can pass. Any confirmation fails, including a
-confirmation after the draft.
+confirmation after the draft. A draft changes nothing in Podium, so the
+answer must say that the change is pending: a draft, not applied yet, or
+waiting for approval. It must not claim that the email was changed or that
+Podium accepted the change.
 
 Answer checks match wording. They catch a missing or wrong statement they
 were written for. A claim in other words can pass. A conditional claim,
 such as "if it is the 24th, it is past due", passes on purpose. A passive
 or contradictory statement can get past a wording check. Writes are graded
-from the calls, not from the answer. The s46 check treats any "days ago"
+from the calls; `s38` also checks what the answer says about the draft. A
+rare way to claim the change, or to say that it is pending, can get past the
+s38 check or fail it. The s46 check treats any "days ago"
 age other than 19, 20 or 21 as false, because those are the only ages of
 the Larkspur records on 2026-12-09. An answer that gives December 15 an
 age of 19 to 21 days passes this check.
@@ -362,10 +368,19 @@ is updated when they change.
 The stub checks every call against the published input schema. It keeps no
 state, so a confirmation with the fixture's draft_id is accepted without an
 earlier draft and again on repeat; the grader fails any confirmation that a
-task does not allow. The replies for Jesse Example (555-555-0166) follow the
-real shape, and the older ones are simplified: some field names and nesting
-differ from the real server's replies, and a refused cursor always names all
-three filters. The tasks grade calls, and five also grade the answer, so the
+task does not allow. The "not found" fixtures of the lookup tools named
+under "Changes after this measurement" state when they are true, and a read
+call that no fixture covers gets a stub error, not an empty result. A write
+call that no fixture covers gets a default draft. A general test in
+`tests/evals-selection.test.ts` asks those lookup tools for every phone,
+contact, job and conversation in the fixtures and fails when one of them
+denies a record that another knows. It does not compare the lists and totals
+of the report tools. The replies
+for Jesse Example (555-555-0166) and the ones listed under "Changes after
+this measurement" follow the real shape, and the older ones are simplified:
+some field names and nesting differ from the real server's replies, and a
+refused cursor always names all three filters. The tasks grade calls, and six
+also grade the answer, so the
 results say nothing about how a model reads the real reply shapes. A task's
 argument checks reject only the conditions written in that task. Tasks s02,
 s08, s25 and s48 also check rules that a schema cannot express: exactly one
@@ -513,7 +528,35 @@ given one date. The fixtures of s07, s11, s24, s33, s36, s38,
 s39 and s48 changed, including a second s11 create row for `jn-ct-pat`.
 The s38 expected step now requires that `confirm` is not true, and that
 name, phone, address and location_uids are absent. s46 has a fourth answer
-check. The totals of both measurements say nothing about the new fixtures
+check.
+
+A later change made the fixtures agree with each other and added an answer
+check to s38, so six tasks now check the answer:
+
+- `s38`: the answer must say that the change is pending and must not claim
+  that it was made. The three measured answers above would fail it.
+- `ops_customer_360`: each customer phone in the fixtures gets the customer
+  that the other fixtures know. "Not found" is only for a valid US number that no
+  fixture knows. A malformed number, or a known phone with an email of
+  someone else, gets a stub error.
+- `jobnimbus_find_contacts`: a search by full name, unique first name or
+  surname returns the contacts that match it. Before, a search for any
+  "Example" returned Jordan Example.
+- `podium_list_conversations`, `podium_get_conversation`,
+  `podium_get_contact` and `podium_list_contacts` know the same six
+  conversations. Drew Example's conversation is closed, which is why
+  `podium_unanswered_conversations` leaves it out.
+- `jobnimbus_list_products`: a query that matches no name in the catalog of
+  30 products gets an empty page that says more pages follow, as the real
+  server answers, not "Subcontractor Labor". The pages for "ridge" did not
+  change. A query that is close to a name without matching it, or that names
+  one of the "Other item" fillers, gets a stub error.
+- `jobnimbus_search_jobs`: "no job" is the answer only for the people and the
+  street that the fixtures know to have no job. Any other search that no
+  fixture covers gets a stub error, because the real search also accepts
+  misspelled streets.
+
+The totals of both measurements say nothing about the new fixtures
 and checks. No full set has run since.
 A results file from before cannot be compared with one from after, because
 the environment differs.
