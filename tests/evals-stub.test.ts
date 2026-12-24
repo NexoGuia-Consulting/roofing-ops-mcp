@@ -30,7 +30,15 @@ describe("evaluation stub server", () => {
     expect(request("tools/list")?.result).toEqual({ tools: OPS_PODIUM.tools });
     expect(log).toEqual([
       { event: "initialize", protocol_version: "2025-06-18", client: "test" },
-      { event: "tools/list", tools: 49 },
+      { event: "tools/list", tools: 49, names: OPS_PODIUM.tools.map((tool) => tool.name) },
+    ]);
+  });
+
+  it("records the names it served on tools/list, and keeps the count", () => {
+    const { request, log } = stub();
+    request("tools/list");
+    expect(log).toEqual([
+      { event: "tools/list", tools: 49, names: OPS_PODIUM.tools.map((tool) => tool.name) },
     ]);
   });
 

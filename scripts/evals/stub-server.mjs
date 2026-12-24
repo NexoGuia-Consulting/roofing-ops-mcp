@@ -109,7 +109,7 @@ export function createStub(catalogProfile, fixtures, record = () => {}) {
       case "ping":
         return reply({});
       case "tools/list":
-        record({ event: "tools/list", tools: catalogProfile.tools.length });
+        record({ event: "tools/list", tools: catalogProfile.tools.length, names: catalogProfile.tools.map((tool) => tool.name) });
         return reply({ tools: catalogProfile.tools });
       case "tools/call":
         return reply(answerCall(params));

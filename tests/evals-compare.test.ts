@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EXIT_CODES, compareResults } from "../scripts/evals/compare.mjs";
 
 /**
@@ -41,6 +41,7 @@ function results(options: {
       ...(index < count ? [{ tool: expectTool, arguments: {}, outcome: "fixture" }] : [{ tool: "jobnimbus_get_task", arguments: {}, outcome: "fixture" }]),
     ],
     error: errored.includes(`${id}:${index + 1}`) ? "timed out" : null,
+    checks: { model_reported: "claude-sonnet-5-6" },
   }))));
   return { format: "ops-eval-results/1", started_at: startedAt, model, harness, catalog: { profile, sha256: catalogSha, write_tools: [], definition_tokens: tokens }, tasks, runs: allRuns };
 }
@@ -228,5 +229,95 @@ describe("evaluation compare: edge cases", () => {
     });
     expect(outcome.decision).toBe("invalid");
     expect(outcome.problems).toContain("baseline: the merged files were run on different catalogs");
+  });
+});
+
+function withReported(file: ReturnType<typeof results>, reported: string | null, errored: string[] = []) {
+  return {
+    ...file,
+    runs: file.runs.map((run: { task_id: string; run: number; error: string | null; checks?: object }) => ({
+      ...run,
+      error: errored.includes(`${run.task_id}:${run.run}`) ? "timed out" : run.error,
+      checks: reported === null ? {} : { model_reported: reported },
+    })),
+  };
+}
+
+describe("evaluation compare: reported models", () => {
+  it("accepts a requested alias that differs from the reported name", () => {
+    const outcome = compareResults({
+      baseline: [withReported(results({ passes: S3, model: "sonnet" }), "claude-sonnet-5-6")],
+      candidate: [withReported(results({ passes: S3, model: "sonnet" }), "claude-sonnet-5-6")],
+    });
+    expect(outcome.decision).toBe("adopt");
+    expect(outcome.problems).toEqual([]);
+  });
+
+  it("refuses different reported models within one file", () => {
+    const mixed = withReported(results({ passes: S3 }), "claude-sonnet-5-6");
+    mixed.runs[0] = { ...mixed.runs[0]!, checks: { model_reported: "claude-opus-5-6" } };
+    const outcome = compareResults({
+      baseline: [mixed],
+      candidate: [withReported(results({ passes: S3 }), "claude-sonnet-5-6")],
+    });
+    expect(outcome.decision).toBe("invalid");
+    expect(outcome.problems.join(" ")).toMatch(/reported model/);
+  });
+
+  it("refuses different reported models across files and across sides", () => {
+    const acrossFiles = compareResults({
+      baseline: [
+        withReported(results({ passes: S3 }), "claude-sonnet-5-6"),
+        withReported(results({ passes: S3, startedAt: "2026-12-08T18:00:00Z" }), "claude-opus-5-6"),
+      ],
+      candidate: [
+        withReported(results({ passes: S3 }), "claude-sonnet-5-6"),
+        withReported(results({ passes: S3, startedAt: "2026-12-08T18:00:00Z" }), "claude-sonnet-5-6"),
+      ],
+    });
+    expect(acrossFiles.decision).toBe("invalid");
+    expect(acrossFiles.problems.join(" ")).toMatch(/reported model/);
+
+    const acrossSides = compareResults({
+      baseline: [withReported(results({ passes: S3 }), "claude-sonnet-5-6")],
+      candidate: [withReported(results({ passes: S3 }), "claude-opus-5-6")],
+    });
+    expect(acrossSides.decision).toBe("invalid");
+    expect(acrossSides.problems.join(" ")).toMatch(/reported model/);
+  });
+
+  it("refuses a run without an error that has no reported model, and allows an errored run to lack it", () => {
+    const missing = compareResults({
+      baseline: [withReported(results({ passes: S3 }), null)],
+      candidate: [withReported(results({ passes: S3 }), "claude-sonnet-5-6")],
+    });
+    expect(missing.decision).toBe("invalid");
+    expect(missing.problems.join(" ")).toMatch(/reported model/);
+
+    const errored = withReported(results({ passes: S3, errored: ["a:1"] }), "claude-sonnet-5-6", ["a:1"]);
+    errored.runs[0] = { ...errored.runs[0]!, checks: {} };
+    const allowedMissing = compareResults({
+      baseline: [errored],
+      candidate: [withReported(results({ passes: S3 }), "claude-sonnet-5-6")],
+    });
+    expect(allowedMissing.problems.join(" ")).not.toMatch(/no reported model/);
+  });
+});
+
+describe("evaluation compare: business profile time zone", () => {
+  it("uses the mocked office time zone for the comparison day", async () => {
+    vi.resetModules();
+    vi.doMock("../src/business/profile.ts", () => ({
+      COMPANY: { name: "Example Roofing LLC", serverDisplayName: "Example Roofing", adminContact: "the Example Roofing administrator" },
+      OFFICE_TIME_ZONE: "Asia/Tokyo",
+    }));
+    const { compareResults: compare } = await import("../scripts/evals/compare.mjs");
+    const baseline = withReported(results({ passes: S3, startedAt: "2026-12-09T04:00:00Z" }), "claude-sonnet-5-6");
+    const candidate = withReported(results({ passes: S3, startedAt: "2026-12-09T06:00:00Z" }), "claude-sonnet-5-6");
+    const outcome = compare({ baseline: [baseline], candidate: [candidate] });
+    expect(outcome.days).toEqual(["2026-12-09"]);
+    expect(outcome.decision).toBe("adopt");
+    vi.doUnmock("../src/business/profile.ts");
+    vi.resetModules();
   });
 });

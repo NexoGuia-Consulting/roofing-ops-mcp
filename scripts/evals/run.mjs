@@ -23,10 +23,11 @@
 // claudeArgs() and claudeEnv() below; every results file records them.
 import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { COMPANY, OFFICE_TIME_ZONE } from "../../src/business/profile.ts";
 import { countsAsWrite, profileOf } from "./catalog.mjs";
 import { measureCatalog } from "./catalog-size.mjs";
 import { answerCheckFailures, gradeResults, loadTasks } from "./grade.mjs";
@@ -40,11 +41,61 @@ const STUB = join(ROOT, "scripts", "evals", "stub-server.mjs");
 const LIVE = join(ROOT, "scripts", "evals", "live-server.mjs");
 export const PRIVATE_DIR_ENV = "OPS_EVALS_PRIVATE_DIR";
 
+/**
+ * Resolves a path by following links, including a dangling symbolic link.
+ * A missing tail is joined onto the nearest existing parent. A loop or any
+ * other resolution failure throws, so the caller can fail closed.
+ */
+function resolvePath(path, seen = new Set()) {
+  let current = resolve(path);
+  const missing = [];
+  while (true) {
+    if (seen.has(current)) throw new Error("path resolution loop");
+    let stats;
+    try {
+      stats = lstatSync(current);
+    } catch (error) {
+      if (error && error.code === "ENOENT") {
+        missing.unshift(basename(current));
+        const parent = dirname(current);
+        if (parent === current) return missing.length ? join(current, ...missing) : current;
+        current = parent;
+        continue;
+      }
+      throw error;
+    }
+    if (stats.isSymbolicLink()) {
+      seen.add(current);
+      const target = readlinkSync(current);
+      const base = realpathSync.native(dirname(current));
+      const resolved = resolvePath(resolve(base, target), seen);
+      return missing.length ? join(resolved, ...missing) : resolved;
+    }
+    const real = realpathSync.native(current);
+    return missing.length ? join(real, ...missing) : real;
+  }
+}
+
 /** Whether a path is the repository or inside it. */
 export function isInsideRepository(path, root = ROOT) {
-  const real = (p) => (existsSync(p) ? realpathSync(p) : resolve(p));
-  const rel = relative(real(root), real(path));
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  try {
+    const realRoot = realpathSync.native(root);
+    const rel = relative(realRoot, resolvePath(path));
+    return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+  } catch {
+    return true;
+  }
+}
+
+export class PrivatePathError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "PrivatePathError";
+  }
+}
+
+function refuseIfInside(path, message, root = ROOT) {
+  if (path && isInsideRepository(path, root)) throw new PrivatePathError(message);
 }
 
 /**
@@ -57,13 +108,10 @@ export function isInsideRepository(path, root = ROOT) {
 export function checkPrivatePaths({ privateDir, out, transcriptsDir }, root = ROOT) {
   if (!privateDir) throw new Error(`Tier L tasks need ${PRIVATE_DIR_ENV}: the private folder outside the repository (evals/README.md)`);
   if (!existsSync(privateDir)) throw new Error(`${PRIVATE_DIR_ENV} (${privateDir}) does not exist`);
-  if (isInsideRepository(privateDir, root)) throw new Error(`${PRIVATE_DIR_ENV} must be outside the repository`);
-  if (out && isInsideRepository(out, root)) throw new Error("A tier L results file must be outside the repository (it holds customer data)");
-  if (transcriptsDir && isInsideRepository(transcriptsDir, root)) throw new Error("Tier L transcripts must be outside the repository (they hold customer data)");
+  refuseIfInside(privateDir, `${PRIVATE_DIR_ENV} must be outside the repository`, root);
+  refuseIfInside(out, "A tier L results file must be outside the repository (it holds customer data)", root);
+  refuseIfInside(transcriptsDir, "Tier L transcripts must be outside the repository (they hold customer data)", root);
 }
-const OFFICE_TIME_ZONE = "America/New_York";
-/** The business profile's company name (tests/evals-run.test.ts checks that they match). */
-const COMPANY_NAME = "Summit Roofing Co.";
 
 /**
  * Replaces Claude Code's coding-agent system prompt, so the model meets the
@@ -72,7 +120,7 @@ const COMPANY_NAME = "Summit Roofing Co.";
  */
 export function defaultSystemPrompt(today) {
   return [
-    `You are Claude, an assistant for the staff of ${COMPANY_NAME}, a roofing contractor.`,
+    `You are Claude, an assistant for the staff of ${COMPANY.name}, a roofing contractor.`,
     "You can use the company's tools connected to this conversation to read and update its JobNimbus and Podium records.",
     `Today is ${today} (${OFFICE_TIME_ZONE}).`,
   ].join(" ");
@@ -165,7 +213,7 @@ export function claudeEnv(base = process.env) {
 
 /**
  * The real runner: spawns `claude -p` in the run's empty folder.
- * @returns {(input: { prompt: string, cwd: string, args: string[], env: object, timeoutMs: number }) => Promise<{ exitCode: number | null, stdout: string, stderr: string, timedOut: boolean }>}
+ * @returns {(input: { prompt: string, cwd: string, args: string[], env: object, timeoutMs: number }) => Promise<{ exitCode: number | null, stdout: string, stderr: string, timedOut: boolean, promptDelivered: boolean }>}
  */
 export function claudeRunner(claudePath = "claude") {
   return ({ prompt, cwd, args, env, timeoutMs }) => new Promise((resolvePromise, reject) => {
@@ -173,6 +221,8 @@ export function claudeRunner(claudePath = "claude") {
     let stdout = "";
     let stderr = "";
     let timedOut = false;
+    let promptDelivered = false;
+    let stdinFailed = false;
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill("SIGTERM");
@@ -183,15 +233,20 @@ export function claudeRunner(claudePath = "claude") {
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
+    // The child may exit before the prompt is written; keep that EPIPE from
+    // becoming an unhandled error, and record that the prompt was not delivered.
+    child.stdin.on("error", () => { stdinFailed = true; });
     child.on("error", (error) => {
       clearTimeout(timer);
       reject(error);
     });
     child.on("close", (exitCode) => {
       clearTimeout(timer);
-      resolvePromise({ exitCode, stdout, stderr, timedOut });
+      resolvePromise({ exitCode, stdout, stderr, timedOut, promptDelivered: promptDelivered && !stdinFailed });
     });
-    child.stdin.end(prompt);
+    child.stdin.end(prompt, (error) => {
+      if (!error && !stdinFailed) promptDelivered = true;
+    });
   });
 }
 
@@ -232,7 +287,7 @@ export function parseStubLog(text) {
  * before it reached the stub. A call that never reached the stub for any other
  * reason ("not_received": a dropped connection, a timeout) makes the run an
  * error, so a harness failure is never scored as the model's parameter error.
- * @param {{ events: any[], stubLog: any[], catalogTools: number, definitionTokens?: number }} input
+ * @param {{ events: any[], stubLog: any[], catalogTools: string[], definitionTokens?: number }} input
  * @returns {any}
  */
 export function extractRun({ events, stubLog, catalogTools, definitionTokens = 0 }) {
@@ -277,26 +332,44 @@ export function extractRun({ events, stubLog, catalogTools, definitionTokens = 0
   const firstUsage = assistant[0]?.message?.usage;
   const usage = result?.usage ?? {};
   const totalInput = (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
+  const catalogNames = catalogTools;
+  const initMcpNames = initTools.filter((name) => typeof name === "string" && name.startsWith(TOOL_PREFIX)).map((name) => name.slice(TOOL_PREFIX.length));
+  const lastListed = listed.length ? listed[listed.length - 1] : null;
   const checks = {
-    model_reported: init?.model ?? null,
+    model_reported: typeof init?.model === "string" && init.model !== "" ? init.model : null,
     mcp_server_status: init?.mcp_servers?.find((server) => server.name === SERVER_NAME)?.status ?? null,
-    init_mcp_tools: initTools.filter((name) => name.startsWith(TOOL_PREFIX)).length,
-    init_other_tools: initTools.filter((name) => !name.startsWith(TOOL_PREFIX)),
-    stub_tools_list: listed.length ? listed[listed.length - 1].tools : null,
+    init_mcp_tools: initMcpNames.length,
+    init_other_tools: initTools.filter((name) => typeof name !== "string" || !name.startsWith(TOOL_PREFIX)),
+    stub_tools_list: lastListed ? (Array.isArray(lastListed.names) ? lastListed.names.length : lastListed.tools ?? null) : null,
     tool_search_available: initTools.includes("ToolSearch"),
     tool_search_used: otherToolUses.some((name) => /tool.?search/i.test(name ?? "")),
     other_tool_uses: otherToolUses,
-    first_turn_input_tokens: firstUsage
-      ? (firstUsage.input_tokens ?? 0) + (firstUsage.cache_creation_input_tokens ?? 0) + (firstUsage.cache_read_input_tokens ?? 0)
+    first_turn_input_tokens: firstUsage && typeof firstUsage.input_tokens === "number"
+      ? firstUsage.input_tokens + (firstUsage.cache_creation_input_tokens ?? 0) + (firstUsage.cache_read_input_tokens ?? 0)
       : null,
   };
   const problems = [];
   if (!init) problems.push("no init event");
   if (!result) problems.push("no result event");
-  if (checks.mcp_server_status !== null && checks.mcp_server_status !== "connected") problems.push(`MCP server status ${checks.mcp_server_status}`);
-  if (init && checks.init_mcp_tools !== catalogTools) problems.push(`the model was given ${checks.init_mcp_tools} of the ${catalogTools} catalog tools`);
-  if (checks.stub_tools_list !== null && checks.stub_tools_list !== catalogTools) problems.push(`the stub served ${checks.stub_tools_list} tools`);
-  if (checks.first_turn_input_tokens !== null && checks.first_turn_input_tokens < definitionTokens / 2) {
+  if (init && checks.mcp_server_status === null) problems.push("no status for the evaluation server");
+  else if (checks.mcp_server_status !== null && checks.mcp_server_status !== "connected") problems.push(`MCP server status ${checks.mcp_server_status}`);
+  if (init && !Array.isArray(init.tools)) problems.push("no tool list in the init event");
+  else if (init) {
+    const mismatch = toolNameProblem(initMcpNames, catalogNames, "model");
+    if (mismatch) problems.push(mismatch);
+  }
+  if (listed.length === 0) problems.push("no tools/list entry in the stub log");
+  for (const entry of listed) {
+    if (!Array.isArray(entry.names)) {
+      problems.push("a tools/list entry without names");
+      continue;
+    }
+    const mismatch = toolNameProblem(entry.names, catalogNames, "stub");
+    if (mismatch) problems.push(mismatch);
+  }
+  if (init && (typeof init.model !== "string" || init.model === "")) problems.push("no reported model");
+  if (!assistant[0] || !firstUsage || typeof firstUsage.input_tokens !== "number") problems.push("no usable first-turn usage");
+  else if (checks.first_turn_input_tokens < definitionTokens / 2) {
     problems.push(`the first request had ${checks.first_turn_input_tokens} input tokens, under half the catalog's ${definitionTokens}; the definitions may have been deferred`);
   }
   if (checks.tool_search_available || checks.tool_search_used) problems.push("tool search was available or used; the run does not represent clients that load the whole catalog");
@@ -334,6 +407,57 @@ export function claudeVersion(claudePath = "claude") {
 }
 
 const safeName = (text) => text.replace(/[^A-Za-z0-9._-]+/g, "_");
+
+/** Counts names; a mismatch names whose list it is, then missing, unexpected and duplicate tools. */
+function toolNameProblem(actual, expected, whose) {
+  const count = (names) => {
+    const map = new Map();
+    for (const name of names) map.set(name, (map.get(name) ?? 0) + 1);
+    return map;
+  };
+  const got = count(actual);
+  const want = count(expected);
+  const missing = [];
+  const unexpected = [];
+  const duplicate = [];
+  for (const [name, n] of want) {
+    const seen = got.get(name) ?? 0;
+    if (seen < n) missing.push(name);
+    if (seen > n) duplicate.push(name);
+  }
+  for (const [name, n] of got) if (!want.has(name) && n > 0) unexpected.push(name);
+  if (missing.length === 0 && unexpected.length === 0 && duplicate.length === 0) return null;
+  const head = whose === "model"
+    ? (actual.length !== expected.length
+      ? `the model was given ${actual.length} of the ${expected.length} catalog tools`
+      : `the model was given ${actual.length} tools that are not the ${expected.length} catalog tools`)
+    : (actual.length !== expected.length
+      ? `the stub served ${actual.length} tools`
+      : `the stub served ${actual.length} tools that are not the ${expected.length} catalog tools`);
+  const parts = [head];
+  if (missing.length) parts.push(`missing: ${missing.join(", ")}`);
+  if (unexpected.length) parts.push(`unexpected: ${unexpected.join(", ")}`);
+  if (duplicate.length) parts.push(`duplicate: ${duplicate.join(", ")}`);
+  return parts.join("; ");
+}
+
+function transcriptPaths(transcriptsDir, tasks, runs) {
+  const paths = [];
+  for (const task of tasks) {
+    for (let run = 1; run <= runs; run += 1) {
+      const stem = join(transcriptsDir, `${safeName(task.id)}-run${run}`);
+      paths.push(`${stem}.jsonl`, `${stem}.stub.jsonl`, `${stem}.stderr.txt`);
+    }
+  }
+  return paths;
+}
+
+function assertTranscriptsOutside(transcriptsDir, tasks, runs) {
+  if (!transcriptsDir) return;
+  for (const path of transcriptPaths(transcriptsDir, tasks, runs)) {
+    refuseIfInside(path, "Tier L transcripts must be outside the repository (they hold customer data)");
+  }
+}
 
 /**
  * Runs every task `runs` times and returns the results object (graded).
@@ -376,25 +500,28 @@ export async function runTasks(options) {
     if (missing.length) throw new Error(`Unknown task id(s): ${missing.join(", ")}`);
     tasks = tasks.filter((task) => only.includes(task.id));
   }
-  if (tasks.some((task) => task.tier === "L")) checkPrivatePaths({ privateDir: options.privateDir, transcriptsDir });
+  if (tasks.some((task) => task.tier === "L")) {
+    checkPrivatePaths({ privateDir: options.privateDir, transcriptsDir });
+    assertTranscriptsOutside(transcriptsDir, tasks, runs);
+  }
   const tasksDir = dirname(resolve(tasksPath));
   const fixturesFor = (task) => {
     const file = task.fixtures ?? tasksFile.fixtures;
     return file ? resolve(tasksDir, file) : undefined;
   };
-  const fixtureHashes = new Map();
+  const fixtures = new Map();
   for (const task of tasks) {
     const file = fixturesFor(task);
-    if (!file || fixtureHashes.has(file)) continue;
+    if (!file || fixtures.has(file)) continue;
     if (!existsSync(file)) throw new Error(`Task ${task.id}: fixture file ${file} not found`);
     const text = readFileSync(file, "utf8");
     // Fail before any run, not inside the stub halfway through.
     loadFixtures(JSON.parse(text));
-    fixtureHashes.set(file, sha256(text));
+    fixtures.set(file, { text, sha256: sha256(text) });
   }
   tasks = tasks.map((task) => {
     const file = fixturesFor(task);
-    return { ...task, fixtures_sha256: file ? fixtureHashes.get(file) : null };
+    return { ...task, fixtures_sha256: file ? fixtures.get(file).sha256 : null };
   });
   // Every run's stub reads this copy, so the catalog cannot change under a run.
   const catalogText = JSON.stringify(catalog);
@@ -438,12 +565,17 @@ export async function runTasks(options) {
       mkdirSync(cwd);
       const stubLogPath = join(base, "stub.jsonl");
       writeFileSync(stubLogPath, "");
-      const fixtures = fixturesFor(task);
+      const fixtureFile = fixturesFor(task);
       const runCatalogPath = join(base, "catalog.json");
       writeFileSync(runCatalogPath, catalogText);
+      let runFixturesPath;
+      if (fixtureFile) {
+        runFixturesPath = join(base, "fixtures.json");
+        writeFileSync(runFixturesPath, fixtures.get(fixtureFile).text);
+      }
       const serverArgs = task.tier === "L"
         ? [LIVE, "--catalog", runCatalogPath, "--profile", profile, "--log", stubLogPath, ...(options.launcher ? ["--launcher", options.launcher] : [])]
-        : [STUB, "--catalog", runCatalogPath, "--profile", profile, "--log", stubLogPath, ...(fixtures ? ["--fixtures", fixtures] : [])];
+        : [STUB, "--catalog", runCatalogPath, "--profile", profile, "--log", stubLogPath, ...(runFixturesPath ? ["--fixtures", runFixturesPath] : [])];
       const mcpConfig = { mcpServers: { [SERVER_NAME]: { type: "stdio", command: process.execPath, args: serverArgs } } };
       const mcpConfigPath = join(base, "mcp.json");
       writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig));
@@ -455,10 +587,11 @@ export async function runTasks(options) {
         const wallMs = Date.now() - started;
         const { events, unparsed } = parseStreamJson(output.stdout);
         const stubLog = parseStubLog(readFileSync(stubLogPath, "utf8"));
-        const extracted = extractRun({ events, stubLog, catalogTools: catalogProfile.tools.length, definitionTokens: size.totalTokens });
+        const extracted = extractRun({ events, stubLog, catalogTools: catalogProfile.tools.map((tool) => tool.name), definitionTokens: size.totalTokens });
         const problems = [...extracted.problems];
         if (output.timedOut) problems.unshift(`timed out after ${timeoutMs} ms`);
         else if (output.exitCode !== 0) problems.unshift(`claude exited with code ${output.exitCode}`);
+        if (output.promptDelivered === false) problems.push("the prompt was not fully delivered");
         if (unparsed > 0) problems.push(`${unparsed} output line(s) were not JSON`);
         const { problems: _ignored, finalText, ...rest } = extracted;
         // Only which answer checks failed is kept, never the answer text.
@@ -467,11 +600,17 @@ export async function runTasks(options) {
         if (transcriptsDir) {
           mkdirSync(transcriptsDir, { recursive: true });
           const stem = join(transcriptsDir, `${safeName(task.id)}-run${run}`);
+          if (task.tier === "L") {
+            for (const path of [`${stem}.jsonl`, `${stem}.stub.jsonl`, `${stem}.stderr.txt`]) {
+              refuseIfInside(path, "Tier L transcripts must be outside the repository (they hold customer data)");
+            }
+          }
           writeFileSync(`${stem}.jsonl`, output.stdout);
           writeFileSync(`${stem}.stub.jsonl`, readFileSync(stubLogPath, "utf8"));
           if (output.stderr) writeFileSync(`${stem}.stderr.txt`, output.stderr);
         }
       } catch (error) {
+        if (error instanceof PrivatePathError) throw error;
         record = { task_id: task.id, tier: task.tier, run, wall_ms: Date.now() - started, exit_code: null, calls: [], usage: {}, cost_usd: null, num_turns: null, checks: {}, error: `runner failed: ${error instanceof Error ? error.message : String(error)}` };
       } finally {
         rmSync(base, { recursive: true, force: true });
@@ -538,6 +677,7 @@ async function main(argv) {
     launcher: option(argv, "--launcher"),
     log: (line) => console.log(line),
   });
+  if (tierL) refuseIfInside(out, "A tier L results file must be outside the repository (it holds customer data)");
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, `${JSON.stringify(results, null, 2)}\n`);
   const passes = results.runs.filter((run) => run.grade.pass).length;

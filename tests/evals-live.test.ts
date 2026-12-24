@@ -1,11 +1,13 @@
-import { appendFileSync, chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { profileOf } from "../scripts/evals/catalog.mjs";
 import { answerCheckFailures, gradeRun, loadTasks } from "../scripts/evals/grade.mjs";
 import { LIVE_READ_TOOLS, UNAVAILABLE_TEXT, createLiveProxy, liveServerEnv, startLiveServer } from "../scripts/evals/live-server.mjs";
 import { PRIVATE_DIR_ENV, TOOL_PREFIX, checkPrivatePaths, isInsideRepository, runTasks } from "../scripts/evals/run.mjs";
+import { validateSummary } from "../scripts/evals/summary-schema.mjs";
 import { DEFAULT_DRAFT_RESULT, createStub } from "../scripts/evals/stub-server.mjs";
 import {
   FINANCE_READ_TOOLS, OPS_WRITE_TOOLS, PODIUM_READ_TOOLS, PODIUM_WRITE_TOOLS, READONLY_TOOLS, resolvePermissions,
@@ -121,6 +123,16 @@ describe("tier L: the proxy serves the catalog, forwards reads and stubs writes"
     expect((await request("initialize", { protocolVersion: "2025-11-25" }))?.result).toMatchObject({ instructions: OPS_PODIUM.instructions });
     expect((await request("tools/list"))?.result).toEqual({ tools: OPS_PODIUM.tools });
     expect(await createLiveProxy(OPS_PODIUM, { forward: async () => ({}) }).handle({ jsonrpc: "2.0", method: "notifications/initialized" })).toBeUndefined();
+  });
+
+  it("records the names the proxy served on tools/list, and keeps the count", async () => {
+    const { request, log } = proxy(async () => { throw new Error("not called"); });
+    await request("tools/list");
+    expect(log.find((entry) => entry.event === "tools/list")).toEqual({
+      event: "tools/list",
+      tools: 49,
+      names: OPS_PODIUM.tools.map((tool: Record<string, unknown>) => String(tool.name)),
+    });
   });
 
   it("forwards a read the local server has and returns its answer as it is", async () => {
@@ -280,6 +292,93 @@ describe("tier L: the runner", () => {
     expect(() => checkPrivatePaths({ privateDir, out: join(privateDir, "r.json"), transcriptsDir: join(privateDir, "t") })).not.toThrow();
   });
 
+  it("treats a new path, a two-dot name, links and resolution failures as inside the repository", () => {
+    expect(isInsideRepository(join(ROOT, "evals/results/does-not-exist-yet.json"))).toBe(true);
+    expect(isInsideRepository(join(ROOT, "..private"))).toBe(true);
+    expect(isInsideRepository(join(ROOT, "..results/x.json"))).toBe(true);
+
+    const danglingTarget = join(ROOT, "evals/.local/dangling-eval-target-does-not-exist");
+    const dangling = join(privateDir, "dangling-into-repo");
+    symlinkSync(danglingTarget, dangling);
+    expect(existsSync(dangling)).toBe(false);
+    expect(isInsideRepository(dangling)).toBe(true);
+
+    const relativeLink = join(privateDir, "relative-into-repo");
+    symlinkSync(relative(realpathSync.native(privateDir), join(ROOT, "evals")), relativeLink);
+    expect(isInsideRepository(relativeLink)).toBe(true);
+
+    const loopA = join(privateDir, "loop-a");
+    const loopB = join(privateDir, "loop-b");
+    symlinkSync(loopB, loopA);
+    symlinkSync(loopA, loopB);
+    let loopInside = false;
+    try {
+      loopInside = isInsideRepository(loopA);
+    } catch {
+      loopInside = true;
+    }
+    expect(loopInside).toBe(true);
+
+    expect(lstatSync(dangling).isSymbolicLink()).toBe(true);
+  });
+
+  const swappedRoot = ROOT.replace(/[A-Za-z]/, (letter) => (letter === letter.toLowerCase() ? letter.toUpperCase() : letter.toLowerCase()));
+  const caseInsensitiveRoot = swappedRoot !== ROOT && existsSync(swappedRoot) && realpathSync.native(swappedRoot) === realpathSync.native(ROOT);
+
+  it.skipIf(!caseInsensitiveRoot)("treats a different letter case of the repository path as inside on a case-insensitive disk", () => {
+    expect(isInsideRepository(join(swappedRoot, "evals"))).toBe(true);
+  });
+
+  it("resolves a dangling relative link from the real directory, not the lexical one", () => {
+    const other = mkdtempSync(join(tmpdir(), "ops-eval-via-real-"));
+    const deep = join(other, "a", "b", "c");
+    mkdirSync(deep, { recursive: true });
+    const via = join(privateDir, "via-real-base");
+    symlinkSync(deep, via);
+    const hop = join(realpathSync.native(deep), "..", "into-repo");
+    symlinkSync(join(ROOT, "evals/.local/via-relative-dangling-missing"), hop);
+    const relativeTarget = relative(realpathSync.native(deep), hop);
+    const lexical = join(via, relativeTarget);
+    expect(isInsideRepository(lexical)).toBe(false);
+    symlinkSync(relativeTarget, join(deep, "trap"));
+    expect(existsSync(join(via, "trap"))).toBe(false);
+    expect(isInsideRepository(join(via, "trap"))).toBe(true);
+    rmSync(other, { recursive: true, force: true });
+  });
+
+  it("refuses a transcript file that is a link into the repository before any run", async () => {
+    const { runner, seen } = fakeLiveClaude(LIVE_USES, "12");
+    const transcriptsDir = join(privateDir, "transcripts-linked");
+    mkdirSync(transcriptsDir, { recursive: true });
+    symlinkSync(join(ROOT, "evals/results/leaked-from-link.jsonl"), join(transcriptsDir, "l-example-notes-run1.jsonl"));
+    await expect(runLive(runner, { transcriptsDir })).rejects.toThrow(/outside the repository/);
+    expect(seen).toEqual([]);
+    expect(existsSync(join(ROOT, "evals/results/leaked-from-link.jsonl"))).toBe(false);
+  });
+
+  it("checks every deterministic transcript name before the first run, including a later run", async () => {
+    const { runner, seen } = fakeLiveClaude(LIVE_USES, "12");
+    const transcriptsDir = join(privateDir, "transcripts-later-link");
+    mkdirSync(transcriptsDir, { recursive: true });
+    symlinkSync(join(ROOT, "evals/results/leaked-later.jsonl"), join(transcriptsDir, "l-example-notes-run2.stub.jsonl"));
+    await expect(runLive(runner, { transcriptsDir, runs: 2 })).rejects.toThrow(/outside the repository/);
+    expect(seen).toEqual([]);
+    expect(existsSync(join(ROOT, "evals/results/leaked-later.jsonl"))).toBe(false);
+  });
+
+  it("writes nothing inside the repository when a transcript path becomes a link at write time", async () => {
+    const transcriptsDir = join(privateDir, "transcripts-write-time");
+    mkdirSync(transcriptsDir, { recursive: true });
+    const leaked = join(ROOT, "evals/results/leaked-write-time.jsonl");
+    const { runner } = fakeLiveClaude(LIVE_USES, "Job #1001 has 12 notes.");
+    const wrapped = async (input: Parameters<typeof runner>[0]) => {
+      symlinkSync(leaked, join(transcriptsDir, "l-example-notes-run1.jsonl"));
+      return runner(input);
+    };
+    await expect(runLive(wrapped, { transcriptsDir })).rejects.toThrow(/outside the repository/);
+    expect(existsSync(leaked)).toBe(false);
+  });
+
   it("leaves tier S tasks on the stub and asks no private folder for them", async () => {
     const tasks = JSON.parse(readFileSync(join(ROOT, "evals/examples/tasks.json"), "utf8"));
     const fixtures = JSON.parse(readFileSync(join(ROOT, "evals/examples/fixtures.json"), "utf8"));
@@ -330,47 +429,23 @@ describe("tier L: grading", () => {
   });
 });
 
-/**
- * What a committed summary may hold as text: run metadata in fixed shapes,
- * task ids and tiers. Every other value must be a number, a boolean or null,
- * so no answer, argument or transcript text can be committed. Free-text
- * `notes` are allowed only in a summary whose tasks are all tier S (invented
- * data); a tier L summary has none.
- */
-const ALLOWED_TEXT: Record<string, RegExp> = {
-  format: /^ops-eval-summary\/1$/,
-  model: /^[a-z0-9.-]+$/,
-  model_reported: /^claude-[a-z0-9-]+$/,
-  effort: /^(low|medium|high|xhigh|max|default)$/,
-  claude_version: /^\d+\.\d+\.\d+ \(Claude Code\)$/,
-  system_prompt_sha256: /^[0-9a-f]{64}$/,
-  sha256: /^[0-9a-f]{64}$/,
-  today: /^\d{4}-\d{2}-\d{2}$/,
-  task_file: /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\.json$/,
-  commit: /^[0-9a-f]{7,40}$/,
-  profile: /^(readonly|ops|ops-podium)$/,
-  file: /^[A-Za-z0-9._-]+\.json$/,
-  started_at: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/,
-  finished_at: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/,
-  id: /^[a-z][a-z0-9-]{1,63}$/,
-  tier: /^(S|L)$/,
-};
+const HISTORICAL_SUMMARY = "tier-s-claude-sonnet-5-6-low-2026-12-23.json";
+const HISTORICAL_SHA256 = "755cfdfa189b0f0a8cbf2f29e553253217c43c5e0e37a05068e5744c041e7929";
 
-function textLeaks(summary: unknown): string[] {
-  const leaks: string[] = [];
-  const tiers = new Set<string>();
-  const walk = (value: unknown, key: string, path: string) => {
-    if (Array.isArray(value)) { value.forEach((item, index) => walk(item, key, `${path}[${index}]`)); return; }
-    if (value && typeof value === "object") { for (const [k, v] of Object.entries(value)) walk(v, k, `${path}.${k}`); return; }
-    if (typeof value !== "string") return;
-    if (key === "tier") tiers.add(value);
-    if (key === "notes") return;
-    if (!ALLOWED_TEXT[key]?.test(value)) leaks.push(path);
-  };
-  walk(summary, "", "");
-  const notes = (summary as { notes?: unknown }).notes;
-  if (notes !== undefined && (tiers.size !== 1 || !tiers.has("S"))) leaks.push(".notes (only a tier S summary may have notes)");
-  return leaks;
+function sha256Bytes(bytes: Buffer) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+/** Historical record: strip only the two path keys, and only for that file and hash. */
+function summaryForStrictCheck(name: string, bytes: Buffer) {
+  const parsed = JSON.parse(bytes.toString("utf8"));
+  if (name === HISTORICAL_SUMMARY && sha256Bytes(bytes) === HISTORICAL_SHA256) {
+    const copy = structuredClone(parsed);
+    delete copy.task_file;
+    if (copy.rounds?.[0]) delete copy.rounds[0].file;
+    return copy;
+  }
+  return parsed;
 }
 
 describe("committed evaluation results", () => {
@@ -380,15 +455,34 @@ describe("committed evaluation results", () => {
 
   it("hold only numbers, run metadata and task ids", () => {
     for (const name of files) {
-      expect({ name, leaks: textLeaks(JSON.parse(readFileSync(join(resultsDir, name), "utf8"))) }).toEqual({ name, leaks: [] });
+      const bytes = readFileSync(join(resultsDir, name));
+      expect(() => validateSummary(summaryForStrictCheck(name, bytes))).not.toThrow();
     }
   });
 
   it("would refuse an answer, an argument or notes in a tier L summary", () => {
-    const base = { format: "ops-eval-summary/1", rounds: [{ tasks: [{ id: "l1-job-status", tier: "L", passes: 3 }] }] };
-    expect(textLeaks(base)).toEqual([]);
-    expect(textLeaks({ ...base, rounds: [{ tasks: [{ id: "l1-job-status", tier: "L", answer: "Paid in Full" }] }] })).toEqual([".rounds[0].tasks[0].answer"]);
-    expect(textLeaks({ ...base, rounds: [{ tasks: [{ id: "Job 1001 at Harbor Lane", tier: "L" }] }] })).toEqual([".rounds[0].tasks[0].id"]);
-    expect(textLeaks({ ...base, notes: ["a note"] })).toEqual([".notes (only a tier S summary may have notes)"]);
+    const bytes = readFileSync(join(resultsDir, HISTORICAL_SUMMARY));
+    const tierS = summaryForStrictCheck(HISTORICAL_SUMMARY, bytes);
+    const task = { ...tierS.rounds[0].tasks[0], id: "l1-job-status", tier: "L" };
+    const base = { ...tierS, rounds: [{ ...tierS.rounds[0], tasks: [task] }] };
+    expect(() => validateSummary(base)).not.toThrow();
+    expect(() => validateSummary({ ...base, rounds: [{ ...base.rounds[0], tasks: [{ ...task, answer: "Paid in Full" }] }] })).toThrow(/rounds\[0\]\.tasks\[0\]: unknown key/);
+    expect(() => validateSummary({ ...base, rounds: [{ ...base.rounds[0], tasks: [{ ...task, id: "Job 1001 at Harbor Lane" }] }] })).toThrow(/rounds\[0\]\.tasks\[0\]\.id: invalid text/);
+    expect(() => validateSummary({ ...base, notes: ["a note"] })).toThrow(/notes: invalid/);
+  });
+
+  it("gives the historical summary a narrow exception, and refuses the same bytes under another name or after one changed byte", () => {
+    const bytes = readFileSync(join(resultsDir, HISTORICAL_SUMMARY));
+    expect(sha256Bytes(bytes)).toBe(HISTORICAL_SHA256);
+    expect(() => validateSummary(JSON.parse(bytes.toString("utf8")))).toThrow(/\(summary\): unknown key/);
+    expect(() => validateSummary(summaryForStrictCheck(HISTORICAL_SUMMARY, bytes))).not.toThrow();
+    expect(() => validateSummary(summaryForStrictCheck("other-summary.json", bytes))).toThrow(/\(summary\): unknown key/);
+    const text = bytes.toString("utf8");
+    const changedText = text.replace("ops-eval-summary/1", "ops-eval-summary/2");
+    expect(changedText).not.toBe(text);
+    const changed = Buffer.from(changedText);
+    expect(sha256Bytes(changed)).not.toBe(HISTORICAL_SHA256);
+    expect(() => JSON.parse(changed.toString("utf8"))).not.toThrow();
+    expect(() => validateSummary(summaryForStrictCheck(HISTORICAL_SUMMARY, changed))).toThrow(/format: invalid text/);
   });
 });
