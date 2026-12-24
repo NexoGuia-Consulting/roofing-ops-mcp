@@ -131,12 +131,12 @@ and instructions only; tools the model sees, without app-only tools):
 
 | Catalog | Tools | Definition tokens | Instructions tokens |
 | --- | --- | --- | --- |
-| ops with Podium | 49 | 22,576 | 1,292 (5,169 characters) |
-| ops | 34 | 16,404 | 878 |
-| readonly | 16 | 6,707 | 453 |
+| ops with Podium | 49 | 22,172 | 1,167 (4,666 characters) |
+| ops | 34 | 16,187 | 789 |
+| readonly | 16 | 6,635 | 428 |
 
-Ops with Podium by bucket: description 6,505; parameter descriptions 4,626;
-schema structure 8,859; annotations 1,082; names and other 1,505.
+Ops with Podium by bucket: description 6,384; parameter descriptions 4,602;
+schema structure 8,604; annotations 1,083; names and other 1,500.
 
 `tests/evals-catalog-size.test.ts` pins these numbers. To refresh the baseline
 after a catalog change, write it outside git, so it records no commit:

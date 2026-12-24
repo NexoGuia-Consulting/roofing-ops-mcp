@@ -104,8 +104,8 @@ ones read. A private photo is only part of `photos_count`. `photos_count` and
 
 `jobnimbus_update_note` still changes a private note when given its jnid. Its
 answer carries that note's author and linked records. Private notes are left
-out of `jobnimbus_list_job_notes`, so a long private note can be edited only
-while keeping its ending.
+out of `jobnimbus_list_job_notes`, so an edit of a long private note
+must keep its ending or send a `current_ending` copied from JobNimbus itself.
 
 ## Amounts and custom fields
 

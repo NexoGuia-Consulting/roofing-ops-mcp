@@ -2104,7 +2104,7 @@
             "additionalProperties": false,
             "properties": {
               "current_ending": {
-                "description": "Last 40 or more characters of the note as it is now, copied from jobnimbus_list_job_notes",
+                "description": "End of the note as it is now, at least 40 characters, more if that text repeats; from jobnimbus_list_job_notes",
                 "maxLength": 8000,
                 "minLength": 1,
                 "type": "string"
@@ -5154,7 +5154,7 @@
             "additionalProperties": false,
             "properties": {
               "current_ending": {
-                "description": "Last 40 or more characters of the note as it is now, copied from jobnimbus_list_job_notes",
+                "description": "End of the note as it is now, at least 40 characters, more if that text repeats; from jobnimbus_list_job_notes",
                 "maxLength": 8000,
                 "minLength": 1,
                 "type": "string"

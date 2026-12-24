@@ -108,7 +108,7 @@ describe("verified note updates", () => {
     await sent.updateNote({ jnid: "note-1", note: "After" }); expect(sent.puts).toEqual([["note-1", "After"]]);
   });
   it("refuses an edit made from the first 2,000 characters of a long note and sends no PUT", async () => {
-    const stored = `${"Ridge cap was checked on the north slope. ".repeat(60)}Call the office before the crew leaves the site.`;
+    const stored = `Call the office before the crew leaves the site. ${"Ridge cap was checked on the north slope. ".repeat(60)}Call the office before the crew leaves the site.`;
     expect(stored.length).toBeGreaterThan(2_000);
     const cut = stored.slice(0, 2_000);
     const mock = vi.fn<typeof fetch>().mockResolvedValue(res({ ...note, note: stored }));

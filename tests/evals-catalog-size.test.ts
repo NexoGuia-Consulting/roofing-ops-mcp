@@ -36,11 +36,11 @@ describe("evaluation catalog size", () => {
     expect(BASELINE.commit).toBe("unknown");
     const ops = measureCatalog(profileOf(BASELINE, "ops-podium"));
     expect(ops.tools).toBe(49);
-    expect(ops.totalCharacters).toBe(90_304);
-    expect(ops.totalTokens).toBe(22_576);
-    expect(ops.instructionsCharacters).toBe(5_169);
-    expect(measureCatalog(profileOf(BASELINE, "readonly")).totalTokens).toBe(6_707);
-    expect(measureCatalog(profileOf(BASELINE, "ops")).totalTokens).toBe(16_404);
+    expect(ops.totalCharacters).toBe(88_688);
+    expect(ops.totalTokens).toBe(22_172);
+    expect(ops.instructionsCharacters).toBe(4_666);
+    expect(measureCatalog(profileOf(BASELINE, "readonly")).totalTokens).toBe(6_635);
+    expect(measureCatalog(profileOf(BASELINE, "ops")).totalTokens).toBe(16_187);
   });
 
   it("counts schema descriptions, not properties named description", () => {

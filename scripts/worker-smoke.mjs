@@ -35,9 +35,9 @@ writeFileSync(
 );
 
 let child;
-let stopping = false;
 let output = "";
 let exitCode = 0;
+let shutdownPromise;
 
 function stripAnsi(text) {
   return text.replace(/\u001b\[[0-9;]*m/g, "");
@@ -60,18 +60,19 @@ function removeFolder() {
   rmSync(folder, { recursive: true, force: true });
 }
 
-async function shutdown() {
-  if (stopping) return;
-  stopping = true;
-  stopGroup("SIGTERM");
-  if (child) {
-    await Promise.race([
-      new Promise((resolve) => child.once("exit", resolve)),
-      new Promise((resolve) => setTimeout(resolve, 2_000)),
-    ]);
-    stopGroup("SIGKILL");
-  }
-  removeFolder();
+function shutdown() {
+  shutdownPromise ??= (async () => {
+    stopGroup("SIGTERM");
+    if (child) {
+      await Promise.race([
+        new Promise((resolve) => child.once("exit", resolve)),
+        new Promise((resolve) => setTimeout(resolve, 2_000)),
+      ]);
+      stopGroup("SIGKILL");
+    }
+    removeFolder();
+  })();
+  return shutdownPromise;
 }
 
 function fail(reason) {

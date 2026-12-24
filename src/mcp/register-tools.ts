@@ -185,7 +185,7 @@ const updateNoteInputSchema = z.strictObject({
     .min(1)
     .max(8_000)
     .optional()
-    .describe("Last 40 or more characters of the note as it is now, copied from jobnimbus_list_job_notes"),
+    .describe("End of the note as it is now, at least 40 characters, more if that text repeats; from jobnimbus_list_job_notes"),
 });
 
 const updateJobStatusInputSchema = z.strictObject({

@@ -123,15 +123,26 @@ function normalizeNoteText(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
+/** Shortest normalized suffix of at least 40 characters that occurs only once. */
+function requiredNoteEnding(storedNorm: string): string {
+  const start = Math.min(NOTE_ENDING_CHARS, storedNorm.length);
+  for (let length = start; length < storedNorm.length; length++) {
+    const ending = storedNorm.slice(-length);
+    if (storedNorm.indexOf(ending) === storedNorm.length - length) return ending;
+  }
+  return storedNorm;
+}
+
 function assertLongNoteEnding(stored: string, next: string, proof: string | undefined): void {
   if (stored.length <= NOTE_EXCERPT_MAX) return;
   const storedNorm = normalizeNoteText(stored);
   const nextNorm = normalizeNoteText(next);
-  if (nextNorm.includes(storedNorm.slice(-NOTE_ENDING_CHARS))) return;
+  const ending = requiredNoteEnding(storedNorm);
+  if (nextNorm.includes(ending)) return;
   const proofNorm = proof === undefined ? "" : normalizeNoteText(proof);
-  if (proofNorm.length >= NOTE_ENDING_CHARS && storedNorm.endsWith(proofNorm)) return;
+  if (proofNorm.length >= ending.length && storedNorm.endsWith(proofNorm)) return;
   throw new JobNimbusApiError(
-    "Note update blocked: the new text lacks the end of the current note. No write was sent. Read the full note with jobnimbus_list_job_notes, then keep the ending or send current_ending when the ending must change.",
+    "Note update blocked: the new text lacks the end of the current note. No write was sent. Read the full note with jobnimbus_list_job_notes, then keep the ending or send current_ending with the end of the current note, at least 40 characters, more if that text repeats.",
   );
 }
 
