@@ -519,7 +519,8 @@ object) is `unreadable_row`. A
 valid empty message page gets `no_messages`. If Podium returns more open
 conversations than `limit`, the ones left over are not read. They get
 `over_limit`, which also sets `complete` to `false`. A later page does not
-bring them back: check each one with `podium_get_conversation`.
+bring them back: check each one with `podium_get_conversation`, or in
+Podium if that tool refuses its uid.
 
 Follow `next_cursor` when present to check older conversations. A later
 page cannot resolve an earlier failed read. Check those conversations

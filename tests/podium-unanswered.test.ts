@@ -334,7 +334,7 @@ describe("podium_unanswered_conversations logic", () => {
   );
   const overLimitRowKeys = ["assigned_user_uid", "channel", "contact_name", "conversation_uid", "last_activity_at", "last_activity_at_local", "location_uid", "reason"].sort();
   const overLimitWarning = (count: number) =>
-    `${count} open conversation(s) were not read because Podium returned more than the limit (reason over_limit); they may be waiting. next_cursor will not bring them back: read each one with podium_get_conversation.`;
+    `${count} open conversation(s) were not read because Podium returned more than the limit (reason over_limit); they may be waiting. next_cursor will not bring them back: read each one with podium_get_conversation, or in Podium if that tool refuses its uid.`;
   const cursorRemainderWarning = "Older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting.";
 
   async function podiumContinuationCursor(input: Parameters<typeof unansweredConversations>[0]) {
@@ -451,6 +451,19 @@ describe("podium_unanswered_conversations logic", () => {
     expect(result.could_not_check.map((row) => row.reason)).toEqual(["over_limit"]);
     expect(result.could_not_check[0]!.conversation_uid).toBe(uid(5));
     expect(result.complete).toBe(false);
+  });
+
+  it("lists a non-UUID open uid as over_limit with the uid-specific follow-up warning", async () => {
+    const rows = [conversation(1), conversation(2, { uid: "conv-2" })];
+    const { get, calls } = fakeGet({
+      conversations: rows,
+      messages: { [uid(1)]: [message("outbound", hoursAgo(1))] },
+    });
+    const result = await unansweredConversations({ limit: 1 }, get, now);
+    expect(calls.filter((call) => call.path.endsWith("/messages"))).toHaveLength(1);
+    expect(result.could_not_check).toEqual([expect.objectContaining({ conversation_uid: "conv-2", reason: "over_limit" })]);
+    expect(result.complete).toBe(false);
+    expect(result.warnings).toEqual([overLimitWarning(1)]);
   });
 
   it("lists an unreadable row beyond the open read limit as unreadable_row without a messages read", async () => {

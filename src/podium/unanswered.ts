@@ -286,7 +286,7 @@ export async function unansweredConversations(input: UnansweredInput, get: Podiu
       ? "Older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting."
       : `Only the ${rows.length} most recently active conversations were checked; older conversations in the window remain. Call again with cursor=next_cursor before saying nobody else is waiting.`);
   }
-  if (overLimit.length) warnings.push(`${overLimit.length} open conversation(s) were not read because Podium returned more than the limit (reason over_limit); they may be waiting. next_cursor will not bring them back: read each one with podium_get_conversation.`);
+  if (overLimit.length) warnings.push(`${overLimit.length} open conversation(s) were not read because Podium returned more than the limit (reason over_limit); they may be waiting. next_cursor will not bring them back: read each one with podium_get_conversation, or in Podium if that tool refuses its uid.`);
   if (failedReads) warnings.push(`${failedReads} conversation(s) could not be read (reason read_failed); they may be waiting.`);
   if (unreadable.length) warnings.push(`${unreadable.length} conversation(s) could not be read (reason unreadable_row); they may be waiting.`);
   const unknown = unchecked.filter((row) => row.reason === "unknown_direction").length;
