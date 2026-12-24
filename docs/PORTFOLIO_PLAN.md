@@ -26,7 +26,7 @@ acceptance check still applies.
 | 11 | R03 F6, F8, F12, F13, F15, F17 to F21 and C2 to C4 wording, setup and CI | PRs 7 to 10 and 12 are merged | Merged |
 | 12 | Podium conversations above the limit | PR 9 is merged | Merged |
 | 13 | Setup without a working Corepack | PR 11 is merged | Merged |
-| 14 | Measure the current catalog | PRs 10 to 13 are merged and the maintainer approves the cost | In progress |
+| 14 | Measure the current catalog | PRs 10 to 13 are merged and the maintainer approves the cost | Merged |
 
 PRs 1 and 3 can run at the same time in separate worktrees. PRs 1 and 2 edit
 the same file, so they run in order. PR 3 changes the tool catalog,
@@ -387,9 +387,8 @@ an offline test covers a missing and a failing Corepack, and CI runs the new job
 
 ### PR 14. Measure the current catalog
 
-The published measurement is from `7af854a`. The checks and fixtures of `s02`,
-`s08` and `s25`, the runner and the catalog changed after it, and no model has run
-since.
+When this PR started, the only measurement was from `7af854a`. The checks and
+fixtures of `s02`, `s08` and `s25`, the runner and the catalog had changed after it.
 
 - **Run** the Tier S selection set as P09 describes: `claude-sonnet-5-6`, effort
   low, profile `ops-podium`, today as pinned in the task file, one catalog file.
