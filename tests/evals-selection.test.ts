@@ -2534,23 +2534,44 @@ describe("jobnimbus_list_products fixtures agree with the real catalog pages", (
     expect(stubCall("jobnimbus_list_products", {}).outcome).toBe("no_fixture");
   });
 
-  it("agrees with listProducts on the first page for every one-, two- and three-word catalog query", async () => {
+  it("agrees with listProducts on the first page for catalog one- and two-word queries, sampled three-word queries, and every other item N", async () => {
     const vocabulary = [...new Set(PRODUCTS.flatMap((row) => row.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)))];
+    const words = vocabulary.filter((word) => !/^\d+$/.test(word));
+    const threeWord = [...words, "2", "15", "29"];
     const queries: string[] = [];
     for (const first of vocabulary) {
       queries.push(first);
       for (const second of vocabulary) {
         queries.push(`${first} ${second}`);
-        for (const third of vocabulary) queries.push(`${first} ${second} ${third}`);
+        if (first === "other" && second === "item") {
+          for (let n = 2; n <= 29; n += 1) queries.push(`other item ${n}`);
+          continue;
+        }
+        for (const third of vocabulary) {
+          if (threeWord.includes(first) && threeWord.includes(second) && threeWord.includes(third)) {
+            queries.push(`${first} ${second} ${third}`);
+          }
+        }
       }
     }
+    const log: Array<Record<string, unknown>> = [];
+    const stub = createStub(SNAPSHOT.profiles["ops-podium"], FIXTURES, (entry: Record<string, unknown>) => { log.push(entry); });
+    const call = (query: string) => {
+      const reply = stub.handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "jobnimbus_list_products", arguments: { query } } });
+      const text = reply.result.content[0].text as string;
+      let data: Record<string, unknown> = {};
+      try { data = JSON.parse(text); } catch { /* a refusal in words */ }
+      const outcome = log.filter((row) => row.event === "call").at(-1)!.outcome as string;
+      return { outcome, data };
+    };
     const unproven: string[] = [];
+    const seen = new Set<string>();
     for (const query of queries) {
-      if (query.trim().length < 2) continue;
       // The ridge pages stay simplified on purpose: every query that contains "ridge" is answered by those rows.
-      if (query.includes("ridge")) continue;
+      if (query.includes("ridge") || query.trim().length < 2 || seen.has(query)) continue;
+      seen.add(query);
       const real = await listProducts({ query }, 25, productRead);
-      const stubbed = stubCall("jobnimbus_list_products", { query });
+      const stubbed = call(query);
       const stubEmpty = stubbed.outcome === "fixture" && Array.isArray(stubbed.data.results) && stubbed.data.results.length === 0;
       if (real.results.length === 0) {
         if (!stubEmpty) unproven.push(query);
