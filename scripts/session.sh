@@ -19,19 +19,64 @@ export CLOUDFLARE_CF_FETCH_ENABLED=false
 
 # Nested scripts such as "check" also call pnpm by name.
 version=$(node -p 'require("./package.json").packageManager.split("@")[1]')
-if [[ "$(pnpm --version 2>/dev/null || true)" != "$version" ]]; then
-  if ! command -v corepack >/dev/null; then
-    echo "This checkout needs pnpm $version or Corepack." >&2
-    exit 1
+
+pnpm_version() {
+  pnpm --version 2>/dev/null || true
+}
+
+cached_pnpm_ready() {
+  local dest="$1"
+  [[ -x "$dest/node_modules/.bin/pnpm" ]] &&
+    [[ "$("$dest/node_modules/.bin/pnpm" --version 2>/dev/null || true)" == "$version" ]]
+}
+
+install_pnpm_with_npm() {
+  local cache_root dest tmp
+  cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/roofing-ops-mcp"
+  dest="$cache_root/pnpm-$version"
+  if cached_pnpm_ready "$dest"; then
+    export PATH="$dest/node_modules/.bin:$PATH"
+    return 0
   fi
-  shims="${COREPACK_HOME:-$HOME/.cache/node/corepack}/bin"
-  mkdir -p "$shims"
-  if [[ ! -x "$shims/pnpm" ]]; then
-    corepack enable --install-directory "$shims" pnpm
+  mkdir -p "$cache_root"
+  tmp=$(mktemp -d "$cache_root/pnpm-$version.XXXXXX")
+  if command -v npm >/dev/null &&
+     npm install --prefix "$tmp" --no-save --ignore-scripts --no-audit --no-fund "pnpm@$version" >/dev/null 2>&1 &&
+     cached_pnpm_ready "$tmp"; then
+    if cached_pnpm_ready "$dest"; then
+      rm -rf "$tmp"
+    else
+      if [[ -e "$dest" ]]; then
+        rm -rf "$dest"
+      fi
+      if ! mv "$tmp" "$dest"; then
+        rm -rf "$tmp"
+      fi
+    fi
+  else
+    rm -rf "$tmp"
   fi
-  export PATH="$shims:$PATH"
-  if [[ "$(pnpm --version)" != "$version" ]]; then
-    echo "Corepack did not select pnpm $version." >&2
+  if ! cached_pnpm_ready "$dest"; then
+    echo "Could not install pnpm $version with npm. Check that npm can reach its registry." >&2
+    return 1
+  fi
+  export PATH="$dest/node_modules/.bin:$PATH"
+}
+
+if [[ "$(pnpm_version)" != "$version" ]]; then
+  if command -v corepack >/dev/null; then
+    shims="${COREPACK_HOME:-$HOME/.cache/node/corepack}/bin"
+    mkdir -p "$shims"
+    if [[ ! -x "$shims/pnpm" ]]; then
+      corepack enable --install-directory "$shims" pnpm >/dev/null 2>&1 || true
+    fi
+    export PATH="$shims:$PATH"
+  fi
+  if [[ "$(pnpm_version)" != "$version" ]]; then
+    install_pnpm_with_npm
+  fi
+  if [[ "$(pnpm_version)" != "$version" ]]; then
+    echo "This checkout needs pnpm $version." >&2
     exit 1
   fi
 fi

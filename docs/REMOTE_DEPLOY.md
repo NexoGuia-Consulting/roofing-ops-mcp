@@ -55,7 +55,7 @@ is the place to see who asked for it.
 
 ## Install
 
-You need a Cloudflare account, Node.js 22.12 or later in the 22 line, or 24 or
+You need a Cloudflare account, Node.js 22.14 or later in the 22 line, or 24 or
 later, pnpm, and a JobNimbus API key whose Access Profile allows only what
 your profiles need.
 
