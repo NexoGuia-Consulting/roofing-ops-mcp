@@ -109,7 +109,18 @@ describe("evaluation runner: claude flags and environment", () => {
   it("drops an enclosing Claude Code session's variables and any API key, and turns tool search, memory and CLAUDE.md off", () => {
     const env = claudeEnv({ PATH: "/bin", HOME: "/home/x", CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_PID: "1", CLAUDE_EFFORT: "high", ANTHROPIC_API_KEY: "sk-test", ANTHROPIC_AUTH_TOKEN: "t", CLAUDE_CONFIG_DIR: "/cfg" });
     expect(env).toEqual({ PATH: "/bin", HOME: "/home/x", CLAUDE_CONFIG_DIR: "/cfg", ...EVAL_ENV });
-    expect(EVAL_ENV).toEqual({ ENABLE_TOOL_SEARCH: "false", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" });
+    expect(EVAL_ENV).toEqual({ ENABLE_TOOL_SEARCH: "false", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_CURRENT_DATE: "1" });
+  });
+
+  it("sets CLAUDE_CODE_DISABLE_CURRENT_DATE even when the caller has it off or has CLAUDE_CODE_OVERRIDE_DATE", () => {
+    const env = claudeEnv({
+      PATH: "/bin",
+      CLAUDE_CODE_DISABLE_CURRENT_DATE: "0",
+      CLAUDE_CODE_OVERRIDE_DATE: "2026-12-24",
+    });
+    expect(env.CLAUDE_CODE_DISABLE_CURRENT_DATE).toBe("1");
+    expect(env).not.toHaveProperty("CLAUDE_CODE_OVERRIDE_DATE");
+    expect(env).toEqual({ PATH: "/bin", ...EVAL_ENV });
   });
 
   it("gives the model today's office date in a neutral system prompt", () => {
@@ -129,6 +140,29 @@ describe("evaluation runner: claude flags and environment", () => {
     expect(() => resolveToday("12/09/2026", undefined, clock)).toThrow(/--today must be YYYY-MM-DD/);
     expect(() => resolveToday(undefined, "tomorrow", clock)).toThrow(/task file's "today"/);
     expect(() => resolveToday(undefined, 20261209, clock)).toThrow(/task file's "today"/);
+  });
+});
+
+const datesIn = (text: string) => text.match(/\d{4}-\d{2}-\d{2}/g) ?? [];
+
+describe("evaluation runner: one date", () => {
+  it("gives the runner CLAUDE_CODE_DISABLE_CURRENT_DATE, records it, and names only the resolved today", async () => {
+    const cases: Array<{ extra: Record<string, unknown>; today: string }> = [
+      { extra: { today: "2026-12-01" }, today: "2026-12-01" },
+      { extra: { today: undefined, tasksFile: { ...TASKS, today: "2026-11-02" } }, today: "2026-11-02" },
+      { extra: { today: undefined }, today: "2026-12-08" },
+    ];
+    for (const { extra, today } of cases) {
+      const { runner, seen } = fakeClaude({ uses: GOOD_USES });
+      const results = await run(runner, { ...extra, runs: 1 });
+      expect(results.today).toBe(today);
+      expect(seen[0]!.env.CLAUDE_CODE_DISABLE_CURRENT_DATE).toBe("1");
+      expect(results.harness.env).toEqual(EVAL_ENV);
+      expect(results.harness.env.CLAUDE_CODE_DISABLE_CURRENT_DATE).toBe("1");
+      const prompt = seen[0]!.args[seen[0]!.args.indexOf("--system-prompt") + 1]!;
+      expect(prompt).toContain(`Today is ${today}`);
+      expect(datesIn(prompt)).toEqual([today]);
+    }
   });
 });
 

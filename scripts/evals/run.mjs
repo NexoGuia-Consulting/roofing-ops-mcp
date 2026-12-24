@@ -200,6 +200,10 @@ export const EVAL_ENV = {
   ENABLE_TOOL_SEARCH: "false",
   CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
   CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
+  // Claude Code adds "Today's date is <real date>." in an environment block
+  // that --system-prompt does not replace. This removes that line so the only
+  // date is the system prompt's.
+  CLAUDE_CODE_DISABLE_CURRENT_DATE: "1",
 };
 
 /**

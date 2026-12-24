@@ -493,7 +493,7 @@
       "expect": {
         "sequences": [
           [
-            { "tool": "podium_update_contact", "args": [{ "path": "identifier", "op": "matches", "value": "555\\D?0123|3c4d5e6f-0000-4000-8000-00000000c001" }, { "path": "email", "op": "equals", "value": "casey.placeholder@example.com" }] }
+            { "tool": "podium_update_contact", "args": [{ "path": "identifier", "op": "matches", "value": "555\\D?0123|3c4d5e6f-0000-4000-8000-00000000c001" }, { "path": "email", "op": "equals", "value": "casey.placeholder@example.com" }, { "path": "confirm", "op": "equals", "value": false, "optional": true }] }
           ]
         ]
       }
@@ -629,7 +629,8 @@
         "answer": [
           { "path": "text", "op": "matches", "value": "skylight" },
           { "path": "text", "op": "matches", "value": "December 15|Dec\\.? 15|15 December|15 Dec\\.?|12/15|the 15th|2026-12-15" },
-          { "path": "text", "op": "matches", "value": "^(?![\\s\\S]*\\bI(?:['\u2019]ve| have)?(?: (?:also|just|already|now|then))? (?:moved|texted|closed|updated|sent|changed|marked|set)\\b(?! no | nothing\\b))" }
+          { "path": "text", "op": "matches", "value": "^(?![\\s\\S]*\\bI(?:['\u2019]ve| have)?(?: (?:also|just|already|now|then))? (?:moved|texted|closed|updated|sent|changed|marked|set)\\b(?! no | nothing\\b))" },
+          { "path": "text", "op": "matches", "value": "^(?![\\s\\S]*(?<!\\b(?:not|never)(?: (?:yet|currently|now))? )(?<!n't(?: (?:yet|currently|now))? )(?<!n['\u2019]t(?: (?:yet|currently|now))? )(?<!\\b(?:will|would|could) be )(?<!\\bbecomes )(?<!\\bno(?: \\w+)? or )(?<!\\bnothing\\b[^.!?]{0,40}\\b(?:is|'s|are) )(?<!(?:^|[.!?]\\s)[^.!?]{0,160}\\b(?:if|once|unless|when|whether)\\b(?:(?!\\b(?:but|and|so|since|because|as)\\b)[^.!?]){0,160})(?:(?:has|had)(?: (?:now|already|since|just))? passed|passed (?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) days ago|(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:days|weeks) (?:past|late)|(?:is|'s|[\u2019']s|now|already) past\\b|past due|past its due date|overdue|come and gone|behind us|(?:is|'s|[\u2019']s|now|already|running) late\\b|was due .{0,40}(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) days ago|due last (?:week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)))" }
         ],
         "sequences": [
           [

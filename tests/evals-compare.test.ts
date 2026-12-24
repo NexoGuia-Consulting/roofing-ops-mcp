@@ -230,6 +230,17 @@ describe("evaluation compare: edge cases", () => {
     expect(outcome.decision).toBe("invalid");
     expect(outcome.problems).toContain("baseline: the merged files were run on different catalogs");
   });
+
+  it("is invalid with the harness-settings problem when one side's env has CLAUDE_CODE_DISABLE_CURRENT_DATE and the other does not", () => {
+    const withDateOff = { claude_version: "2.1.340 (Claude Code)", args: ["-p"], env: { CLAUDE_CODE_DISABLE_CURRENT_DATE: "1" }, system_prompt_sha256: "abc", effort: "default" };
+    const without = { claude_version: "2.1.340 (Claude Code)", args: ["-p"], env: {}, system_prompt_sha256: "abc", effort: "default" };
+    const outcome = compareResults({
+      baseline: [results({ passes: S3, harness: without })],
+      candidate: [results({ passes: S3, harness: withDateOff })],
+    });
+    expect(outcome.decision).toBe("invalid");
+    expect(outcome.problems.join(" ")).toMatch(/different harness settings/);
+  });
 });
 
 function withReported(file: ReturnType<typeof results>, reported: string | null, errored: string[] = []) {
